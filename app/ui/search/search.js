@@ -481,6 +481,31 @@ function restoreEmptyTwofa() {
   state.twofaHasMore = state.twofaResults.length >= (twofaLoadedAsAccounts ? PLUGIN_PAGE_SIZE : 12);
 }
 
+function usesUnfilteredClipboard() {
+  return state.scope !== "clipboard" || (state.clipboardKind === "all"
+    && state.clipboardSource == null && !state.clipboardPinnedOnly);
+}
+
+function restoreEmptySearchResults() {
+  for (const source of ["app", "web", "memo"]) {
+    state[source + "Results"] = state.emptyResults[source].slice();
+    state[source + "LoadedQuery"] = state.query;
+  }
+  state.appLoadedLimit = state.appResults.length;
+  state.appHasMore = state.appLoadedLimit >= (state.scope === "app" ? APP_PAGE_SIZE : 3);
+  state.webHasMore = state.webResults.length >= 12;
+  state.memoHasMore = state.memoResults.length >= 12;
+
+  // The recent clipboard cache is unfiltered. Fetch a new first page when
+  // a clipboard filter is active, and never paginate from that cached offset.
+  const unfiltered = usesUnfilteredClipboard();
+  state.clipboardResults = unfiltered ? state.emptyResults.clipboard.slice() : [];
+  state.clipboardLoadedQuery = unfiltered ? state.query : null;
+  state.clipboardHasMore = unfiltered && state.clipboardResults.length === CLIPBOARD_PAGE_SIZE;
+  restoreEmptyTwofa();
+  state.twofaLoadedQuery = state.query;
+}
+
 
 
 function usageKey(item) {
@@ -1481,7 +1506,7 @@ async function refreshClipboard({ append = false, deferRender = false, preserveS
     state.clipboardResults = append
       ? [...state.clipboardResults, ...nextRecords.filter((record) => !state.clipboardResults.some((current) => current.id === record.id))]
       : nextRecords;
-    if (!state.query.trim() && !append && (state.scope!=='clipboard' || state.clipboardKind==='all' && state.clipboardSource==null && !state.clipboardPinnedOnly)) state.emptyResults.clipboard = nextRecords.slice();
+    if (!state.query.trim() && !append && usesUnfilteredClipboard()) state.emptyResults.clipboard = nextRecords.slice();
     state.clipboardLoadedQuery = state.query;
     state.clipboardHasMore = nextRecords.length === CLIPBOARD_PAGE_SIZE;
     if (preserveSelection) {
@@ -1753,7 +1778,7 @@ async function refreshTwofa({ append = false, deferRender = false, live = false 
   }
 }
 
-async function refreshUsage() {
+async function refreshUsage({ preservePages = false } = {}) {
   if (state.scope === "clipboard" || state.query.trim()) return;
   const token = ++usageSearchToken;
   try {
@@ -1761,8 +1786,16 @@ async function refreshUsage() {
     // This prevents a database/icon lookup on every Tab-based scope switch.
     const sections = await window.weborg?.searchUsage("all");
     if (token !== usageSearchToken) return;
+    const previousSlots = preservePages && allResultKeys ? usageMatches().map(resultSlotKey) : null;
     state.usageSections = sections || { frequent: [], recent: [] };
     state.usageLoadedScope = "all";
+    if (previousSlots) {
+      const slots = usageMatches().map(resultSlotKey);
+      if (slots.length === previousSlots.length && slots.every((slot, index) => slot === previousSlots[index])) {
+        render({ preserveScroll: true });
+        return;
+      }
+    }
     allResultKeys = null;
     allScopeRefreshToken += 1;
     allPaging = false;
@@ -1801,7 +1834,9 @@ function queueClipboardRefresh(delay = 180, refreshEmpty = false) {
   clipboardSearchTimer = setTimeout(() => {
     window.flowhubSearchTiming?.dispatch(timingRun);
     if (!state.query.trim() && !refreshEmpty) {
-      void refreshUsage();
+      if (state.scope === "clipboard") {
+        if (state.clipboardLoadedQuery !== state.query && !state.clipboardLoading) void refreshClipboard();
+      } else void refreshUsage({ preservePages: true });
       return;
     }
     if (refreshEmpty) {
@@ -1850,17 +1885,7 @@ bind(q, "input", () => {
   queueDnsLookup();
   queueIpLookup();
   queueProxyLookup();
-  if (!state.query.trim()) {
-    state.clipboardResults = state.emptyResults.clipboard.slice();
-    state.appResults = state.emptyResults.app.slice();
-    state.webResults = state.emptyResults.web.slice();
-    state.memoResults = state.emptyResults.memo.slice();
-    restoreEmptyTwofa();
-    state.clipboardHasMore = state.clipboardResults.length === CLIPBOARD_PAGE_SIZE;
-    state.appHasMore = state.appResults.length === APP_PAGE_SIZE;
-    state.webHasMore = state.webResults.length === 12;
-    state.memoHasMore = state.memoResults.length === 12;
-  }
+  if (!state.query.trim()) restoreEmptySearchResults();
   state.index = 0;
   const dedicatedWebSearch = state.scope === "web";
   if ((!dedicatedWebSearch || !state.query.trim()) && !inputRenderFrame) {
@@ -2045,10 +2070,6 @@ function prepareForShow() {
   allInitialResults = [];
   allScopeRefreshToken += 1;
   clearTimeout(clipboardSearchTimer);
-  for (const id of ["clipboard", "app", "web", "memo", "twofa"]) {
-    state[id + "Results"] = (state.emptyResults[id] || []).slice();
-    state[id + "LoadedQuery"] = "";
-  }
   if (q) q.value = "";
   state.query = "";
   window.FlowHubTools.queryChanged(toolContext());
@@ -2064,12 +2085,7 @@ function prepareForShow() {
   state.dnsResult = null;
   invalidateClipboardPaging({ resetPaging: false });
   invalidatePluginPaging({ resetPaging: false });
-  state.clipboardHasMore = state.clipboardResults.length === CLIPBOARD_PAGE_SIZE;
-  state.appHasMore = state.appResults.length >= 3;
-  state.appLoadedLimit = state.appResults.length;
-  state.webHasMore = state.webResults.length >= 12;
-  state.memoHasMore = state.memoResults.length >= 12;
-  restoreEmptyTwofa();
+  restoreEmptySearchResults();
   resultsEl.scrollTop = 0;
   render();
   focusSearch();
