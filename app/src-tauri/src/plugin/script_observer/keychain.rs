@@ -22,6 +22,7 @@ fn app_name(label: &str) -> Option<&str> {
         ),
         ("想要使用你存储在钥匙串的“", "”中的机密信息。"),
         ("想要使用你存储在钥匙串中的“", "”中的机密信息。"),
+        ("想要访问你的钥匙串中的密钥“", "”。"),
         ("想使用你在鑰匙圈的「", "」裏儲存的機密資料。"),
         ("」想使用你在鑰匙圈的「", "」裡儲存的機密資訊。"),
     ];
@@ -162,6 +163,21 @@ mod tests {
             "Arc wants to make changes.",
             "Arc想要使用你存储在钥匙串的“Example”",
             "Example",
+        ] {
+            assert_eq!(app_name(label), None);
+        }
+    }
+
+    #[test]
+    fn identifies_the_requester_in_the_chinese_key_access_prompt() {
+        assert_eq!(
+            app_name("Agent HUD想要访问你的钥匙串中的密钥“示例密钥”。"),
+            Some("Agent HUD")
+        );
+        for label in [
+            "Agent HUD想要访问你的钥匙串中的密钥“”。",
+            "Agent HUD想要访问你的钥匙串中的密钥“示例密钥”",
+            "Agent HUD想要解锁你的钥匙串。",
         ] {
             assert_eq!(app_name(label), None);
         }
