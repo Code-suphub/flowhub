@@ -79,9 +79,9 @@ fn service_status(client:Option<&Path>,services:bool) -> Value {
         let policy=control_policy(client,services);
         let control=client.is_some()&&policy.as_ref().ok().and_then(|p|p.as_ref()).is_some_and(|p|p==&service["controlPolicy"]);
         if needs_update || (client.is_some()&&!control) {
-            return json!({"ok":true,"status":"needsUpdate","rootControl":false,"message":"系统进程服务需要授权升级。升级后可结束所选第三方 root 进程，并停止或恢复经确认的后台服务；系统核心服务仍受保护。"});
+            return json!({"ok":true,"status":"needsUpdate","rootControl":false,"message":"系统监控服务需要授权更新。"});
         }
-        return json!({"ok":true,"status":"enabled","rootControl":control,"serviceControl":control&&services,"vivoStartupControl":control&&services&&service["controlPolicy"]["vivoStartupControl"]==true,"message":if control&&services {"系统进程采集、第三方 root 进程与后台服务控制已获准。"} else if control {"系统进程采集与第三方 root 进程控制已获准。"} else {"系统进程只读采集已获准。"}});
+        return json!({"ok":true,"status":"enabled","rootControl":control,"serviceControl":control&&services,"vivoStartupControl":control&&services&&service["controlPolicy"]["vivoStartupControl"]==true,"message":if control&&services {"系统监控与后台服务管理已授权。"} else if control {"系统监控与进程控制已授权。"} else {"系统监控已获只读授权。"}});
     }
     if bundled_helper().is_none() {
         return json!({"ok":false,"status":"missingHelper","message":"当前应用包缺少系统进程采集器，请重新构建或安装完整的 FlowHub。"});
@@ -195,9 +195,9 @@ fi
 
 fn authorize(script: &str, installing: bool) -> Result<bool, String> {
     let prompt = if installing {
-        "FlowHub 需要安装进程服务：读取系统进程资源，结束所选第三方 root 进程，暂停或恢复经确认的后台服务，以及配置 vivo 远控守护服务的自启动。更改自启动时保留当前进程。系统核心服务仍受保护。"
+        "FlowHub 需要管理员授权安装或更新系统监控服务。"
     } else {
-        "FlowHub 需要停止并卸载系统进程采集服务。"
+        "FlowHub 需要管理员授权卸载系统监控服务。"
     };
     let apple_script = format!(
         "do shell script {} with prompt {} with administrator privileges\n",
