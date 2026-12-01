@@ -28,6 +28,9 @@
   --radius-xl: var(--fh-radius-xl);
 }
 .fh-root { font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--fh-text); }
+/* 避免浏览器默认的 small (smaller) 在 12px~14px 容器里二次缩水或 monospace 过小。 */
+.fh-root small,.fh-dialog small { font-size:12px; line-height:1.5; }
+.fh-root code,.fh-dialog code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
 .fh-root ::selection,.fh-dialog ::selection,.fh-canvas-app ::selection { background:color-mix(in srgb,var(--fh-accent) 24%,transparent); color:var(--fh-text); }
 .fh-root :is(button,[data-slot="button"]),.fh-dialog :is(button,[data-slot="button"]) { font-family:inherit; font-size:13px; }
 .fh-root :is(input,select,[data-slot="input"]),.fh-dialog :is(input,select,[data-slot="input"]) { font-family:inherit; font-size:14px; }
@@ -159,7 +162,7 @@
 .fh-dialog h2 { font-size:17px; margin:0; }
 .fh-market { padding:16px 20px; }
 .fh-market h1 { font-size:20px; margin:0; }
-.fh-market h2 { font-size:14px; margin:0; }
+.fh-market h2 { font-size:15px; margin:0; }
 .fh-market p { margin:4px 0; }
 .fh-muted { color:var(--fh-muted); }
 .fh-help { position:relative; display:inline-flex; vertical-align:middle; }

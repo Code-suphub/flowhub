@@ -1,12 +1,13 @@
 .settings-updates { container: settings-updates / inline-size; }
 .settings-updates-grid { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:14px; }
 .settings-update-card { display:grid; gap:12px; min-width:0; padding:16px; border:1px solid var(--fh-border); border-radius:12px; background:var(--fh-surface-raised); }
-.settings-update-card h2 { margin:0; font-size:15px; font-weight:600; }
+.settings-update-card h2 { margin:0; font-size:15px; font-weight:600; line-height:22px; }
 .settings-update-head,.settings-update-preferences-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:8px 12px; }
 .settings-update-head>div { min-width:0; }
-.settings-update-ver-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:5px; }
-.settings-update-version { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.settings-update-build { font-size:11px; padding:1px 6px; border-radius:6px; border:1px solid var(--fh-border); color:var(--fh-muted); overflow-wrap:anywhere; }
+.settings-update-ver-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:6px; }
+.settings-update-version { font-size:20px; font-weight:600; line-height:26px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+/* 构建标识与状态胶囊维持同一 12px 档位，避免 11px 等宽字体在主版本号旁过小。 */
+.settings-update-build { font-size:12px; line-height:18px; padding:2px 7px; border-radius:6px; border:1px solid var(--fh-border); background:var(--fh-surface-soft); color:var(--fh-muted); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .settings-update-state { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; max-width:100%; margin:0; padding:4px 8px; border-radius:6px; background:var(--fh-surface-soft); color:var(--fh-muted); font-size:12px; overflow-wrap:anywhere; }
 .settings-update-state:is([data-state="available"],[data-state="downloaded"]) { color:var(--fh-accent-strong); background:var(--fh-accent-soft); }
 .settings-update-state[data-state="error"] { color:var(--fh-danger); }

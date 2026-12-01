@@ -630,3 +630,14 @@ test('direct page URLs start at their requested page without an unvisited back e
   const view=await h.mount(Settings,{store});assert.equal(view.container.querySelector('h1').textContent,'数据与诊断');assert.equal(view.container.querySelector('[aria-label="返回上一页"]').disabled,true);assert.equal(writes.length,0);
   await view.unmount();store.dispose();
 });
+test('host typography hierarchy aligns card titles above body rows and keeps alert copy compact', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const root = path.resolve(__dirname, '../../src');
+  const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
+  assert.match(read('components/ui/alert.tsx'), /text-\[13px\]/);
+  assert.doesNotMatch(read('settings/glass.css'), /\.settings-core-group-title[^}]*font-size:\s*12px/);
+  assert.match(read('settings/general-settings.css'), /\.settings-core-group-title\s*\{[^}]*font-size:\s*15px/);
+  assert.match(read('settings/settings.css'), /\.settings-section\s*>\s*legend\s*\{[^}]*font-size:\s*15px/);
+  assert.match(read('settings/updates.css'), /\.settings-update-build\s*\{[^}]*font-size:\s*12px/);
+  assert.match(read('settings/layout.css'), /\.settings-local-status\s*\{[^}]*font-size:\s*12px/);
+});

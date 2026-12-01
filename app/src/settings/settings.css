@@ -1,7 +1,7 @@
 html[data-native-glass="true"]:has(#settings-root),html[data-native-glass="true"] body:has(#settings-root) { background:transparent; }
 .settings-core-group { min-width:0; padding-bottom:10px; border-bottom:1px solid var(--fh-border); }
 .settings-core-group:last-child { padding-bottom:0; border-bottom:0; }
-.settings-core-group-title { margin:0 0 4px; color:var(--fh-muted); font-size:13px; font-weight:500; line-height:20px; }
+.settings-core-group-title { margin:0 0 4px; color:var(--fh-text); font-size:15px; font-weight:600; line-height:22px; }
 .settings-global-menu { width:max-content; min-width:190px; font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
 .settings-shortcut-control { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; }
 .settings-shortcut-control small { font-size:11px; white-space:nowrap; }
@@ -16,7 +16,7 @@ html[data-native-glass="true"]:has(#settings-root),html[data-native-glass="true"
 .fh-dialog-body > pre.settings-code { max-height:none; overflow:visible; }
 .settings-fieldset { border:0; margin:0; padding:0; min-width:0; }
 .settings-section { min-inline-size:0; margin:0; padding:0; border:0; }
-.settings-section > legend { width:100%; padding:0 0 8px; border-bottom:1px solid var(--fh-border); color:var(--fh-muted); }
+.settings-section > legend { width:100%; padding:0 0 8px; border-bottom:1px solid var(--fh-border); color:var(--fh-text); font-size:15px; font-weight:600; line-height:22px; }
 .settings-section [data-slot=field-group] { min-width:0; }
 .settings-section .settings-row:last-child { border-bottom:0; }
 .settings-row { padding:11px 0; border-bottom:1px solid var(--fh-border); grid-template-columns:minmax(0,1fr) minmax(220px,.85fr); column-gap:24px; }

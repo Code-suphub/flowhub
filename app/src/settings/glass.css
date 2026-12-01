@@ -37,7 +37,7 @@
 .settings-stage .settings-shell { --fh-text:var(--fh-study-ink); --fh-muted:var(--fh-study-muted); --fh-border:var(--fh-study-line); position:relative; color:var(--fh-text); background:var(--fh-study-pane); box-shadow:inset 0 1px 0 var(--fh-study-rim); -webkit-backdrop-filter:blur(36px) saturate(135%); backdrop-filter:blur(36px) saturate(135%); }
 .settings-core-group { background:var(--fh-study-card); border:1px solid var(--fh-study-rim); border-radius:16px; padding:16px 20px; }
 .settings-core-group:last-child { border:1px solid var(--fh-study-rim); padding:16px 20px; }
-.settings-core-group-title { margin-bottom:8px; font-size:12px; }
+.settings-core-group-title { margin-bottom:8px; }
 .settings-core-group .settings-row:last-child { border-bottom:0; }
 .settings-core-group .settings-row { min-height:54px; }
 .settings-plugin-dock { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; width:max-content; max-width:min(640px,calc(100vw - 48px)); box-sizing:border-box; padding:7px; border:1px solid var(--fh-study-rim); border-radius:30px; background:var(--fh-study-selected); color:var(--fh-study-ink); backdrop-filter:blur(32px) saturate(130%); -webkit-backdrop-filter:blur(32px) saturate(130%); box-shadow:0 10px 28px var(--fh-study-shadow),inset 0 1px 0 var(--fh-study-rim); z-index:20; }

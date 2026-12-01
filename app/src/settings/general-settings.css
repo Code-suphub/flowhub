@@ -57,9 +57,9 @@
   padding-bottom: 8px;
   border-bottom: 1px solid var(--fh-border);
   color: var(--fh-text);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 19px;
+  line-height: 22px;
 }
 
 #panel-general .settings-core-group > .settings-row {

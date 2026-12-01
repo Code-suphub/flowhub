@@ -8,7 +8,7 @@ html[data-native-window="macos"] .settings-topbar {padding-left:100px;-webkit-ap
 .settings-history,.settings-global-actions {-webkit-app-region:no-drag;}
 .settings-page-navigation {min-width:0;}
 .settings-page-heading {min-width:0;}
-.settings-page-heading>span {display:block;font-size:11px;line-height:1.5;color:var(--fh-muted);margin-bottom:2px;}
+.settings-page-heading>span {display:block;font-size:12px;line-height:1.5;color:var(--fh-muted);margin-bottom:2px;}
 .settings-shell h1 {font-size:21px;font-weight:600;line-height:1.35;letter-spacing:-.02em;margin:0;overflow-wrap:anywhere;}
 .settings-global-actions {flex:none;}
 .settings-topbar .fh-button {background:transparent;border-color:transparent;color:var(--fh-muted);font-weight:400;}
@@ -35,12 +35,12 @@ html[data-native-window="macos"] .settings-topbar {padding-left:100px;-webkit-ap
   .settings-sidebar .fh-button:is([aria-current="page"],[data-current-group]) { border-inline-start-color:Highlight; }
 }
 .settings-sidebar-bottom {flex:none;border-top:1px solid var(--fh-border);padding:10px 2px 0;}
-.settings-sidebar .fh-button[data-nav-group] {min-height:26px;height:26px;justify-content:space-between;font-size:11px;font-weight:500;}
+.settings-sidebar .fh-button[data-nav-group] {min-height:26px;height:26px;justify-content:space-between;font-size:12px;font-weight:500;}
 .settings-sidebar [data-nav-group] > span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .settings-sidebar [data-nav-group] > svg {margin-inline-start:auto;width:12px;height:12px;}
 .settings-sidebar [data-nav-group][aria-expanded="false"] > svg {rotate:-90deg;}
-.settings-plugin-count {margin-inline-start:auto;font-size:11px;font-variant-numeric:tabular-nums;}
-.settings-local-status {display:flex;align-items:center;gap:7px;padding:10px;color:var(--fh-muted);font-size:10px;}
+.settings-plugin-count {margin-inline-start:auto;font-size:12px;font-variant-numeric:tabular-nums;}
+.settings-local-status {display:flex;align-items:center;gap:7px;padding:10px;color:var(--fh-muted);font-size:12px;}
 .settings-local-status i {width:5px;height:5px;flex:none;border-radius:50%;background:var(--fh-accent);}
 .settings-navigation-empty {margin:0;padding:12px 10px;color:var(--fh-muted);font-size:12px;line-height:1.8;}
 .settings-navigation-empty p {margin:0 0 8px;}

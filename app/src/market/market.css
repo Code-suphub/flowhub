@@ -42,7 +42,7 @@ html:has(#market-root .fh-market-embedded),body:has(#market-root .fh-market-embe
 .market-plugin-icon {display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border-radius:12px;}
 .market-plugin-icon svg {width:23px;height:23px;stroke-width:1.5;}
 .market-description {margin:0;color:var(--fh-muted);font-size:13px;line-height:1.75;overflow-wrap:anywhere;}
-.market-features {display:flex;flex-wrap:wrap;gap:5px 12px;color:var(--fh-muted);font-size:11px;}
+.market-features {display:flex;flex-wrap:wrap;gap:5px 12px;color:var(--fh-muted);font-size:12px;}
 .market-features>span {display:inline-flex;align-items:center;gap:4px;}
 .market-features svg {width:13px;height:13px;}
 .market-catalog-version {display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;}

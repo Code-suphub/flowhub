@@ -5,7 +5,7 @@
 .settings-data-heading h2 { margin:0; font-size:15px; font-weight:600; }
 .settings-data-heading svg:not(.fh-help svg),.settings-storage-title>svg { width:17px; height:17px; flex:none; color:var(--fh-accent); }
 .settings-storage-control { padding:16px; border:1px solid var(--fh-border); border-radius:10px; background:var(--fh-study-card); }
-.settings-storage-control h3 { margin:0; font-size:13px; font-weight:500; }
+.settings-storage-control h3 { margin:0; font-size:14px; font-weight:600; }
 .settings-storage-list { align-items:start; }
 .settings-data-grid .settings-storage-control { padding:12px; background:var(--fh-surface-soft); }
 .settings-data-grid .settings-storage-control>header { justify-content:space-between; }
