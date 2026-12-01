@@ -6,6 +6,67 @@ mod official;
 pub(super) struct Source {id:String,name:String,kind:String,location:String,#[serde(default)] key:String}
 #[derive(Clone,Serialize,Deserialize)]
 pub(super) struct Candidate {token:String,source:String,manifest:Manifest,#[serde(default)]directory:Option<PathBuf>,#[serde(default)]url:String,#[serde(default)]sha256:String,#[serde(default)]signature:String,#[serde(default)]target:String,#[serde(default,rename="releaseNotes")]release_notes:String,#[serde(default,rename="publishedAt")]published_at:String}
+/// 远程插件来源默认每 24 小时（每隔一天）自动检查一次；手动刷新不受此限制。
+const REMOTE_SCAN_INTERVAL_MS:i64=24*60*60*1000;
+const SOURCE_CACHE_FILE:&str="plugin-source-cache.json";
+/// 持久化缓存单条线上来源的扫描结果，避免重复切页或重启后频繁请求远端仓库。
+#[derive(Clone,Serialize,Deserialize)]
+pub(super) struct CachedSource {
+    id:String,
+    kind:String,
+    location:String,
+    #[serde(default)]
+    key:String,
+    #[serde(default)]
+    target:String,
+    #[serde(rename="checkedAt")]
+    checked_at:i64,
+    plugins:Vec<Candidate>,
+    #[serde(default)]
+    warnings:Vec<String>,
+}
+fn current_target()->String{format!("{}-{}",std::env::consts::OS,std::env::consts::ARCH)}
+fn cache_matches(entry:&CachedSource,source:&Source,target:&str)->bool{
+    entry.id==source.id && entry.kind==source.kind && entry.location==source.location && entry.key==source.key && entry.target==target
+}
+fn cache_fresh(entry:&CachedSource,now_ms:i64)->bool{
+    let age=now_ms.saturating_sub(entry.checked_at);
+    age>=0 && age<REMOTE_SCAN_INTERVAL_MS
+}
+/// 从本地加载来源缓存并校验配置指纹，同时预热内存候选项映射以支持直接安装。
+pub(super) fn load_cache(root:&Path,sources:&[Source])->(HashMap<String,CachedSource>,HashMap<String,Candidate>){
+    let path=root.join(SOURCE_CACHE_FILE);
+    let data=match std::fs::read(&path){
+        Ok(bytes)=>bytes,
+        Err(error) if error.kind()==std::io::ErrorKind::NotFound=>return (HashMap::new(),HashMap::new()),
+        Err(error)=>{
+            eprintln!("[flowhub][plugin] 读取来源缓存失败：{error}");
+            return (HashMap::new(),HashMap::new());
+        }
+    };
+    let entries:Vec<CachedSource>=match serde_json::from_slice(&data){
+        Ok(items)=>items,
+        Err(error)=>{
+            eprintln!("[flowhub][plugin] 解析来源缓存失败，已忽略：{error}");
+            return (HashMap::new(),HashMap::new());
+        }
+    };
+    let target=current_target();
+    let mut cache=HashMap::new();
+    let mut candidates=HashMap::new();
+    for entry in entries{
+        let Some(source)=sources.iter().find(|s|s.id==entry.id) else {continue;};
+        if source.kind!="https" || !cache_matches(&entry,source,&target){continue;}
+        for item in &entry.plugins{candidates.insert(item.token.clone(),item.clone());}
+        cache.insert(entry.id.clone(),entry);
+    }
+    (cache,candidates)
+}
+fn save_cache(root:&Path,cache:&HashMap<String,CachedSource>)->Result<(),String>{
+    let mut entries:Vec<&CachedSource>=cache.values().collect();
+    entries.sort_by(|a,b|a.id.cmp(&b.id));
+    crate::storage::write_json_atomic(&root.join(SOURCE_CACHE_FILE),&json!(entries))
+}
 fn digest(bytes:&[u8])->String{format!("{:x}",Sha256::digest(bytes))}
 // Plugin releases use native minisign text; retain compatibility with sources
 // that wrap their keys/signatures in Base64 like Tauri updater metadata.
@@ -126,16 +187,58 @@ pub(super) async fn api(rt:&Runtime,app:&tauri::AppHandle,action:&str,p:&Value,p
                 if source.id.is_empty(){source.id=digest(format!("{}:{}",source.kind,source.location).as_bytes());}else if !sources.iter().any(|s|s.id==source.id){return Err("来源不存在，请重新添加".into());}
                 next.retain(|s|s.id!=source.id);next.push(source);
             }
-            crate::storage::write_json_atomic(&rt.root.join("plugin-sources.json"),&json!(next))?;*sources=next;rt.candidates.lock().unwrap().clear();Ok(json!(*sources))
+            crate::storage::write_json_atomic(&rt.root.join("plugin-sources.json"),&json!(next))?;
+            let target=current_target();
+            let cache_snapshot={
+                let mut cache=rt.source_cache.lock().unwrap();
+                cache.retain(|_,entry|next.iter().any(|s|s.kind=="https" && cache_matches(entry,s,&target)));
+                cache.clone()
+            };
+            if let Err(error)=save_cache(&rt.root,&cache_snapshot){
+                eprintln!("[flowhub][plugin] 清理来源缓存失败：{error}");
+            }
+            *sources=next;
+            rt.candidates.lock().unwrap().clear();
+            Ok(json!(*sources))
         }
         "scanSource"=>{
-            let source=rt.sources.lock().unwrap().iter().find(|s|Some(s.id.as_str())==p["id"].as_str()).cloned().ok_or("来源不存在")?;
+            let source_id=p["id"].as_str().ok_or("缺少来源 ID")?;
+            let force=p["force"].as_bool().unwrap_or(false);
+            let source=rt.sources.lock().unwrap().iter().find(|s|s.id==source_id).cloned().ok_or("来源不存在")?;
+            let target=current_target();
+            let now_ms=chrono::Utc::now().timestamp_millis();
+            if !force && source.kind=="https"{
+                let cached=rt.source_cache.lock().unwrap().get(&source.id).filter(|entry|cache_matches(entry,&source,&target) && cache_fresh(entry,now_ms)).cloned();
+                if let Some(entry)=cached{
+                    let mut candidates=rt.candidates.lock().unwrap();
+                    candidates.retain(|_,c|c.source!=source.id);
+                    for c in &entry.plugins{candidates.insert(c.token.clone(),c.clone());}
+                    return Ok(json!({"plugins":entry.plugins,"warnings":entry.warnings,"checkedAt":entry.checked_at,"cached":true}));
+                }
+            }
             let (found,warnings)=if source.kind=="local"{scan_local(&source)?}else if source.location==official::INDEX{official::scan(&source).await?}else{
                 let bytes=download(&source.location,2*1024*1024).await?;let catalog:Value=serde_json::from_slice(&bytes).map_err(|_|"仓库索引格式无效")?;
-                parse_catalog(&source,&catalog,&format!("{}-{}",std::env::consts::OS,std::env::consts::ARCH))?
+                parse_catalog(&source,&catalog,&target)?
             };
             if !rt.sources.lock().unwrap().iter().any(|s|s.id==source.id && s.location==source.location && s.key==source.key){return Err("来源已更改，请重新扫描".into());}
-            let mut candidates=rt.candidates.lock().unwrap();candidates.retain(|_,c|c.source!=source.id);for c in &found{candidates.insert(c.token.clone(),c.clone());}Ok(json!({"plugins":found,"warnings":warnings}))
+            let checked_at=chrono::Utc::now().timestamp_millis();
+            {
+                let mut candidates=rt.candidates.lock().unwrap();
+                candidates.retain(|_,c|c.source!=source.id);
+                for c in &found{candidates.insert(c.token.clone(),c.clone());}
+            }
+            if source.kind=="https"{
+                let entry=CachedSource{id:source.id.clone(),kind:source.kind.clone(),location:source.location.clone(),key:source.key.clone(),target,checked_at,plugins:found.clone(),warnings:warnings.clone()};
+                let cache_snapshot={
+                    let mut cache=rt.source_cache.lock().unwrap();
+                    cache.insert(source.id.clone(),entry);
+                    cache.clone()
+                };
+                if let Err(error)=save_cache(&rt.root,&cache_snapshot){
+                    eprintln!("[flowhub][plugin] 写入来源缓存失败：{error}");
+                }
+            }
+            Ok(json!({"plugins":found,"warnings":warnings,"checkedAt":checked_at,"cached":false}))
         }
         "installCandidate"=>{
             let c=rt.candidates.lock().unwrap().get(p["token"].as_str().unwrap_or("")).cloned().ok_or("安装候选已失效，请重新扫描")?;
@@ -223,5 +326,27 @@ mod tests{
         assert!(validate_url("http://example.test/catalog.json").is_err());assert!(validate_url("https://user:secret@example.test").is_err());
         let bad=json!({"schema":2,"files":{"../escape":"eA=="}});assert!(unpack(bad.to_string().as_bytes(),&directory).is_err());assert!(!root.join("packages/escape").exists());
         let legacy=json!({"schema":1,"files":{}});assert!(unpack(legacy.to_string().as_bytes(),&directory).is_err());std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn remote_source_cache_respects_one_day_interval_and_source_fingerprint(){
+        let root=std::env::temp_dir().join(format!("source-cache-test-{}",chrono::Utc::now().timestamp_nanos_opt().unwrap()));std::fs::create_dir_all(&root).unwrap();
+        let source=Source{id:"official".into(),name:"FlowHub 官方库".into(),kind:"https".into(),location:"https://example.test/releases".into(),key:"key-1".into()};
+        let manifest:Manifest=serde_json::from_value(json!({"schema":2,"id":"example","name":"Example","version":"1.2.0","ui":"ui/index.html","executable":"bin/run","permissions":["native-process"]})).unwrap();
+        let item=candidate(&source,manifest,None);
+        let now_ms=1_800_000_000_000i64;
+        let fresh_entry=CachedSource{id:source.id.clone(),kind:source.kind.clone(),location:source.location.clone(),key:source.key.clone(),target:current_target(),checked_at:now_ms-1000,plugins:vec![item.clone()],warnings:Vec::new()};
+        assert!(cache_fresh(&fresh_entry,now_ms));
+        let stale_entry=CachedSource{checked_at:now_ms-REMOTE_SCAN_INTERVAL_MS,..fresh_entry.clone()};
+        assert!(!cache_fresh(&stale_entry,now_ms));
+        let mut map=HashMap::new();map.insert(source.id.clone(),fresh_entry);
+        save_cache(&root,&map).unwrap();
+        let (loaded,candidates)=load_cache(&root,std::slice::from_ref(&source));
+        assert!(loaded.contains_key(&source.id));
+        assert!(candidates.contains_key(&item.token));
+        let changed=Source{key:"key-2".into(),..source};
+        let (loaded_changed,candidates_changed)=load_cache(&root,&[changed]);
+        assert!(loaded_changed.is_empty());
+        assert!(candidates_changed.is_empty());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

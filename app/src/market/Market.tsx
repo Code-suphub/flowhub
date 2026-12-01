@@ -21,6 +21,13 @@ type Confirmation = { title:string; detail:string; warning?:string; install?:boo
 type DetailTarget = {kind:'catalog';key:string;versionKey:string} | {kind:'installed';key:string};
 const names = new Intl.Collator('zh-CN');
 const candidateKey=(item:Candidate)=>JSON.stringify([item.source,item.manifest.id,item.manifest.version]);
+const checkedTimeFormat=new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit'});
+const checkedDateFormat=new Intl.DateTimeFormat('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+function formatCheckedAt(timestamp:number) {
+  const checked=new Date(timestamp), now=new Date();
+  const sameDay=checked.getFullYear()===now.getFullYear() && checked.getMonth()===now.getMonth() && checked.getDate()===now.getDate();
+  return sameDay?checkedTimeFormat.format(checked):checkedDateFormat.format(checked);
+}
 const capabilities=[{value:'all',label:'全部功能'},{value:'searchable',label:'搜索入口'},{value:'widget',label:'桌面组件'},{value:'statusSurface',label:'状态面板'}] as const;
 function MarketEmpty({title,description,children}: {title:string;description:string;children?:React.ReactNode}) {
   return <Empty className="fh-market-empty"><EmptyHeader><EmptyMedia variant="icon"><SearchIcon aria-hidden="true"/></EmptyMedia><EmptyTitle>{title}</EmptyTitle><EmptyDescription>{description}</EmptyDescription></EmptyHeader>{children?<EmptyContent className="flex-row flex-wrap justify-center">{children}</EmptyContent>:null}</Empty>;
@@ -71,9 +78,10 @@ export function Market({ readOnly = false, section }: MarketProps = {}) {
       }
     }
   }
-  async function scan(list:Source[]) {
+  async function scan(list:Source[],force=false) {
     const queue=list.slice();
     const incomplete=new Set<string>();
+    const checkedTimes:number[]=[];
     // Read independent sources concurrently, with a small bound. A failed
     // repository cannot hide the successful results from the other sources.
     await Promise.all(Array.from({length:Math.min(3,queue.length)},async()=>{
@@ -81,8 +89,9 @@ export function Market({ readOnly = false, section }: MarketProps = {}) {
         const source=queue.shift()!;
         setSourceStates(old=>({...old,[source.id]:{...old[source.id],loading:true,error:undefined}}));
         try {
-          const result=await api<{plugins:Candidate[];warnings:string[]}>('scanSource',{id:source.id});
+          const result=await api<{plugins:Candidate[];warnings:string[];checkedAt?:number}>('scanSource',force?{id:source.id,force:true}:{id:source.id});
           if(!alive.current)return;
+          if(typeof result.checkedAt==='number' && Number.isFinite(result.checkedAt) && result.checkedAt>0)checkedTimes.push(result.checkedAt);
           setFound(old=>[...old.filter(item=>item.source!==source.id),...result.plugins]);
           setSourceStates(old=>({...old,[source.id]:{count:result.plugins.length,warnings:result.warnings}}));
           if(result.warnings.length)incomplete.add(source.id);
@@ -94,7 +103,7 @@ export function Market({ readOnly = false, section }: MarketProps = {}) {
         }
       }
     }));
-    if(alive.current)setCheckedAt(Date.now());
+    if(alive.current)setCheckedAt(checkedTimes.length?Math.max(...checkedTimes):Date.now());
     return incomplete;
   }
   const initialize=()=>run(async()=>{const catalog=await refresh(false);if(alive.current){setOperation('scan');await scan(catalog);}},false,'load');
@@ -134,7 +143,7 @@ export function Market({ readOnly = false, section }: MarketProps = {}) {
     if(!alive.current)return;
     // The native source API invalidates every candidate token after a source
     // change. Refresh all sources so no stale install buttons remain usable.
-    setSources(catalog);setFound([]);setDetails(null);setSourceStates({});setOperation('scan');await scan(catalog);setNotice(message);
+    setSources(catalog);setFound([]);setDetails(null);setSourceStates({});setOperation('scan');await scan(catalog,true);setNotice(message);
   },false);
   const connectOfficial=()=>void run(async()=>{
     // Re-read before adding: another window may have changed the source list.
@@ -152,7 +161,7 @@ export function Market({ readOnly = false, section }: MarketProps = {}) {
         catalog=await api<Source[]>('sources');
         setSources(catalog);
         setOperation('scan');
-        const incomplete=await scan(catalog);
+        const incomplete=await scan(catalog,true);
         officialIncomplete=catalog.some(source=>source.location===officialSource.location && incomplete.has(source.id));
       }
     }
@@ -260,10 +269,10 @@ export function Market({ readOnly = false, section }: MarketProps = {}) {
       <div className="market-subbar">
         {compactDiscovery && sources.length?<Button size="sm" variant="outline" className="market-filter-toggle" aria-expanded={discoveryFiltersOpen} aria-controls="market-discovery-filters" onClick={()=>setDiscoveryFiltersOpen(!discoveryFiltersOpen)}><ListFilterIcon data-icon="inline-start" aria-hidden="true"/>{filtered?'筛选已生效':'筛选'}</Button>:null}
         {!compactDiscovery && view==='discover' && sources.length?discoveryFilters():null}
-        {view==='installed'?<div className="market-filters"><Select label="安装状态筛选" value={installedFilter} options={[{value:'all',label:'全部已安装'},{value:'enabled',label:'仅显示已启用'},{value:'updates',label:`可更新 (${updates.size})`}]} onChange={setInstalledFilter}/>{checkedAt?<p className="market-meta">{issues.length?'部分来源未完成检查':'最近检查'} · {new Date(checkedAt).toLocaleTimeString()}</p>:null}</div>:null}
+        {view==='installed'?<div className="market-filters"><Select label="安装状态筛选" value={installedFilter} options={[{value:'all',label:'全部已安装'},{value:'enabled',label:'仅显示已启用'},{value:'updates',label:`可更新 (${updates.size})`}]} onChange={setInstalledFilter}/>{checkedAt?<p className="market-meta">{issues.length?'部分来源未完成检查':'最近检查'} · {formatCheckedAt(checkedAt)}</p>:null}</div>:null}
         <div className="market-results-heading">
           <p className="market-meta" role={busy?'status':undefined}>{!loaded?'正在读取插件…':operation==='scan'?checkLabel:view==='discover'?`${catalogGroups.length} 个插件 · ${sources.length} 个来源`:`${plugins.length} 个插件 · ${plugins.filter(item=>item.enabled).length} 个已启用${updates.size?` · ${updates.size} 个可更新`:''}`}</p>
-          {available && loaded && (sources.length || view==='installed')?<Button size={compactDiscovery?'icon-sm':'sm'} variant={compact?'outline':'ghost'} aria-label={compactDiscovery?refreshLabel:undefined} title={compactDiscovery?refreshLabel:undefined} disabled={disabled} onClick={()=>sources.length?void run(()=>scan(sources),false,'scan'):connectOfficial()}><RefreshCwIcon data-icon="inline-start" aria-hidden="true" className={operation==='scan'?'motion-safe:animate-spin':undefined}/>{compactDiscovery?null:refreshLabel}</Button>:null}
+          {available && loaded && (sources.length || view==='installed')?<Button size={compactDiscovery?'icon-sm':'sm'} variant={compact?'outline':'ghost'} aria-label={compactDiscovery?refreshLabel:undefined} title={compactDiscovery?refreshLabel:'每 24 小时自动检查线上来源，点击立即检查更新'} disabled={disabled} onClick={()=>sources.length?void run(()=>scan(sources,true),false,'scan'):connectOfficial()}><RefreshCwIcon data-icon="inline-start" aria-hidden="true" className={operation==='scan'?'motion-safe:animate-spin':undefined}/>{compactDiscovery?null:refreshLabel}</Button>:null}
           {items.length && !compact?<Help label="插件列表键盘操作" align="end">{keyboardDescription}</Help>:null}
         </div>
       </div>
@@ -307,8 +316,8 @@ export function Market({ readOnly = false, section }: MarketProps = {}) {
         onUninstall={detailsInstalled?()=>{setDetails(null);setNotice('');setNoticeError(false);setConfirmation({title:'卸载插件',detail:`确认卸载 ${detailsInstalled.manifest.name}？将停止插件进程并移除入口，插件配置与历史数据保留。`,action:async()=>{await api('uninstall',{id:detailsInstalled.manifest.id});setNotice(`已卸载 ${detailsInstalled.manifest.name}，配置与历史数据保留。`);}});}:undefined}
         onInstall={()=>{if(detailItem){setDetails(null);installFromCatalog(detailItem);}}}/>;
     })():null}
-    {sourcesOpen?<SourceDialog sources={sources} states={sourceStates} available={available} busy={busy} locking={busy && operation!=='scan'} error={noticeError?notice:''} onClose={()=>setSourcesOpen(false)} onScan={source=>void run(()=>scan([source]),false,'scan')} onSave={source=>changeSources('saveSource',{...source},'来源已保存，插件列表已刷新。')} onRemove={source=>changeSources('removeSource',{id:source.id},'来源已移除，已安装插件保留。')} onChoose={async()=>{let selected:string|null=null;await run(async()=>{selected=await api<string|null>('chooseSource');},false);return selected;}}/>:null}
-    {confirmation?<Dialog className="fh-market-dialog" notice={noticeError?notice:undefined} title={confirmation.title} busy={busy} onClose={()=>setConfirmation(null)}><p>{confirmation.detail}</p>{confirmation.warning?<Alert variant="warning"><AlertTitle>运行权限提醒</AlertTitle><AlertDescription>{confirmation.warning}</AlertDescription></Alert>:null}{progress?<InstallStatus progress={progress}/>:null}<div className="flex flex-wrap justify-end gap-2 mt-4">{noticeError && confirmation.install?<Button disabled={busy} onClick={()=>void run(async()=>{const catalog=await refresh(false);await scan(catalog);setConfirmation(null);setNotice('目录已重新读取，请再次核对插件版本后安装。');},false,'scan')}>刷新目录</Button>:null}<Button disabled={busy} onClick={()=>setConfirmation(null)}>取消</Button><Button variant={confirmation.install?'default':'destructive'} disabled={busy} onClick={()=>void run(async()=>{await confirmation.action();if(alive.current)setConfirmation(null);})}>{busy && confirmation.install?'正在安装…':noticeError && confirmation.install?'重试安装':'确认'}</Button></div></Dialog>:null}
+    {sourcesOpen?<SourceDialog sources={sources} states={sourceStates} available={available} busy={busy} locking={busy && operation!=='scan'} error={noticeError?notice:''} onClose={()=>setSourcesOpen(false)} onScan={source=>void run(()=>scan([source],true),false,'scan')} onSave={source=>changeSources('saveSource',{...source},'来源已保存，插件列表已刷新。')} onRemove={source=>changeSources('removeSource',{id:source.id},'来源已移除，已安装插件保留。')} onChoose={async()=>{let selected:string|null=null;await run(async()=>{selected=await api<string|null>('chooseSource');},false);return selected;}}/>:null}
+    {confirmation?<Dialog className="fh-market-dialog" notice={noticeError?notice:undefined} title={confirmation.title} busy={busy} onClose={()=>setConfirmation(null)}><p>{confirmation.detail}</p>{confirmation.warning?<Alert variant="warning"><AlertTitle>运行权限提醒</AlertTitle><AlertDescription>{confirmation.warning}</AlertDescription></Alert>:null}{progress?<InstallStatus progress={progress}/>:null}<div className="flex flex-wrap justify-end gap-2 mt-4">{noticeError && confirmation.install?<Button disabled={busy} onClick={()=>void run(async()=>{const catalog=await refresh(false);await scan(catalog,true);setConfirmation(null);setNotice('目录已重新读取，请再次核对插件版本后安装。');},false,'scan')}>刷新目录</Button>:null}<Button disabled={busy} onClick={()=>setConfirmation(null)}>取消</Button><Button variant={confirmation.install?'default':'destructive'} disabled={busy} onClick={()=>void run(async()=>{await confirmation.action();if(alive.current)setConfirmation(null);})}>{busy && confirmation.install?'正在安装…':noticeError && confirmation.install?'重试安装':'确认'}</Button></div></Dialog>:null}
   </Container>;
 
   function discoveryFilters() {

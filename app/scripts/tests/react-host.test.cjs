@@ -443,3 +443,21 @@ test('discovery cards offer direct multi-source updates, in-place plugin managem
   await choose(ui,'版本与来源','v1.0 · 测试来源');
   assert.ok(ui.button('管理插件',dialog));
 });
+test('initial source scan uses cached timestamp while manual check forces refresh',async t=>{
+  const yesterday=Date.now()-20*60*60*1000;
+  const mock=backend({
+    scanSource:({id,force})=>({
+      plugins:[{manifest,source:id,token:`${id}:${force?'fresh':'cached'}`}],
+      warnings:[],
+      checkedAt:force?Date.now():yesterday,
+    }),
+  });
+  const ui=setup(t,mock.invoke);await ready(ui);
+  const initialCall=mock.calls.find(call=>call.action==='scanSource');
+  assert.equal(initialCall.payload.force,undefined);
+  ui.tab('installed').click();await wait(()=>ui.button('检查更新'));
+  assert.match(ui.w.document.body.textContent,/最近检查 · \d{2}\/\d{2}/);
+  ui.button('检查更新').click();
+  await wait(()=>mock.calls.filter(call=>call.action==='scanSource').length===2);
+  assert.equal(mock.calls.filter(call=>call.action==='scanSource')[1].payload.force,true);
+});
