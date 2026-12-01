@@ -12,7 +12,7 @@ import { OfficialCollection } from './OfficialCollection';
 import { PluginDetails } from './PluginDetails';
 import { connectedOfficial, hasOfficialKey, isOfficialSource, officialSource } from './official';
 import { InstallStatus } from './InstallStatus';
-import { availableUpdates, compareVersions } from './versions';
+import { availableUpdates, compareVersions, installLabel } from './versions';
 import { useMarketNavigation } from './useMarketNavigation';
 import { api, getInvoke, installCandidate, openPlugin, refreshNavigation, type Candidate, type Installed, type InstallProgress, type Manifest, type Source } from './api';
 import './market.css';
@@ -275,10 +275,12 @@ export function Market({ readOnly = false, section }: MarketProps = {}) {
         const registered=installedById.get(id);
         const current=registered && entries.find(({item})=>item.manifest.version===registered.manifest.version &&
           (registered.origin?.source?item.source===registered.origin.source:sourcesById.get(item.source)?.kind==='local'));
-        const openDetails=()=>showDetails({kind:'catalog',key:id,versionKey:candidateKey(current?.item ?? item)});
+        const updateCandidate=registered?entries.map(entry=>entry.item).filter(candidate=>installLabel(candidate,registered)==='更新')
+          .sort((a,b)=>compareVersions(b.manifest.version,a.manifest.version) ?? 0)[0]:undefined;
+        const openDetails=()=>showDetails({kind:'catalog',key:id,versionKey:candidateKey(updateCandidate ?? current?.item ?? item)});
         const officialVersion=entries.find(({item})=>isOfficialSource(sourcesById.get(item.source)))?.item.manifest.version;
         const localVersion=entries.find(({item})=>sourcesById.get(item.source)?.kind==='local')?.item.manifest.version;
-        return <CatalogCard key={id} compact={compactDiscovery} navigation={navigation.item(id,openDetails)} item={item} sourceName={sourcesById.get(item.source)?.name || '未知来源'} official={isOfficialSource(sourcesById.get(item.source))} officialVersion={officialVersion} localVersion={localVersion} multiple={entries.length>1} installed={registered} disabled={disabled} onDetails={openDetails} onInstall={()=>installFromCatalog(item)} onManage={()=>manage(item.manifest)}/>;
+        return <CatalogCard key={id} compact={compactDiscovery} navigation={navigation.item(id,openDetails)} item={item} sourceName={sourcesById.get(item.source)?.name || '未知来源'} official={isOfficialSource(sourcesById.get(item.source))} officialVersion={officialVersion} localVersion={localVersion} multiple={entries.length>1} installed={registered} updateCandidate={updateCandidate} disabled={disabled} onDetails={openDetails} onInstall={()=>installFromCatalog(item)} onUpdate={updateCandidate?()=>installFromCatalog(updateCandidate):undefined} onManage={()=>manage(item.manifest)}/>;
       })}</div>:<div ref={navigation.list} onBlurCapture={navigation.blur} className="market-catalog-grid market-installed-list">{plugins.slice(0,limit).map(item=>{
         const key=item.manifest.id, update=updates.get(key), openDetails=()=>showDetails({kind:'installed',key});
         const directoryUpdate=item.origin?.kind==='directory' || (!item.origin && !update);
@@ -287,12 +289,23 @@ export function Market({ readOnly = false, section }: MarketProps = {}) {
       {noResults ? operation==='scan' && view==='discover'?<MarketEmpty title="正在查找插件…" description="正在读取已配置的插件来源。"/>:noFilterMatches?<MarketEmpty title="没有匹配的插件" description="试试其他关键词，或放宽筛选条件。"><Button size="sm" onClick={()=>{setCapability('all');setSourceFilter('all');setInstalledFilter('all');clearSearch();}}>清除搜索与筛选</Button></MarketEmpty>:view==='installed' && installedFilter==='updates'?<MarketEmpty title={busy?'正在检查更新…':issues.length?'部分来源未完成检查':'暂无可用更新'} description={issues.length?'修复来源问题后重试，当前检查尚不完整。':'仅比较已连接来源中适用于当前设备的版本。'}><Button size="sm" onClick={()=>setInstalledFilter('all')}>查看全部已安装</Button></MarketEmpty>:view==='installed'?<MarketEmpty title="尚未安装插件" description="在发现中选择需要的插件，安装后会显示在这里。"><Button size="sm" onClick={()=>setView('discover')}>发现插件</Button></MarketEmpty>:!sources.length?<div className="market-custom-source"><p className="market-meta">{available?'已有其他插件库或本地开发插件？':'在桌面 App 中连接插件库后，即可浏览和安装。'}</p>{available?<><Button size="sm" onClick={()=>setSourcesOpen(true)}>添加来源</Button><Button size="sm" variant="ghost" onClick={()=>installLocal()}><FolderPlusIcon data-icon="inline-start"/>安装本地插件</Button></>:null}</div>:<MarketEmpty title={issues.length?'暂时没有可用插件':'来源中暂无可安装插件'} description={issues.length?'查看来源问题，处理后可以重新刷新。':'检查来源是否包含适用于当前设备的插件。'}><Button size="sm" onClick={()=>setSourcesOpen(true)}>检查来源</Button></MarketEmpty>:null}
       {items.length>limit?<div className="market-more-results"><span className="market-meta">已显示 {limit} / {items.length}</span><Button size="sm" onClick={()=>navigation.focusAt(limit)}>显示更多</Button></div>:null}
     </section>
-    {details && (localDetail || detailItem)?<PluginDetails key={`${details.kind}:${details.key}`} item={detailItem} source={detailSource} versionPicker={versionPicker}
-      installed={localDetail ?? (detailItem && installedById.get(detailItem.manifest.id))} installedView={details.kind==='installed'}
-      officialHistory={available && Boolean(localDetail && (!detailSourceId || isOfficialSource(detailSource)))}
-      disabled={disabled} onClose={()=>setDetails(null)} onManage={()=>{if(detailItem)manage(detailItem.manifest);}}
-      onReinstall={(compactDiscovery || versionPicker) && detailItem?()=>{setDetails(null);installFromCatalog(detailItem);}:undefined}
-      onInstall={()=>{if(detailItem){setDetails(null);installFromCatalog(detailItem);}}}/>:null}
+    {details && (localDetail || detailItem)?(()=>{
+      const detailsInstalled=localDetail ?? (detailItem && installedById.get(detailItem.manifest.id));
+      const detailUpdate=detailsInstalled?updates.get(detailsInstalled.manifest.id):undefined;
+      const detailDirectoryUpdate=Boolean(detailsInstalled && (detailsInstalled.origin?.kind==='directory' || (!detailsInstalled.origin && !detailUpdate)));
+      return <PluginDetails key={`${details.kind}:${details.key}`} item={detailItem} source={detailSource} versionPicker={versionPicker}
+        installed={detailsInstalled} installedView={details.kind==='installed'}
+        officialHistory={available && Boolean(detailsInstalled && (!detailSourceId || isOfficialSource(detailSource)))}
+        canManageLocal={available && Boolean(detailsInstalled)}
+        disabled={disabled} onClose={()=>setDetails(null)} onManage={()=>{if(detailItem)manage(detailItem.manifest);}}
+        onReinstall={(compactDiscovery || versionPicker) && detailItem?()=>{setDetails(null);installFromCatalog(detailItem);}:undefined}
+        onOpen={detailsInstalled?.enabled?()=>{setDetails(null);void run(()=>openPlugin(detailsInstalled.manifest.id),false);}:undefined}
+        onToggle={detailsInstalled?()=>void run(async()=>{await api('enable',{id:detailsInstalled.manifest.id,enabled:!detailsInstalled.enabled});setNotice(detailsInstalled.enabled?`已停用 ${detailsInstalled.manifest.name}`:`已启用 ${detailsInstalled.manifest.name}`);}):undefined}
+        onDirectoryUpdate={detailsInstalled && detailDirectoryUpdate?()=>{setDetails(null);updateFromDirectory(detailsInstalled);}:undefined}
+        onChooseDirectory={detailsInstalled?()=>{setDetails(null);installLocal(detailsInstalled.manifest.id);}:undefined}
+        onUninstall={detailsInstalled?()=>{setDetails(null);setNotice('');setNoticeError(false);setConfirmation({title:'卸载插件',detail:`确认卸载 ${detailsInstalled.manifest.name}？将停止插件进程并移除入口，插件配置与历史数据保留。`,action:async()=>{await api('uninstall',{id:detailsInstalled.manifest.id});setNotice(`已卸载 ${detailsInstalled.manifest.name}，配置与历史数据保留。`);}});}:undefined}
+        onInstall={()=>{if(detailItem){setDetails(null);installFromCatalog(detailItem);}}}/>;
+    })():null}
     {sourcesOpen?<SourceDialog sources={sources} states={sourceStates} available={available} busy={busy} locking={busy && operation!=='scan'} error={noticeError?notice:''} onClose={()=>setSourcesOpen(false)} onScan={source=>void run(()=>scan([source]),false,'scan')} onSave={source=>changeSources('saveSource',{...source},'来源已保存，插件列表已刷新。')} onRemove={source=>changeSources('removeSource',{id:source.id},'来源已移除，已安装插件保留。')} onChoose={async()=>{let selected:string|null=null;await run(async()=>{selected=await api<string|null>('chooseSource');},false);return selected;}}/>:null}
     {confirmation?<Dialog className="fh-market-dialog" notice={noticeError?notice:undefined} title={confirmation.title} busy={busy} onClose={()=>setConfirmation(null)}><p>{confirmation.detail}</p>{confirmation.warning?<Alert variant="warning"><AlertTitle>运行权限提醒</AlertTitle><AlertDescription>{confirmation.warning}</AlertDescription></Alert>:null}{progress?<InstallStatus progress={progress}/>:null}<div className="flex flex-wrap justify-end gap-2 mt-4">{noticeError && confirmation.install?<Button disabled={busy} onClick={()=>void run(async()=>{const catalog=await refresh(false);await scan(catalog);setConfirmation(null);setNotice('目录已重新读取，请再次核对插件版本后安装。');},false,'scan')}>刷新目录</Button>:null}<Button disabled={busy} onClick={()=>setConfirmation(null)}>取消</Button><Button variant={confirmation.install?'default':'destructive'} disabled={busy} onClick={()=>void run(async()=>{await confirmation.action();if(alive.current)setConfirmation(null);})}>{busy && confirmation.install?'正在安装…':noticeError && confirmation.install?'重试安装':'确认'}</Button></div></Dialog>:null}
   </Container>;

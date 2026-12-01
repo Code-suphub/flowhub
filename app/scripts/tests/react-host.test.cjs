@@ -399,3 +399,30 @@ test('an incomplete update check stays visible in the installed view and offers 
   assert.match(ui.w.document.body.textContent,/部分来源未完成检查/);ui.button('查看来源问题').click();await wait(()=>ui.w.document.querySelector('[role="dialog"]'));
   assert.match(ui.w.document.querySelector('[role="dialog"]').textContent,/来源离线/);
 });
+test('discovery cards offer direct multi-source updates, in-place plugin management and borderless close buttons',async t=>{
+  const official={id:'official',name:'FlowHub 官方库',kind:'https',location:'https://api.github.com/repos/Code-suphub/flowhub-plugins/releases?per_page=100',key:'RWQIJOnosHIl5QGJ83XSe/Mx8aIvANKnnSUDpzVVNxCAZjTR+cBm1Jne'};
+  const next={...manifest,version:'2.0'};
+  const mock=backend({
+    scanSource:({id})=>({
+      plugins:(id==='official'?[manifest,next]:[manifest]).map(item=>({manifest:item,source:id,token:`${id}:${item.version}`})),
+      warnings:[],
+    }),
+  },{sources:[source,official],plugins:[{manifest,directory:'/test/plugin',enabled:true,origin:{kind:'market',source:'official'}}]});
+  const ui=setup(t,mock.invoke);await ready(ui);
+  const card=ui.article(manifest.name);
+  assert.ok(ui.button('更新',card),'multi-source catalog card should expose direct 更新 when newer version exists');
+  ui.w.document.querySelector('[aria-label="查看测试插件详情"]').click();
+  await wait(()=>ui.button('更新插件'));
+  const dialog=ui.w.document.querySelector('[role="dialog"]');
+  const closeBtn=dialog.querySelector('[aria-label="关闭"]');
+  assert.ok(closeBtn.querySelector('svg.lucide-x') && !closeBtn.className.includes('border-border'),'dialog close button should use ghost XIcon');
+  assert.match(dialog.querySelector('[aria-label="版本与来源"]').textContent,/v2\.0 · FlowHub 官方库/,'multi-source detail should pre-select available update');
+  assert.ok(dialog.textContent.includes('已安装 · 已启用'));
+  assert.ok(dialog.querySelector('.market-detail-manage'),'in-place management bar should appear in discovery details');
+  assert.ok(ui.button('打开插件',dialog));
+  dialog.querySelector('[role="switch"]').click();
+  await wait(()=>dialog.textContent.includes('已安装 · 已停用'));
+  assert.equal(mock.state.plugins[0].enabled,false);
+  await choose(ui,'版本与来源','v1.0 · 测试来源');
+  assert.ok(ui.button('管理插件',dialog));
+});

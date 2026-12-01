@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ComponentProps, type InputHTMLAttributes, type ReactNode } from 'react';
+import { XIcon } from 'lucide-react';
 import { Tooltip } from './controls';
 import { Button as ShadcnButton } from '../components/ui/button';
 import { Input as ShadcnInput } from '../components/ui/input';
@@ -42,7 +43,9 @@ export function Dialog({ title, onClose, busy, children, notice, className, moda
     <DialogContent className={cn('fh-dialog gap-0', fixedHeight && 'fh-dialog-fixed', className)} showCloseButton={false} showBackdrop={modal} aria-busy={busy} initialFocus={initialFocus} finalFocus={false}>
       <DialogHeader className="mb-4 flex-row items-center justify-between gap-4">
         <DialogTitle>{title}</DialogTitle>
-        <DialogClose render={<Button disabled={busy} aria-label="关闭" />}>×</DialogClose>
+        <DialogClose render={<Button variant="ghost" size="icon-sm" className="fh-dialog-close" disabled={busy} aria-label="关闭" />}>
+          <XIcon aria-hidden="true" />
+        </DialogClose>
       </DialogHeader>
       {fixedHeight ? <>
         <div className="fh-dialog-body" role="region" aria-label="正文" tabIndex={0}>{children}</div>

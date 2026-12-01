@@ -87,6 +87,8 @@ html:has(#market-root .fh-market-embedded),body:has(#market-root .fh-market-embe
 .market-detail-overview {flex:1;min-width:0;}
 .market-detail-overview .market-features {margin-top:6px;}
 .market-detail-identity [data-slot="badge"] {flex:none;}
+.market-detail-manage {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 12px;padding:8px 12px;border:1px solid var(--fh-border);border-radius:8px;background:var(--fh-surface-soft);}
+.market-detail-manage-state,.market-detail-manage-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .market-detail-description {font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;}
 .market-version-picker {display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px;font-size:13px;}
 .market-version-picker [data-slot="select-trigger"] {max-width:100%;min-width:0;}
@@ -98,21 +100,24 @@ html:has(#market-root .fh-market-embedded),body:has(#market-root .fh-market-embe
 .market-current-release {margin-top:6px;border-top:1px solid var(--fh-border);}
 .market-current-release summary {display:flex;justify-content:space-between;align-items:center;padding:8px 0;gap:8px;list-style:none;cursor:pointer;font-size:13px;font-weight:600;}
 .market-current-release summary::-webkit-details-marker {display:none;}
-.market-current-release summary svg {width:14px;height:14px;flex:none;color:var(--fh-accent);}
+.market-current-release summary svg {width:14px;height:14px;flex:none;color:var(--fh-accent);transition:rotate .14s ease;}
 .market-current-release[open] summary svg {rotate:180deg;}
 .market-release-notes {margin:0;color:var(--fh-muted);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;}
 .market-install-status [data-slot="progress-track"] {background:var(--fh-surface-soft);}
 .market-install-status [data-slot="progress-indicator"] {background:var(--fh-accent);}
 .market-install-status [data-slot="progress"]>.market-meta {margin-left:auto;}
 .market-detail-facts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:0 0 12px;padding:12px;background:var(--fh-surface-soft);border-radius:8px;font-size:12px;}
-.market-detail-facts>div {display:grid;grid-template-columns:72px minmax(0,1fr);align-items:baseline;gap:6px;}
+.market-detail-facts>div {display:grid;grid-template-columns:64px minmax(0,1fr);align-items:baseline;gap:6px;}
 .market-detail-facts dt {color:var(--fh-muted);}
 .market-detail-facts dd {margin:0;min-width:0;overflow-wrap:anywhere;}
 .market-detail-actions {display:flex;justify-content:flex-end;gap:8px;}
 .market-installed-switch {display:flex;align-items:center;padding-inline:5px;}
 .market-catalog-version .market-update-label {color:var(--fh-accent-strong);}
 .market-location {color:var(--fh-muted);font-size:12px;line-height:1.7;margin-top:6px;}
-.market-location summary {width:max-content;max-width:100%;cursor:pointer;}
+.market-location summary {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;list-style:none;cursor:pointer;color:var(--fh-text);font-weight:500;}
+.market-location summary::-webkit-details-marker {display:none;}
+.market-location summary svg {width:14px;height:14px;flex:none;color:var(--fh-muted);transition:rotate .14s ease;}
+.market-location[open] summary svg {rotate:180deg;}
 .market-location code {display:block;font:12px/1.7 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere;white-space:pre-wrap;margin-top:6px;}
 .market-location dl {display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;margin:10px 0 0;}
 .market-location dd {margin:0;min-width:0;overflow-wrap:anywhere;}

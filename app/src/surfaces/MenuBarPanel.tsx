@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { XIcon } from 'lucide-react';
 import { Button } from '../shared/ui';
 import { Help, Switch } from '../shared/controls';
 import { invoke, nativeHost } from '../shared/native';
@@ -63,7 +64,7 @@ export function MenuBarPanel() {
     finally {changing.current = false;if (alive.current) setBusy(false);}
   }
   return <div className="fh-root fh-menubar-panel">
-    <header><h1 className="flex items-center gap-1.5">菜单栏图标<Help label="图标排序说明">列表从上到下对应菜单栏从左到右。刷新顺序时按实际位置重新排列。</Help></h1><Button aria-label="关闭面板" disabled={!available} onClick={close}>×</Button></header>
+    <header><h1 className="flex items-center gap-1.5">菜单栏图标<Help label="图标排序说明">列表从上到下对应菜单栏从左到右。刷新顺序时按实际位置重新排列。</Help></h1><Button variant="ghost" size="icon-sm" aria-label="关闭面板" disabled={!available} onClick={close}><XIcon aria-hidden="true" /></Button></header>
     <p className="fh-copy-note">开关即时生效。开启后固定显示，关闭后始终隐藏。系统固定图标不可隐藏。</p>
     <p role="status" className="fh-muted">{notice}</p>
     <main aria-label="逐个图标控制">{items.map(item => {
