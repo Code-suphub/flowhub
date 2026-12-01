@@ -54,26 +54,28 @@ export function CatalogCard({item, sourceName, official, officialVersion, localV
   item:Candidate;sourceName:string;official:boolean;officialVersion?:string;localVersion?:string;multiple:boolean;installed?:Installed;updateCandidate?:Candidate;
   disabled:boolean;compact:boolean;onInstall:()=>void;onUpdate?:()=>void;onManage:()=>void;onDetails:()=>void;navigation:MarketItemNavigation;
 }) {
-  const action=installLabel(updateCandidate ?? item,installed), same=action==='管理';
+  const displayItem=updateCandidate ?? item;
+  const action=installLabel(displayItem,installed), same=action==='管理';
   const tabIndex=navigation.tabIndex===-1?-1:undefined;
   const source=official?'FlowHub 官方':sourceName;
+  const showDetailButton=multiple && !updateCandidate;
   const actions=<div className="market-card-actions flex items-center gap-1">
-    {multiple && !updateCandidate?<Button tabIndex={tabIndex} variant="outline" size="sm" onClick={onDetails}>查看版本</Button>:<>
+    {showDetailButton?<Button tabIndex={tabIndex} variant="outline" size="sm" onClick={onDetails}>查看版本</Button>:<>
       <Button tabIndex={tabIndex} variant={same?'outline':'default'} size="sm" disabled={!same && disabled} onClick={same?onManage:updateCandidate && onUpdate?onUpdate:onInstall}>{compact && same?'已安装 · 管理':action}</Button>
       {multiple && updateCandidate && !compact?<ActionMenu tabIndex={tabIndex} label={`更多${item.manifest.name}操作`} icon={<MoreHorizontalIcon/>} disabled={disabled} popupClassName="fh-market-menu" items={[{id:'versions',label:'查看版本',onSelect:onDetails}]}/>:null}
-      {same && !multiple && !compact?<ActionMenu tabIndex={tabIndex} label={`更多${item.manifest.name}操作`} icon={<MoreHorizontalIcon/>} disabled={disabled} popupClassName="fh-market-menu" items={[{id:'reinstall',label:'重新安装此版本',disabled,onSelect:onInstall}]}/>:null}
+      {same && !multiple && !compact?<ActionMenu tabIndex={tabIndex} label={`更多${item.manifest.name}操作`} icon={<MoreHorizontalIcon/>} disabled={disabled} popupClassName="fh-market-menu" items={[{id:'versions',label:'查看详情',onSelect:onDetails},{id:'reinstall',label:'重新安装此版本',disabled,onSelect:onInstall}]}/>:null}
     </>}
   </div>;
-  const summarize=multiple || Boolean(officialVersion);
-  const currentVersion=installed?`本机 v${installed.manifest.version}`:officialVersion && localVersion?`本地源 v${localVersion}`:undefined;
-  const catalogVersion=officialVersion?`官方 v${officialVersion}`:localVersion?`本地源 v${localVersion}`:`${source} · v${item.manifest.version}`;
+  // 卡片仅在未安装且官方/本地源版本确实存在差异时并排展示多源版本；其余情况在详情页查看版本对比。
+  const hasUninstalledVersionDiff=!installed && Boolean(officialVersion && localVersion && officialVersion!==localVersion);
+  const shownVersion=installed && !updateCandidate?installed.manifest.version:displayItem.manifest.version;
   return <PluginCard manifest={item.manifest} compact={compact} source={compact?undefined:source} navigation={navigation} onDetails={onDetails} actions={actions} metadata={<>
-    {summarize?<>
-      {currentVersion?<span className="market-meta">{currentVersion}</span>:null}
-      <span className="market-meta">{catalogVersion}</span>
+    {hasUninstalledVersionDiff?<>
+      <span className="market-meta">本地源 v{localVersion}</span>
+      <span className="market-meta">官方 v{officialVersion}</span>
     </>:<>
-      <span className="market-meta">{compact?`${source} · `:null}v{item.manifest.version}</span>
-      {installed && (!compact || !same)?<Badge variant="secondary">{action==='更新'?`已安装 v${installed.manifest.version}`:'已安装'}</Badge>:null}
+      <span className="market-meta">{compact?`${source} · `:null}v{shownVersion}</span>
+      {installed && (!compact || showDetailButton || !same)?<Badge variant="secondary">{action==='更新'?`已安装 v${installed.manifest.version}`:'已安装'}</Badge>:null}
     </>}
   </>}/>;
 }

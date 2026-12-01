@@ -221,9 +221,10 @@ test('one discovery card keeps versions and sources selectable and installs only
   const ui=setup(t,mock.invoke);await ready(ui);
   const card=ui.article(manifest.name);
   assert.equal(ui.w.document.querySelectorAll('.market-catalog-card').length,1);
-  assert.match(card.textContent,/本机 v2\.0.*官方 v1\.0/);
+  assert.match(card.textContent,/v2\.0.*已安装/);
+  assert.doesNotMatch(card.textContent,/本机 v|官方 v/);
   await choose(ui,'按来源筛选','测试来源');
-  assert.match(card.textContent,/本地源 v2\.0/);
+  assert.match(card.textContent,/v2\.0.*已安装/);
   assert.doesNotMatch(card.textContent,/官方 v1\.0/);
   await choose(ui,'按来源筛选','全部来源');
   ui.button('查看版本',card).click();
@@ -240,6 +241,22 @@ test('one discovery card keeps versions and sources selectable and installs only
   ui.button('确认').click();
   await wait(()=>mock.calls.some(call=>call.action==='installCandidate'));
   assert.equal(mock.calls.find(call=>call.action==='installCandidate').payload.token,'official:1.0');
+});
+test('discovery card omits redundant dual version labels when sources match the installed version',async t=>{
+  const official={id:'official',name:'FlowHub 官方库',kind:'https',location:'https://api.github.com/repos/Code-suphub/flowhub-plugins/releases?per_page=100',key:'RWQIJOnosHIl5QGJ83XSe/Mx8aIvANKnnSUDpzVVNxCAZjTR+cBm1Jne'};
+  const mock=backend({
+    scanSource:({id})=>({plugins:[{manifest,source:id,token:`${id}:1.0`,releaseNotes:`${id} 日志`}],warnings:[]}),
+  },{sources:[source,official],plugins:[{manifest,directory:'/test/plugin',enabled:true,origin:{kind:'directory'}}]});
+  const ui=setup(t,mock.invoke);await ready(ui);
+  const card=ui.article(manifest.name);
+  assert.match(card.textContent,/v1\.0.*已安装/);
+  assert.doesNotMatch(card.textContent,/本机 v|官方 v|本地源 v/);
+  assert.ok(ui.button('管理',card));
+  ui.w.document.querySelector(`[aria-label="查看${manifest.name}详情"]`).click();
+  await wait(()=>ui.button('管理插件'));
+  assert.match(ui.w.document.body.textContent,/本机版本/);
+  await choose(ui,'版本与来源','v1.0 · FlowHub 官方库');
+  assert.match(ui.w.document.querySelector('.market-release-notes').textContent,/official 日志/);
 });
 test('a late source response keeps the selected view and search query',async t=>{
   let resolve;const mock=backend({scanSource:()=>new Promise(done=>{resolve=done;})}),ui=setup(t,mock.invoke);

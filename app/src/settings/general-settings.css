@@ -41,6 +41,17 @@
   background: var(--fh-surface-raised);
 }
 
+/* 白色分组卡片内的可交互按钮/下拉保持亮面底色，避免与灰绿底混同像禁用态。 */
+.settings-core-general .settings-core-group [data-slot="select-trigger"]:not(:disabled):not([aria-invalid="true"]),
+.settings-core-general .settings-core-group .fh-button:not(:disabled) {
+  background-color: var(--fh-surface-raised);
+}
+
+.settings-core-general .settings-core-group [data-slot="select-trigger"]:not(:disabled):not([aria-invalid="true"]):hover,
+.settings-core-general .settings-core-group .fh-button:not(:disabled):hover {
+  background-color: var(--fh-surface-soft);
+}
+
 .settings-core-general .settings-core-group-title {
   margin: 0;
   padding-bottom: 8px;

@@ -1,8 +1,0 @@
-.settings-theme-picker { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 8px; }
-.settings-theme-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--fh-border); border-radius: 999px; background: var(--fh-surface-soft); color: var(--fh-muted); font-size: 12px; white-space: nowrap; }
-.settings-theme-swatch { display: inline-grid; grid-template-columns: 1fr 1fr; width: 22px; height: 14px; padding: 1px; border: 1px solid var(--fh-border); border-radius: 999px; }
-.settings-theme-swatch i { border-radius: 999px; background: Canvas; }
-.settings-theme-swatch [data-tone="light"] { color-scheme: light; }
-.settings-theme-swatch [data-tone="dark"] { color-scheme: dark; }
-.settings-theme-status[data-resolved="light"] [data-tone="light"],
-.settings-theme-status[data-resolved="dark"] [data-tone="dark"] { box-shadow: inset 0 0 0 1.5px var(--fh-accent); }

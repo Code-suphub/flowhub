@@ -489,6 +489,8 @@ test('theme Select writes shared theme preference and follows host theme events'
   await h.act(async () => { dark.dispatchEvent(new window.Event('pointerdown', { bubbles: true })); dark.click(); });
   assert.equal(theme, 'dark'); theme='light'; await h.act(async () => window.dispatchEvent(new window.Event('flowhub-theme-change'))); assert.match(view.container.textContent,/浅色/);
   theme='system'; await h.act(async () => window.dispatchEvent(new window.Event('flowhub:theme'))); assert.match(view.container.textContent,/跟随系统/);
+  assert.match(view.container.textContent,/当前为浅色主题/);
+  assert.equal(view.container.querySelector('.settings-theme-swatch'),null);
   await view.unmount(); delete window.FlowHubTheme;
 });
 
