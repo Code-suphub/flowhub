@@ -3,7 +3,7 @@
 .settings-data-grid > .settings-group { min-width:0; padding:16px; border:1px solid var(--fh-border); border-radius:12px; background:var(--fh-surface-raised); }
 .settings-data-heading { margin-bottom:12px; }
 .settings-data-heading h2 { margin:0; font-size:15px; font-weight:600; }
-.settings-data-heading svg,.settings-storage-title>svg { width:17px; height:17px; flex:none; color:var(--fh-accent); }
+.settings-data-heading svg:not(.fh-help svg),.settings-storage-title>svg { width:17px; height:17px; flex:none; color:var(--fh-accent); }
 .settings-storage-control { padding:16px; border:1px solid var(--fh-border); border-radius:10px; background:var(--fh-study-card); }
 .settings-storage-control h3 { margin:0; font-size:13px; font-weight:500; }
 .settings-storage-list { align-items:start; }

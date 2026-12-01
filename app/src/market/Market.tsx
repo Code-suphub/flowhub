@@ -264,7 +264,7 @@ export function Market({ readOnly = false, section }: MarketProps = {}) {
         <div className="market-results-heading">
           <p className="market-meta" role={busy?'status':undefined}>{!loaded?'正在读取插件…':operation==='scan'?checkLabel:view==='discover'?`${catalogGroups.length} 个插件 · ${sources.length} 个来源`:`${plugins.length} 个插件 · ${plugins.filter(item=>item.enabled).length} 个已启用${updates.size?` · ${updates.size} 个可更新`:''}`}</p>
           {available && loaded && (sources.length || view==='installed')?<Button size={compactDiscovery?'icon-sm':'sm'} variant={compact?'outline':'ghost'} aria-label={compactDiscovery?refreshLabel:undefined} title={compactDiscovery?refreshLabel:undefined} disabled={disabled} onClick={()=>sources.length?void run(()=>scan(sources),false,'scan'):connectOfficial()}><RefreshCwIcon data-icon="inline-start" aria-hidden="true" className={operation==='scan'?'motion-safe:animate-spin':undefined}/>{compactDiscovery?null:refreshLabel}</Button>:null}
-          {items.length && !compact?<Help label="插件列表键盘操作">{keyboardDescription}</Help>:null}
+          {items.length && !compact?<Help label="插件列表键盘操作" align="end">{keyboardDescription}</Help>:null}
         </div>
       </div>
       {compactDiscovery && sources.length?<div id="market-discovery-filters" hidden={!discoveryFiltersOpen}>{discoveryFilters()}</div>:null}

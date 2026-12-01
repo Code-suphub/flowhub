@@ -200,7 +200,7 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
           <span role="status">{deferred ? `显示 ${visible.length} 项` : `${all.length} 个节点`}</span>
           <div className="flex items-center gap-1">
             <Button variant="ghost" size="sm" aria-pressed={selectionMode} onClick={()=>{setSelectionMode(!selectionMode);if(selectionMode)setSelected(activeIds.slice(0,1));}}>{selectionMode ? '结束多选' : '多选'}</Button>
-            <Help label="网页目录拖拽与多选">按住 ⌘、Ctrl 或 Shift 点击多选。拖到行间排序，拖到目录中央移入。</Help>
+            <Help label="网页目录拖拽与多选" align="end">按住 ⌘、Ctrl 或 Shift 点击多选。拖到行间排序，拖到目录中央移入。</Help>
           </div>
         </div>
         {(selectionMode || activeIds.length > 1) && activeIds.length > 0 ? <Button className="settings-selection-review" onClick={()=>pane.openDetail()}>管理所选 {activeIds.length} 项</Button> : null}

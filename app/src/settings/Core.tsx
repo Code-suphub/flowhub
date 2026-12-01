@@ -138,7 +138,7 @@ export function Core({ store, section }: { store: SettingsStore; section: string
         <div className="settings-search-columns">
           <span className="settings-search-name">来源</span>
           <span className="settings-search-toggle">启用</span>
-          <span className="settings-search-shortcut">范围键<Help label="范围键录入说明">点击范围键后录入。录入时按 Delete 清空。</Help></span>
+          <span className="settings-search-shortcut">范围键<Help label="范围键录入说明" align="end">点击范围键后录入。录入时按 Delete 清空。</Help></span>
         </div>
         <div className="settings-search-list" role="list" aria-label="搜索来源与顺序" data-setting-label="搜索来源与顺序" tabIndex={-1}>
           {searchPlugins.map(plugin => {
