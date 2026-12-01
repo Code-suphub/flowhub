@@ -24,7 +24,7 @@
 .settings-path-details[open]>code { margin-top:6px; }
 .settings-data-details { margin-top:8px; }
 .settings-data-details[open]>summary { margin-bottom:8px; }
-.settings-data-grid summary:focus-visible { outline:2px solid var(--fh-accent); outline-offset:2px; border-radius:4px; }
+.settings-data-grid summary:focus-visible { outline:none; box-shadow:0 0 0 2px var(--fh-focus-ring); border-radius:4px; }
 .settings-history-list { margin:0; padding:0; list-style:none; }
 .settings-history-list>li { padding:8px 0; border-bottom:1px solid var(--fh-border); }
 .settings-history-list>li:first-child { padding-top:0; }

@@ -37,9 +37,9 @@
 }
 
 .settings-tools-grid .settings-row [role="status"]:focus-visible {
-  outline: 2px solid var(--fh-accent);
-  outline-offset: 3px;
-  border-radius: 3px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--fh-focus-ring);
+  border-radius: 4px;
 }
 
 .settings-tools-clear-note {

@@ -21,7 +21,7 @@ html[data-native-glass="true"]:has(#menu-bar-root),html[data-native-glass="true"
 .fh-status-page > [data-slot="tabs"] { margin-top:12px; }
 .fh-status-page [role="tab"] { height:36px; padding:6px 12px; background:transparent; border:0; border-bottom:2px solid transparent; color:var(--fh-muted); }
 .fh-status-page [role="tab"][aria-selected="true"] { color:var(--fh-text); border-bottom-color:var(--fh-accent); }
-.fh-status-page [role="tab"]:focus-visible { outline:2px solid var(--fh-accent); outline-offset:1px; }
+.fh-status-page [role="tab"]:focus-visible { outline:none; box-shadow:0 0 0 2px var(--fh-focus-ring); border-radius:6px; }
 .fh-status-activity, .fh-status-scope-note, .fh-status-empty { color:var(--fh-muted); font-size:12px; line-height:1.6; }
 .fh-status-page p[role="alert"] { color:var(--fh-danger); font-size:13px; overflow-wrap:anywhere; }
 .fh-status-activity:empty { display:none; }

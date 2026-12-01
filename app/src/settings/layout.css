@@ -30,7 +30,7 @@ html[data-native-window="macos"] .settings-topbar {padding-left:100px;-webkit-ap
 .settings-sidebar .fh-button:hover:not(:disabled):not([aria-current="page"],[data-current-group]) {background:var(--fh-highlight-bg);color:var(--fh-text);}
 .settings-sidebar .fh-button:is([aria-current="page"],[data-current-group]) {background:var(--fh-selected-bg);border-inline-start:3px solid var(--fh-selected-border);color:var(--fh-selected-text);font-weight:600;}
 .settings-sidebar .fh-button[aria-current="page"] svg {color:var(--fh-selected-text);}
-.settings-sidebar .fh-button:focus-visible {outline:2px solid var(--fh-selection-focus);outline-offset:-1px;}
+.settings-sidebar .fh-button:focus-visible {outline:none;box-shadow:inset 0 0 0 2px var(--fh-focus-ring);}
 @media (forced-colors:active) {
   .settings-sidebar .fh-button:is([aria-current="page"],[data-current-group]) { border-inline-start-color:Highlight; }
 }
@@ -46,7 +46,7 @@ html[data-native-window="macos"] .settings-topbar {padding-left:100px;-webkit-ap
 .settings-navigation-empty p {margin:0 0 8px;}
 .settings-sidebar .settings-navigation-empty .fh-button {width:auto;padding-inline:0;color:var(--fh-accent);}
 .settings-main {min-height:0;overflow:auto;overscroll-behavior:contain;padding:28px 30px 36px;background:transparent;scrollbar-gutter:stable;}
-.settings-main:focus-visible {outline:2px solid var(--fh-accent);outline-offset:-3px;}
+.settings-main:focus-visible {outline:none;box-shadow:inset 0 0 0 2px var(--fh-focus-ring);}
 .settings-page {width:100%;max-width:900px;margin-inline:auto;}
 .settings-page-wide {max-width:1200px;}
 .settings-footer {position:relative;flex-shrink:0;min-height:60px;padding:12px 20px;border-top:1px solid var(--fh-border);background:var(--fh-study-card);}

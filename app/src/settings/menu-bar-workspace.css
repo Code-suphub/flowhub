@@ -39,7 +39,7 @@
 .settings-menu-permission small { display:block; margin-top:2px; }
 .settings-menu-options { padding-top:8px; border-top:1px solid var(--fh-border); }
 .settings-menu-options summary { width:fit-content; max-width:100%; padding:5px 0; font-size:13px; cursor:pointer; }
-.settings-menu-options summary:focus-visible { outline:2px solid var(--fh-accent); outline-offset:2px; }
+.settings-menu-options summary:focus-visible { outline:none; box-shadow:0 0 0 2px var(--fh-focus-ring); border-radius:4px; }
 .settings-menubar-controls .settings-row { column-gap:8px; }
 .settings-menubar-controls .settings-row > :first-child { min-width:0; overflow-wrap:anywhere; }
 .settings-flowhub-menu-items { margin-top:10px; }

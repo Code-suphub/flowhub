@@ -207,8 +207,8 @@
 }
 
 .settings-memo-editor .settings-collection-heading:has([data-collection-heading]:focus-visible) {
-  outline: 2px solid var(--fh-accent);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--fh-focus-ring);
   border-radius: 6px;
 }
 
