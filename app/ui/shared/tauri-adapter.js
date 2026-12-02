@@ -53,7 +53,20 @@ if (!window.weborg && window.__TAURI__?.core?.invoke) {
   }
 
   async function listPlugins() {
-    if (!pluginsPromise) pluginsPromise = fetch("/plugins.json", { cache: "no-store" }).then((response) => response.json());
+    if (!pluginsPromise) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      pluginsPromise = fetch("/plugins.json", { cache: "no-store", signal: controller.signal }).then(response => {
+        if (!response.ok) throw new Error(`读取插件清单失败：${response.status}`);
+        return response.json();
+      }).then(plugins => {
+        if (!Array.isArray(plugins)) throw new Error("插件清单格式无效");
+        return plugins;
+      }).catch(error => {
+        pluginsPromise = null;
+        throw error;
+      }).finally(() => clearTimeout(timer));
+    }
     const [plugins, config] = await Promise.all([pluginsPromise, ensureConfig()]);
     return plugins.map((plugin) => ({
       ...plugin,

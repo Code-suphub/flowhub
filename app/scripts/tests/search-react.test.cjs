@@ -517,3 +517,63 @@ test('narrow preview returns to results on Escape or input and keeps menus outsi
   q.focus();w.document.querySelector('.clipboard-result').click();await wait(()=>workbench.dataset.detailOpen==='true');await input('new');
   assert.equal(workbench.dataset.detailOpen,'false');assert.equal(w.document.activeElement,q);
 });
+test('launcher skips unregistered verification and makes it available after installation', async t => {
+  let installed = false;
+  const {w,input,calls,events} = await setup(t, {
+    launcherPlugins: async () => installed ? [{id:'twofa'}] : [],
+    scopeCount: 5,
+  });
+  await input('Website');
+  await wait(() => w.document.querySelector('.page-result'));
+  assert.equal(calls.some(([,id]) => id === 'twofa'), false);
+  assert.doesNotMatch(w.document.body.textContent, /配置加载中|插件未安装/);
+  installed = true;
+  await events.onConfig(await w.weborg.getConfig());
+  await wait(() => w.document.querySelector('[data-scope="twofa"]'));
+  await wait(() => calls.some(([,id]) => id === 'twofa'));
+  installed = false;
+  w.prepareForShow();
+  await wait(() => !w.document.querySelector('[data-scope="twofa"]'));
+});
+
+test('slow or failed verification does not block other search results', async t => {
+  let rejectVerification;
+  const verification = new Promise((_, reject) => { rejectVerification = reject; });
+  let fail = true;
+  const {w,input,scope} = await setup(t, {
+    search: (id,args,fixture) => id === 'twofa' && fail ? verification : fixture[id] || [],
+  });
+  await input('Website');
+  await wait(() => w.document.querySelector('.page-result'));
+  assert.doesNotMatch(w.document.body.textContent, /配置加载中/);
+  rejectVerification('插件进程无法启动');
+  await wait(() => w.document.body.textContent.includes('twofa加载失败：插件进程无法启动'));
+  assert.ok(w.document.querySelector('.page-result'));
+  fail = false;
+  await scope('twofa');
+  await input('OTP');
+  await wait(() => w.document.querySelector('.twofa-result'));
+  assert.doesNotMatch(w.document.body.textContent, /插件进程无法启动/);
+});
+
+test('startup shows the configuration error and retries without losing the query', async t => {
+  let reads = 0;
+  const {w,q} = await setup(t, {
+    getConfig: async () => {
+      if (++reads === 1) throw '无法读取配置文件';
+      return {core:{},plugins:{tools:{settings:{}}}};
+    },
+    beforeReady: async ({w,q}) => {
+      await wait(() => w.document.querySelector('.search-recovery [role="alert"]'));
+      assert.equal(w.document.querySelector('.search-recovery [role="alert"]').textContent, '读取配置失败：无法读取配置文件');
+      q.value = 'Website';
+      q.dispatchEvent(new w.Event('input',{bubbles:true}));
+      assert.doesNotMatch(w.document.body.textContent, /配置加载中/);
+      w.document.querySelector('.search-recovery button').click();
+    },
+  });
+  await wait(() => w.document.querySelector('.page-result'));
+  assert.equal(reads, 2);
+  assert.equal(q.value, 'Website');
+  assert.equal(w.document.querySelector('.search-recovery [role="alert"]'), null);
+});

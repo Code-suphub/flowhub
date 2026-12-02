@@ -81,17 +81,30 @@ const Row = memo(function Row({item,index,snapshot,onPreview,pattern}: {item: Se
   if (a.type === 'app' && a.usageSection) return previous.state.appResults === next.state.appResults;
   return !['network','port'].includes(a.type);
 });
-export function Results({snapshot,onPreview,onClear,onSearchAll}: {snapshot: SearchSnapshot; onPreview: (index: number) => void; onClear:()=>void; onSearchAll:()=>void}) {
+export function Results({snapshot,onPreview,onClear,onSearchAll,onRetryStartup}: {snapshot: SearchSnapshot; onPreview: (index: number) => void; onClear:()=>void; onSearchAll:()=>void; onRetryStartup:()=>void}) {
   const {query,joinedQuery}=snapshot.state;
   const pattern=useMemo(()=>searchPattern([query,joinedQuery].filter(Boolean).join(' ')), [query,joinedQuery]);
+  if (snapshot.startupError) return <div className="search-empty search-recovery flex flex-col items-center gap-2">
+    <p role="alert" className="[overflow-wrap:anywhere]">{snapshot.startupError}</p>
+    <Button variant="outline" size="sm" className="tool-action" onClick={onRetryStartup}>重试</Button>
+  </div>;
   const ready=Boolean(snapshot.state.config);
-  const showUsage=ready && !snapshot.state.query.trim() && ['all','app','web'].includes(snapshot.state.scope);
-  if(ready && !snapshot.items.length && !showUsage)return <><div id="search-results" role="listbox" aria-label="搜索结果" aria-busy={snapshot.paging.loading || false}/><NoResults snapshot={snapshot} onClear={onClear} onSearchAll={onSearchAll}/></>;
+  const {scope,plugins}=snapshot.state;
+  const showUsage=ready && !snapshot.state.query.trim() && ['all','app','web'].includes(scope);
+  const sourceNames: Record<string,string> = {plugins:'搜索来源', registration:'验证码插件状态'};
+  for (const plugin of plugins) {
+    if (scope === 'all' || scope === plugin.id) sourceNames[plugin.id] = plugin.name;
+  }
+  const failures=Object.entries(snapshot.sourceErrors).filter(([id])=>Object.hasOwn(sourceNames,id));
+  const sourceStatus=failures.length ? <ul className="px-3 py-2 text-xs text-[var(--fh-muted)] [overflow-wrap:anywhere]" role="status">
+    {failures.map(([id,message])=><li key={id}>{sourceNames[id]}加载失败：{message}</li>)}
+  </ul> : null;
+  if(ready && !snapshot.items.length && !showUsage)return <>{sourceStatus}<div id="search-results" role="listbox" aria-label="搜索结果" aria-busy={snapshot.paging.loading || false}/>{!sourceStatus || scope === 'all' ? <NoResults snapshot={snapshot} onClear={onClear} onSearchAll={onSearchAll}/> : <div className="search-empty search-recovery"><Button variant="outline" size="sm" className="tool-action" onClick={onSearchAll}>搜索全部范围</Button></div>}</>;
   const hasFrequent=snapshot.items.some(item => item.usageSection === 'frequent'), hasRecent=snapshot.items.some(item => item.usageSection === 'recent');
   const emptyUsage=(section:string) => <div className="search-usage-group" role="group" aria-label={section === 'frequent' ? '常用入口' : '最近使用'}><h2 className="search-usage-label">{section === 'frequent' ? '常用' : '最近'}</h2><p className="search-usage-empty">{section === 'frequent' ? '暂无常用入口' : '暂无最近使用'}</p></div>;
   const {items,plan}=snapshot, rows: React.ReactNode[]=[];
   let message='';
-  if (!ready) message=snapshot.statusText || '配置加载中…';
+  if (!ready) message='配置加载中…';
   else if (!items.length) {
     if (showUsage) rows.push(emptyUsage('frequent'),emptyUsage('recent'));
     else message=snapshot.paging.loading ? '正在加载…' : '没有匹配项';
@@ -121,5 +134,5 @@ export function Results({snapshot,onPreview,onClear,onSearchAll}: {snapshot: Sea
     }
     message=snapshot.paging.loading ? '正在加载更多…' : '';
   }
-  return <><div id="search-results" role="listbox" aria-label="搜索结果" aria-busy={snapshot.paging.loading || false}>{plan ? <div aria-hidden="true" style={{height:plan.before}}/> : null}{rows}{plan ? <div aria-hidden="true" style={{height:plan.after}}/> : null}</div>{message ? <p className="search-empty" role="status">{message}</p> : null}</>;
+  return <>{sourceStatus}<div id="search-results" role="listbox" aria-label="搜索结果" aria-busy={snapshot.paging.loading || false}>{plan ? <div aria-hidden="true" style={{height:plan.before}}/> : null}{rows}{plan ? <div aria-hidden="true" style={{height:plan.after}}/> : null}</div>{message ? <p className="search-empty" role="status">{message}</p> : null}</>;
 }

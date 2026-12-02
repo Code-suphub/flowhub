@@ -61,7 +61,7 @@ function adapter(runtime, initial, deferred) {
     event: { listen: (name, fn) => { events.set(name, fn); return Promise.resolve(() => {}); } }
   };
   const context = vm.createContext({ window, document: { documentElement: { dataset: {} }, getElementById: () => null },
-    location: { pathname: '/search.html' }, console,
+    location: { pathname: '/search.html' }, console, AbortController, setTimeout, clearTimeout,
     fetch: async url => ({ ok: true, json: async () => url === '/plugins.json' ? [{ id: 'web' }, { id: 'app' }] : config }) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../../ui/shared', `${runtime}-adapter.js`), 'utf8'), context);
   return { api: window.weborg, events };

@@ -82,6 +82,7 @@ require('node:test')('usage refresh invalidates pending all-scope pages without 
   const pending=[];
   const selectedState={scope:'all',query:'',config:{},index:0,usageSections:{frequent:[{type:'app',id:'a'}],recent:[{type:'app',id:'a'}]},appLoadedQuery:'',appHasMore:true};
   const paging=vm.createContext({state:selectedState,allScopeRefreshToken:0,usageSearchToken:0,
+    withDeadline:run=>run(),
     pluginEnabled:id=>id==='app',appMatches:()=>[{type:'app',id:'a'}],pageMatches:()=>[],clipboardMatches:()=>[],memoMatches:()=>[],twofaMatches:()=>[],
     toolSuggestions:()=>[],webAddSuggestion:()=>null,render:()=>{},
     refreshApps:()=>new Promise(resolve=>pending.push(resolve)),window:{weborg:{searchUsage:async()=>({frequent:[],recent:[{type:'app',id:'r'}]})}}});

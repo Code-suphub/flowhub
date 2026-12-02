@@ -124,13 +124,27 @@ if (!window.weborg) {
   let configPromise;
   let configCache;
   let webPageIndex;
+
+  async function readPreviewJson(url, errorLabel) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw new Error(`${errorLabel}：${response.status}`);
+      return await response.json();
+    } finally { clearTimeout(timer); }
+  }
+
   function ensureConfig() {
     if (demo) return Promise.resolve(demoConfig);
     if (!configPromise) {
-      configPromise = fetch("/__weborg/config", { cache: "no-store" }).then((response) => {
-        if (!response.ok) throw new Error(`读取配置失败：${response.status}`);
-        return response.json();
-      }).then((config) => (configCache = config));
+      configPromise = readPreviewJson("/__weborg/config", "读取配置失败").then(config => {
+        if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("配置格式无效");
+        return configCache = config;
+      }).catch(error => {
+        configPromise = null;
+        throw error;
+      });
     }
     return configPromise;
   }
@@ -195,7 +209,13 @@ if (!window.weborg) {
   async function listPlugins() {
     if (demo) return ["app","web","clipboard","memo","tools"].map((id,order)=>({id,name:{app:"应用",web:"网页",clipboard:"剪贴板",memo:"命令备忘录",tools:"工具"}[id],order,available:true,enabled:demoConfig.plugins[id].enabled,searchable:id!=="tools"}));
     if (!pluginsPromise) {
-      pluginsPromise = fetch("/plugins.json", { cache: "no-store" }).then((response) => response.json());
+      pluginsPromise = readPreviewJson("/plugins.json", "读取插件清单失败").then(plugins => {
+        if (!Array.isArray(plugins)) throw new Error("插件清单格式无效");
+        return plugins;
+      }).catch(error => {
+        pluginsPromise = null;
+        throw error;
+      });
     }
     const [plugins, config] = await Promise.all([pluginsPromise, ensureConfig()]);
     return plugins.map((plugin) => ({

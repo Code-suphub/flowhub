@@ -47,6 +47,13 @@ let scopeTabHeld = false;
 let scopeTabUsedWithArrow = false;
 let scopeTabTapOffset = 1;
 let initialized = false;
+let startupAttempt = null;
+let startupError = "";
+let pendingConfig;
+let pluginRefreshRevision = 0;
+let twofaRegistered = false;
+let sourceErrors = {};
+const SEARCH_REQUEST_TIMEOUT_MS = 8000;
 let searchInputComposing = false;
 let searchCompositionEndedAt = -Infinity;
 let actionStatusTimer = null;
@@ -463,9 +470,9 @@ function joinedSearchQuery(query) {
 const joinedSearches = new Map();
 async function searchResultPage(id, request, isCurrent) {
   const {query, offset, kind, source, pinnedOnly, includeMailAccounts} = request;
+  const search = query => withDeadline(() => window.weborg.pluginSearch(id, {...request, query}));
   const joined = joinedSearchQuery(query);
-  if (!joined) return window.weborg?.pluginSearch(id, request);
-  const search = query => window.weborg?.pluginSearch(id, {...request, query});
+  if (!joined) return search(query);
 
   // Keep literal matches, and paginate the same lookup that produced page one.
   const key = JSON.stringify([query, kind, source, pinnedOnly, includeMailAccounts]);
@@ -495,6 +502,7 @@ function activeTwofaRecords(records = []) {
 }
 
 function twofaMatches() {
+  if (!pluginEnabled("twofa")) return [];
   const now = Date.now();
   return (state.twofaResults || []).filter(entry => state.scope === "twofa" || !entry.mailAccount).map(entry => ({
     ...withoutExpiredMailboxCode(entry, now),
@@ -903,7 +911,7 @@ function renderSnapshot(options = {}) {
   windowedResults = items.length > 80;
   const plan = windowedResults ? resultWindow.plan(items, resultKey, resultsEl.scrollTop, resultsEl.clientHeight, options.targetIndex) : null;
   const paging = state.scope === 'all' ? {loading:allPaging,hasMore:state.config && allHasMore()} : {loading:state[state.scope+'Loading'],hasMore:state[state.scope+'HasMore']};
-  publish({state:{...state,joinedQuery:joinedSearchQuery(state.query)},items,plan,paging,statusText,updateState,launcherPinned,showUncachedWebIcons,loadedWebIcons,failedWebIcons,timing});
+  publish({state:{...state,joinedQuery:joinedSearchQuery(state.query)},items,plan,paging,statusText,startupError,sourceErrors,updateState,launcherPinned,showUncachedWebIcons,loadedWebIcons,failedWebIcons,timing});
   if (options.targetIndex != null) requestAnimationFrame(() => {
     if (disposed || externalActivation) return;
     if (plan) resultsEl.scrollTop = plan.targetTop;
@@ -1227,9 +1235,88 @@ function queueProxyLookup() {
 }
 
 function renderPluginScopes(plugins) {
- state.plugins = (plugins || []).filter(p => p.enabled && p.available).sort((a,b)=>a.order-b.order);
+ state.plugins = plugins.filter(p => p.enabled && p.available && (p.id !== "twofa" || twofaRegistered)).sort((a,b)=>a.order-b.order);
  scopeOrder = ['all',...state.plugins.filter(p=>p.searchable).map(p=>p.id)];
  if (!scopeOrder.includes(state.scope)) state.scope = 'all';
+}
+
+function errorMessage(error) {
+  return error?.message || (typeof error === "string" && error) || "未知错误";
+}
+
+function setSourceError(id, message = "") {
+  if ((sourceErrors[id] || "") === message) return false;
+  const next = { ...sourceErrors };
+  if (message) next[id] = message;
+  else delete next[id];
+  sourceErrors = next;
+  return true;
+}
+
+async function withDeadline(run) {
+  let timer;
+  try {
+    return await Promise.race([
+      run(),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("请求超时")), SEARCH_REQUEST_TIMEOUT_MS); })
+    ]);
+  } finally { clearTimeout(timer); }
+}
+
+async function refreshTwofaRegistration(plugins, revision, { live = false } = {}) {
+  const candidate = plugins.some(p => p.id === "twofa" && p.enabled && p.available);
+  let registered = false;
+  try {
+    if (candidate) {
+      const entries = await withDeadline(() => window.weborg.listLauncherPlugins());
+      registered = entries.some(entry => entry.id === "twofa");
+    }
+  } catch (error) {
+    if (disposed || revision !== pluginRefreshRevision) return;
+    if (setSourceError("registration", errorMessage(error))) render({ preserveScroll: true });
+    return;
+  }
+  if (disposed || revision !== pluginRefreshRevision) return;
+  const errorCleared = setSourceError("registration");
+  const registrationChanged = twofaRegistered !== registered;
+  if (registrationChanged) {
+    twofaRegistered = registered;
+    renderPluginScopes(plugins);
+    allResultKeys = null;
+    allInitialResults = [];
+    if (!registered) {
+      ++twofaSearchToken;
+      state.twofaLoading = false;
+      state.twofaResults = [];
+      state.twofaLoadedQuery = null;
+      state.twofaHasMore = false;
+      state.emptyResults.twofa = [];
+      emptyTwofaAccounts = [];
+      twofaLoadedAsAccounts = false;
+      setSourceError("twofa");
+    }
+  }
+  if (registrationChanged || errorCleared) render({ preserveScroll: true });
+  if (registered && !state.twofaLoading &&
+      (live || registrationChanged || state.twofaLoadedQuery !== state.query || sourceErrors.twofa)) {
+    await refreshTwofa({ live: live && !registrationChanged });
+  }
+}
+
+async function reloadPluginScopes({ live = false } = {}) {
+  const revision = ++pluginRefreshRevision;
+  try {
+    const plugins = await withDeadline(() => window.weborg.listPlugins());
+    if (disposed || revision !== pluginRefreshRevision) return false;
+    setSourceError("plugins");
+    renderPluginScopes(plugins);
+    void refreshTwofaRegistration(plugins, revision, { live });
+  } catch (error) {
+    if (disposed || revision !== pluginRefreshRevision) return false;
+    setSourceError("plugins", errorMessage(error));
+  }
+  render({ preserveScroll: true });
+  return true;
 }
 
 function pluginEnabled(id) {
@@ -1342,29 +1429,21 @@ function requestClipboardNote(item) {
   root.dispatchEvent(new CustomEvent('flowhub:clipboard-note',{detail:{id,note:String(item.note || ''),summary:String(item.kind==='text'?item.content:(item.fileNames || []).join('、') || '图片记录').slice(0,100).replace(/\s+/g,' ')}}));
 }
 
-// 更新配置（主进程每次呼出都会推送）
+// 应用宿主推送的设置变更
 subscribe("onConfig", async (cfg) => {
+  if (!initialized) {
+    pendingConfig = cfg;
+    return;
+  }
   setConfig(cfg);
   window.FlowHubTools.queryChanged(toolContext());
-  renderPluginScopes(await window.weborg.listPlugins());
-  if (!scopeOrder.includes(state.scope)) state.scope = "all";
+  if (!await reloadPluginScopes()) return;
   renderKeyboardHint();
-  render();
-  // The initial page load already starts one coordinated Promise.all for the
-  // first pages. A config event can arrive while that work is still pending
-  // (the first hotkey reveal); wait for initialize() to finish so we do not
-  // issue a second set of identical IPC/database requests.
-  if (!initialized) return;
-  // The native side sends the current config every time the launcher is
-  // shown. Do not invalidate already loaded empty-query pages on every
-  // show: doing so made the first scope switch after a restart compete with
-  // four duplicate IPC/database requests. Refresh only stale scopes and let
-  // the clipboard/usage update events handle data changes independently.
+  // Refresh stale scopes without discarding the cached first pages.
   if (state.scope === "all") {
-    const stale = (pluginEnabled("clipboard") && state.clipboardLoadedQuery !== state.query)
-      || (pluginEnabled("app") && state.appLoadedQuery !== state.query)
-      || (pluginEnabled("web") && state.webLoadedQuery !== state.query)
-      || (pluginEnabled("memo") && state.memoLoadedQuery !== state.query);
+    const stale = ["clipboard", "app", "web", "memo"].some(id =>
+      pluginEnabled(id) && !state[id + "Loading"] &&
+      (state[id + "LoadedQuery"] !== state.query || sourceErrors[id]));
     if (stale) void refreshAllScopes();
   } else {
     if (state.clipboardLoadedQuery !== state.query && !state.clipboardLoading) void refreshClipboard();
@@ -1548,6 +1627,7 @@ async function refreshClipboard({ append = false, deferRender = false, preserveS
     const search = () => searchResultPage("clipboard", request, () => token === clipboardSearchToken);
     const records = await (window.flowhubSearchTiming ? window.flowhubSearchTiming.query("clipboard", search) : search());
     if (token !== clipboardSearchToken) return;
+    setSourceError("clipboard");
     window.flowhubSearchTiming?.applied();
     const selected = preserveSelection ? matches()[state.index] : null;
     const selectedKey = selected ? resultSlotKey(selected) : null;
@@ -1567,8 +1647,12 @@ async function refreshClipboard({ append = false, deferRender = false, preserveS
       state.index = nextIndex >= 0 ? nextIndex : 0;
     }
     void hydrateClipboardAssets(nextRecords, token);
-  } catch {
-    if (token === clipboardSearchToken && !append) state.clipboardResults = [];
+  } catch (error) {
+    if (token === clipboardSearchToken) {
+      if (!append) state.clipboardResults = [];
+      state.clipboardHasMore = false;
+      setSourceError("clipboard", errorMessage(error));
+    }
   } finally {
     if (token === clipboardSearchToken) {
       state.clipboardLoading = false;
@@ -1599,7 +1683,7 @@ async function hydrateClipboardAssets(records, token) {
   if (changed) render({ preserveScroll: true });
 }
 
-async function refreshApps({ append = false, deferRender = false, background = false } = {}) {
+async function refreshApps({ append = false, deferRender = false, background = false, prefetch = false } = {}) {
   if (!pluginEnabled("app") || !["all", "app"].includes(state.scope)) return;
   if (append && (state.appLoading || !state.appHasMore)) return;
   const token = ++appSearchToken;
@@ -1607,7 +1691,7 @@ async function refreshApps({ append = false, deferRender = false, background = f
   const iconToken = appIconSearchToken;
   // Native app results include PNG data URLs; keep the first transfer small and
   // let the existing scroll pagination fetch the rest on demand.
-  const pageSize = state.scope === "app" ? APP_PAGE_SIZE : 3;
+  const pageSize = state.scope === "app" || prefetch ? APP_PAGE_SIZE : 3;
   const limit = background ? Math.max(pageSize, state.appResults.length) : pageSize;
   const offset = append ? state.appResults.length : 0;
   // Keep pagination responsive: metadata arrives first, native icons are filled in
@@ -1622,6 +1706,7 @@ async function refreshApps({ append = false, deferRender = false, background = f
       : searchResultPage("app", { query: state.query, limit, offset, includeIcons }, isCurrent);
     const applications = await (window.flowhubSearchTiming ? window.flowhubSearchTiming.query("app", request) : request());
     if (token !== appSearchToken) return;
+    setSourceError("app");
     window.flowhubSearchTiming?.applied();
     const next = applications || [];
     const selected = background && matches()[state.index];
@@ -1640,7 +1725,11 @@ async function refreshApps({ append = false, deferRender = false, background = f
     void hydrateAppIcons(next, iconToken);
   } catch (error) {
     if (background) throw error;
-    if (token === appSearchToken && !append) state.appResults = [];
+    if (token === appSearchToken) {
+      if (!append) state.appResults = [];
+      state.appHasMore = false;
+      setSourceError("app", errorMessage(error));
+    }
   } finally {
     if (token === appSearchToken) {
       state.appLoading = false;
@@ -1736,6 +1825,7 @@ async function refreshWeb({ append = false, deferRender = false } = {}) {
     const search = () => searchResultPage("web", { query: state.query, limit, offset }, () => token === webSearchToken);
     const pages = await (window.flowhubSearchTiming ? window.flowhubSearchTiming.query("web", search) : search());
     if (token !== webSearchToken) return;
+    setSourceError("web");
     window.flowhubSearchTiming?.applied();
     const next = pages || [];
     const existing = new Set(state.webResults.map((item) => item.id || item.url));
@@ -1743,8 +1833,12 @@ async function refreshWeb({ append = false, deferRender = false } = {}) {
     if (!state.query.trim() && !append) state.emptyResults.web = next.slice();
     state.webLoadedQuery = state.query;
     state.webHasMore = next.length === limit;
-  } catch {
-    if (token === webSearchToken && !append) state.webResults = [];
+  } catch (error) {
+    if (token === webSearchToken) {
+      if (!append) state.webResults = [];
+      state.webHasMore = false;
+      setSourceError("web", errorMessage(error));
+    }
   } finally {
     if (token === webSearchToken) {
       state.webLoading = false;
@@ -1766,6 +1860,7 @@ async function refreshMemos({ append = false, deferRender = false } = {}) {
     const search = () => searchResultPage("memo", { query: state.query, limit, offset }, () => token === memoSearchToken);
     const memos = await (window.flowhubSearchTiming ? window.flowhubSearchTiming.query("memo", search) : search());
     if (token !== memoSearchToken) return;
+    setSourceError("memo");
     window.flowhubSearchTiming?.applied();
     const next = memos || [];
     const existing = new Set(state.memoResults.map((item) => item.id));
@@ -1773,8 +1868,12 @@ async function refreshMemos({ append = false, deferRender = false } = {}) {
     if (!state.query.trim() && !append) state.emptyResults.memo = next.slice();
     state.memoLoadedQuery = state.query;
     state.memoHasMore = next.length === limit;
-  } catch {
-    if (token === memoSearchToken && !append) state.memoResults = [];
+  } catch (error) {
+    if (token === memoSearchToken) {
+      if (!append) state.memoResults = [];
+      state.memoHasMore = false;
+      setSourceError("memo", errorMessage(error));
+    }
   } finally {
     if (token === memoSearchToken) {
       state.memoLoading = false;
@@ -1809,6 +1908,7 @@ async function refreshTwofa({ append = false, deferRender = false, live = false 
       const previous = state.twofaResults[index];
       return item.id !== previous?.id || item.mailCodeId !== previous?.mailCodeId || item.mailHistoryKey !== previous?.mailHistoryKey || Boolean(item.credentialsMissing)!==Boolean(previous?.credentialsMissing);
     });
+    changed = setSourceError("twofa") || changed;
     state.twofaResults = updated;
     if (selected != null) {
       const index = twofaMatches().findIndex((item) => item.id === selected);
@@ -1817,8 +1917,12 @@ async function refreshTwofa({ append = false, deferRender = false, live = false 
     state.twofaLoadedQuery = state.query;
     twofaLoadedAsAccounts = includeMailAccounts;
     if (!keepTail) state.twofaHasMore = next.length === limit;
-  } catch {
-    if (token === twofaSearchToken && !append && !live) state.twofaResults = [];
+  } catch (error) {
+    if (token === twofaSearchToken) {
+      if (!append && !live) state.twofaResults = [];
+      state.twofaHasMore = false;
+      changed = setSourceError("twofa", errorMessage(error)) || changed;
+    }
   } finally {
     if (token === twofaSearchToken) {
       state.twofaLoading = false;
@@ -1830,14 +1934,14 @@ async function refreshTwofa({ append = false, deferRender = false, live = false 
   }
 }
 
-async function refreshUsage({ preservePages = false } = {}) {
+async function refreshUsage({ preservePages = false, startup = false } = {}) {
   if (state.scope === "clipboard" || state.query.trim()) return;
   const token = ++usageSearchToken;
   try {
     // Keep one complete usage snapshot and filter it client-side per scope.
     // This prevents a database/icon lookup on every Tab-based scope switch.
-    const sections = await window.weborg?.searchUsage("all");
-    if (token !== usageSearchToken) return;
+    const sections = await withDeadline(() => window.weborg.searchUsage("all"));
+    if (token !== usageSearchToken || state.scope === "clipboard" || state.query.trim()) return;
     const previousSlots = preservePages && allResultKeys ? usageMatches().map(resultSlotKey) : null;
     state.usageSections = sections || { frequent: [], recent: [] };
     state.usageLoadedScope = "all";
@@ -1849,14 +1953,14 @@ async function refreshUsage({ preservePages = false } = {}) {
       }
     }
     allResultKeys = null;
-    allScopeRefreshToken += 1;
+    if (!startup || allPaging) allScopeRefreshToken += 1;
     allPaging = false;
     allPagingOwner = null;
     render();
   } catch {}
 }
 
-async function refreshAllScopes() {
+async function refreshAllScopes({ prefetchApps = false } = {}) {
   if (state.scope !== "all") return;
   const token = ++allScopeRefreshToken;
   const query = state.query;
@@ -1871,7 +1975,7 @@ async function refreshAllScopes() {
   };
   await Promise.allSettled([
     refreshClipboard({ deferRender: true }),
-    refreshApps({ deferRender: true }),
+    refreshApps({ deferRender: true, prefetch: prefetchApps }),
     refreshWeb({ deferRender: true }),
     refreshMemos({ deferRender: true }),
     refreshTwofa({ deferRender: true })
@@ -2145,7 +2249,7 @@ function prepareForShow() {
   // cancels its debounce. Paint the cache first, then reconcile with storage.
   state.clipboardLoadedQuery = null;
   void refreshClipboard();
-  void refreshTwofa({live:true});
+  if (initialized) void reloadPluginScopes({ live: true });
   void refreshApplicationCatalog();
 }
 window.focusSearch = focusSearch;
@@ -2167,66 +2271,50 @@ subscribe("onUpdateState", renderVersion);
 // Native data/index reads must not gate the first editable frame.
 focusSearch();
 async function initialize() {
-  const plugins = await window.weborg.listPlugins();
-  if (disposed) return;
-  renderPluginScopes(plugins);
-  const enabled = (id) => plugins.some((plugin) => plugin.id === id && plugin.enabled && plugin.available);
-  const [cfg, records, applications, pages, memos, twofa, usageSections, update] = await Promise.all([
-    window.weborg.getConfig(),
-    enabled("clipboard") ? window.weborg.pluginSearch("clipboard", { query: "", kind: "all", limit: CLIPBOARD_PAGE_SIZE, offset: 0 }) : [],
-    // Prime the same page size used by the dedicated 应用 scope. The all-scope
-    // view only renders usage entries, so loading these extra lightweight
-    // metadata rows here avoids a cold IPC/index request on the first switch
-    // to 应用 after a restart.
-    enabled("app") ? window.weborg.pluginSearch("app", { query: "", limit: APP_PAGE_SIZE, includeIcons: false }) : [],
-    enabled("web") ? window.weborg.pluginSearch("web", { query: "", limit: 12 }) : [],
-    enabled("memo") ? window.weborg.pluginSearch("memo", { query: "", limit: 12 }) : [],
-    enabled("twofa") ? window.weborg.pluginSearch("twofa", { query: "", limit: 12 }) : [],
-    window.weborg.searchUsage("all"),
-    window.weborg.getUpdateState()
-  ]);
-  if (disposed) return;
-  setConfig(cfg);
-  renderVersion(update);
-  state.clipboardResults = records || [];
-  state.clipboardLoadedQuery = "";
-  state.emptyResults.clipboard = state.clipboardResults.slice();
-  state.clipboardHasMore = state.clipboardResults.length === CLIPBOARD_PAGE_SIZE;
-  state.appResults = applications || [];
-  state.appLoadedQuery = "";
-  state.appLoadedLimit = APP_PAGE_SIZE;
-  state.emptyResults.app = state.appResults.slice();
-  state.appHasMore = state.appResults.length === APP_PAGE_SIZE;
-  // The startup prefetch now uses the dedicated app-page size to avoid a cold
-  // query when switching scopes. Resolve those same rows' native icons in the
-  // background so the app list does not remain on placeholder glyphs merely
-  // because its metadata was already cached.
-  void hydrateAppIcons(state.appResults, ++appIconSearchToken);
-  state.webResults = pages || [];
-  state.webLoadedQuery = "";
-  state.emptyResults.web = state.webResults.slice();
-  state.webHasMore = state.webResults.length === 12;
-  state.memoResults = memos || [];
-  state.memoLoadedQuery = "";
-  state.emptyResults.memo = state.memoResults.slice();
-  state.memoHasMore = state.memoResults.length === 12;
-  state.twofaResults = activeTwofaRecords(twofa || []);
-  twofaLoadedAsAccounts = false;
-  state.twofaLoadedQuery = "";
-  state.emptyResults.twofa = state.twofaResults.slice();
-  state.twofaHasMore = state.twofaResults.length === 12;
-  state.usageSections = usageSections || { frequent: [], recent: [] };
-  state.usageLoadedScope = "all";
+  let stage = "读取配置";
+  let plugins;
+  try {
+    const cfg = await withDeadline(() => window.weborg.getConfig());
+    if (disposed) return;
+    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) throw new Error("配置格式无效");
+    stage = "读取搜索来源";
+    plugins = await withDeadline(() => window.weborg.listPlugins());
+    if (disposed) return;
+    renderPluginScopes(plugins);
+    setConfig(pendingConfig ?? cfg);
+    pendingConfig = undefined;
+  } catch (error) {
+    const prefix = stage + "失败";
+    const detail = errorMessage(error);
+    startupError = detail.startsWith(prefix) ? detail : prefix + "：" + detail;
+    render();
+    return;
+  }
   initialized = true;
+  window.FlowHubTools.queryChanged(toolContext());
+  clearTimeout(clipboardSearchTimer);
+  const firstPages = refreshAllScopes({ prefetchApps: !state.query.trim() });
+  const registration = refreshTwofaRegistration(plugins, ++pluginRefreshRevision);
+  const usage = refreshUsage({ startup: true });
+  void withDeadline(() => window.weborg.getUpdateState()).then(update => {
+    if (!disposed && !updateState) renderVersion(update);
+  }).catch(() => {});
   render();
-  if (state.scope === "twofa") void refreshTwofa();
   void refreshApplicationCatalog();
   deferUncachedWebIcons(320);
   restoreLauncherFocus();
-  if (state.query.trim()) queueClipboardRefresh(0);
+  await Promise.all([firstPages, registration, usage]);
 }
 
-const ready = initialize().catch(error => showActionStatus(error.message || '初始化失败'));
+function retryStartup() {
+  if (disposed || initialized) return Promise.resolve();
+  if (startupAttempt) return startupAttempt;
+  startupError = "";
+  startupAttempt = initialize().finally(() => { startupAttempt = null; });
+  render();
+  return startupAttempt;
+}
+const ready = retryStartup();
 
 // Explicit native-only QA bridge. Reports contain counts/lengths, never values,
 // URLs, commands, clipboard content or native process identities.
@@ -2305,7 +2393,7 @@ if (fixture) {
 
 
 if (window.weborg.getLauncherPinned) window.weborg.getLauncherPinned().then(value => {launcherPinned=value;render({preserveScroll:true});}).catch(()=>{});
-return { ready, handlers, state, resultWindow, render, resultsCommitted, returnToSearch, executeAction, requestCommands, requestQueryHistory, recallQuery, setScope, setClipboardKind, setClipboardFilters, refreshClipboard:()=>refreshClipboard({preserveSelection:true}), selectResult, preserveSearchFocus, activateScopeControl, confirmClipboardDelete, cancelClipboardDelete,
+return { ready, retryStartup, handlers, state, resultWindow, render, resultsCommitted, returnToSearch, executeAction, requestCommands, requestQueryHistory, recallQuery, setScope, setClipboardKind, setClipboardFilters, refreshClipboard:()=>refreshClipboard({preserveSelection:true}), selectResult, preserveSearchFocus, activateScopeControl, confirmClipboardDelete, cancelClipboardDelete,
   togglePin: async () => {try {launcherPinned=await window.weborg.setLauncherPinned(!launcherPinned);render({preserveScroll:true});return true;} catch(error){showActionStatus(error.message);return false;}},
   dispose() {
     disposed=true; cleanups.forEach(fn=>fn());

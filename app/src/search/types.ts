@@ -9,12 +9,14 @@ export interface SearchSnapshot {
   state: Data; items: SearchItem[];
   plan: null | { from: number; to: number; before: number; after: number; groups: {id:string;start:number}[] };
   paging: {loading: boolean; hasMore: boolean}; statusText: string;
+  startupError: string; sourceErrors: Record<string, string>;
   updateState: Data | null; launcherPinned: boolean; showUncachedWebIcons: boolean;
   loadedWebIcons: Set<string>; failedWebIcons: Set<string>;
   timing?: {run: unknown; startedAt:number};
 }
 export interface SearchController {
   ready: Promise<void>; handlers: Record<string, (event?: any) => void>;
+  retryStartup(): Promise<void>;
   state: Data; resultWindow: {heights: Map<string,number>};
   render(options?: {preserveScroll?: boolean}): void;
   resultsCommitted():void;
