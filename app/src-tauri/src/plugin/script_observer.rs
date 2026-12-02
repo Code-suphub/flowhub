@@ -12,6 +12,9 @@ mod native;
 #[cfg(target_os="macos")]
 #[path="script_observer/keychain.rs"]
 mod keychain;
+#[cfg(target_os = "macos")]
+#[path = "script_observer/administrator.rs"]
+mod administrator;
 const LIMIT:usize=64;
 const RETAIN:u64=30*60*1000;
 const ALERT:&str="script-source-alert";
@@ -34,8 +37,17 @@ pub(super) struct Script {
     pub chain_note:String,pub first_seen:u64,pub last_seen:u64,pub running:bool,
 }
 #[derive(Clone,Debug,PartialEq)]
-pub(super) struct Window {pub id:u32,pub owner:Identity,pub center:Option<(f64,f64)>,pub request_app:Option<String>}
+pub(super) struct Window {pub id:u32,pub owner:Identity,pub center:Option<(f64,f64)>,pub request_app:Option<String>,pub administrator_label:Option<String>}
 impl Window {fn key(&self)->String {format!("{}:{}:{}",self.id,self.owner.pid,self.owner.started)}}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Administrator {
+    name: String,
+    pid: i32,
+    path: String,
+    at: u64,
+    status: &'static str,
+}
 #[derive(Clone,Serialize)]
 #[serde(rename_all="camelCase")]
 struct Observation {
@@ -43,18 +55,27 @@ struct Observation {
     #[serde(skip)]
     center: Option<(f64, f64)>,
     request_app: Option<String>,
+    administrator_label: Option<String>,
+    administrator: Option<Administrator>,
+    #[serde(skip)]
+    ended_at: Option<u64>,
     // Frozen evidence from the beginning of this window episode. Later scripts
     // must not silently replace the candidate that was visible at that time.
     candidates:Vec<Script>,candidate_count:usize,
+}
+impl Observation {
+    fn administrator_name(&self) -> Option<&str> {
+        self.administrator.as_ref().map(|record| record.name.as_str()).or(self.administrator_label.as_deref())
+    }
 }
 #[derive(Default)]
 struct History {scripts:Vec<Script>,events:Vec<Observation>,active:HashMap<String,String>,serial:u64}
 impl History {
     #[cfg(target_os="macos")]
-    fn skip_keychain(&self, at: u64) -> HashSet<String> {
+    fn skip_labels(&self, at: u64) -> HashSet<String> {
         self.active.iter().filter_map(|(key, id)| {
             self.events.iter().find(|event| &event.id == id)
-                .filter(|event| event.request_app.is_some() || at.saturating_sub(event.first_seen) > 3_000)
+                .filter(|event| event.request_app.is_some() || event.administrator_label.is_some() || at.saturating_sub(event.first_seen) > 3_000)
                 .map(|_| key.clone())
         }).collect()
     }
@@ -77,20 +98,26 @@ impl History {
         let mut fresh=vec![];
         if let Some(windows)=windows {
             let mut active=HashMap::new();
-            for event in &mut self.events{event.visible=false;}
+            for event in &mut self.events {
+                if event.visible {
+                    event.ended_at = Some(at);
+                    event.visible = false;
+                }
+            }
             for window in windows.into_iter().take(LIMIT){
                 let key=window.key();
                 if let Some(id)=self.active.get(&key){
                     if let Some(event)=self.events.iter_mut().find(|e|&e.id==id){
-                        event.visible=true;event.last_seen=at;
+                        event.visible=true;event.last_seen=at;event.ended_at=None;
                         if event.request_app.is_none() {event.request_app=window.request_app;}
+                        if event.administrator_label.is_none() {event.administrator_label=window.administrator_label;}
                         active.insert(key,id.clone());continue;
                     }
                 }
                 self.serial+=1;
                 let id=format!("auth-{:x}",Sha256::digest(format!("{key}:{at}:{}",self.serial)));
                 let candidates:Vec<_>=self.scripts.iter().filter(|s|at.saturating_sub(s.last_seen)<=2000&&s.process.identity.started/1000<=at).cloned().collect();
-                let event=Observation{id:id.clone(),window_id:window.id,owner:window.owner,first_seen:at,last_seen:at,visible:true,center:window.center,request_app:window.request_app,candidate_count:candidates.len(),candidates:candidates.into_iter().take(8).collect()};
+                let event=Observation{id:id.clone(),window_id:window.id,owner:window.owner,first_seen:at,last_seen:at,visible:true,center:window.center,request_app:window.request_app,administrator_label:window.administrator_label,administrator:None,ended_at:None,candidate_count:candidates.len(),candidates:candidates.into_iter().take(8).collect()};
                 self.events.insert(0,event.clone());fresh.push(event);active.insert(key,id);
             }
             self.active=active;
@@ -100,7 +127,16 @@ impl History {
 }
 struct Observer {enabled:bool,keychain_names:bool,available:bool,at:u64,revision:u64,generation:u64,error:Option<String>,history:History,path:PathBuf,alert:Option<Value>,alert_center:Option<(f64,f64)>,alert_until:u64,last_alert:u64}
 static STATE:OnceLock<Arc<Mutex<Observer>>>=OnceLock::new();
-fn snapshot(state:&Observer)->Value {json!({"supported":cfg!(target_os="macos"),"enabled":state.enabled,"keychainNames":state.keychain_names,"available":state.available,"at":state.at,"revision":state.revision,"interval":1,"retentionMinutes":30,"limit":LIMIT,"records":state.history.scripts,"observations":state.history.events.iter().map(|e|json!({"id":e.id,"windowId":e.window_id,"owner":e.owner,"firstSeen":e.first_seen,"lastSeen":e.last_seen,"visible":e.visible,"candidateCount":e.candidate_count,"requestApp":e.request_app})).collect::<Vec<_>>(),"error":state.error})}
+fn snapshot(state:&Observer)->Value {
+    let observations = state.history.events.iter().map(|event| json!({
+        "id": event.id, "windowId": event.window_id, "owner": event.owner,
+        "firstSeen": event.first_seen, "lastSeen": event.last_seen, "visible": event.visible,
+        "candidateCount": event.candidate_count, "requestApp": event.request_app,
+        "administratorName": event.administrator_name(),
+        "administratorAt": event.administrator.as_ref().map(|record| record.at),
+    })).collect::<Vec<_>>();
+    json!({"supported":cfg!(target_os="macos"),"enabled":state.enabled,"keychainNames":state.keychain_names,"available":state.available,"at":state.at,"revision":state.revision,"interval":1,"retentionMinutes":30,"limit":LIMIT,"records":state.history.scripts,"observations":observations,"error":state.error})
+}
 pub(crate) fn handles(method:&str)->bool {matches!(method,"script_observer_status"|"script_observer_config"|"script_observer_event"|"script_observer_replay")}
 pub(crate) async fn call(window: &tauri::WebviewWindow, method: &str, params: &Value) -> Result<Value, String> {
     if method == "script_observer_replay" {
@@ -160,8 +196,60 @@ fn alert_content(event: &Observation, preview: bool) -> Value {
     names.sort_unstable();
     names.dedup();
     names.truncate(2);
-    json!({"id": event.id, "sourceNames": names.join("、"), "requestApp":event.request_app, "preview": preview})
+    json!({"id": event.id, "sourceNames": names.join("、"), "requestApp":event.request_app, "administratorName":event.administrator_name(), "preview": preview})
 }
+
+#[cfg(target_os = "macos")]
+type AdministratorRead = tauri::async_runtime::JoinHandle<Option<Vec<administrator::Transaction>>>;
+
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+struct AdministratorLookup {
+    job: Option<(u64, AdministratorRead)>,
+    checked_until: u64,
+}
+
+#[cfg(target_os = "macos")]
+impl AdministratorLookup {
+    fn stop(&mut self) {
+        if let Some((_, job)) = self.job.take() {
+            job.abort();
+        }
+    }
+
+    fn update(&mut self, history: &mut History, generation: u64, at: u64) {
+        if self.job.as_ref().is_some_and(|(_, job)| job.inner().is_finished()) {
+            let (started_generation, job) = self.job.take().unwrap();
+            if let Ok(Some(records)) = tauri::async_runtime::block_on(job) {
+                if started_generation == generation {
+                    administrator::enrich(&mut history.events, &records);
+                }
+            }
+        }
+        if self.job.is_some() {
+            return;
+        }
+        let mut range = None::<(u64, u64)>;
+        for event in &history.events {
+            let Some(ended) = event.ended_at else { continue };
+            let launched = event.owner.started / 1_000;
+            if ended <= self.checked_until || ended.saturating_add(1_500) > at
+                || at.saturating_sub(launched) > RETAIN || event.first_seen.abs_diff(launched) > 3_000
+                || event.request_app.is_some() || event.administrator.is_some()
+                || event.owner.uid != unsafe { libc::geteuid() }
+            {
+                continue;
+            }
+            let start = launched.saturating_sub(2_000);
+            range = Some(range.map_or((start, ended), |(first, last)| (first.min(start), last.max(ended))));
+        }
+        if let Some((start, ended)) = range {
+            self.checked_until = ended;
+            self.job = Some((generation, tauri::async_runtime::spawn(administrator::read(start, ended.saturating_add(1_999)))));
+        }
+    }
+}
+
 pub(crate) fn start(app:&tauri::AppHandle,root:PathBuf){
     let path=root.join("script-observer.json");
     let config=crate::storage::read_json(&path).unwrap_or_default();
@@ -172,7 +260,10 @@ pub(crate) fn start(app:&tauri::AppHandle,root:PathBuf){
     let app=app.clone();
     // One worker with no overlapping scans. Keychain label lookup is optional
     // and bounded separately from process enumeration.
-    std::thread::Builder::new().name("flowhub-script-observer".into()).spawn(move||loop{
+    std::thread::Builder::new().name("flowhub-script-observer".into()).spawn(move||{
+      #[cfg(target_os = "macos")]
+      let mut administrator = AdministratorLookup::default();
+      loop {
         let at=now();
         let plugin=app.state::<super::runtime::Runtime>().has_launcher_entry("resource-monitor");
         let (enabled,generation)={let mut s=state.lock().unwrap_or_else(|p|p.into_inner());s.available=plugin;if !plugin||!s.enabled{s.history.pause(at);}(s.enabled&&plugin,s.generation)};
@@ -180,8 +271,8 @@ pub(crate) fn start(app:&tauri::AppHandle,root:PathBuf){
         if enabled {
             #[cfg(target_os="macos")]
             let scan={
-                let skip={let s=state.lock().unwrap_or_else(|p|p.into_inner());s.keychain_names.then(||s.history.skip_keychain(at))};
-                native::scan(at,skip.as_ref())
+                let (skip, keychain_names)={let s=state.lock().unwrap_or_else(|p|p.into_inner());(s.history.skip_labels(at), s.keychain_names)};
+                native::scan(at,&skip,keychain_names)
             };
             #[cfg(not(target_os="macos"))]
             let scan=(None::<Vec<Script>>,None::<Vec<Window>>,Some("自动观察目前仅支持 macOS。".to_string()));
@@ -192,21 +283,26 @@ pub(crate) fn start(app:&tauri::AppHandle,root:PathBuf){
                         s.at=at;s.revision+=1;s.error=error;
                         let scripts=scripts.unwrap_or_else(||s.history.scripts.clone());
                         let events=s.history.observe(scripts,windows,at);
+                        #[cfg(target_os = "macos")]
+                        administrator.update(&mut s.history, generation, at);
                         if let Some(event)=events.first(){
                             s.alert = Some(alert_content(event, false));
                             s.alert_center = event.center;
                             if at.saturating_sub(s.last_alert)>=10_000 {s.last_alert=at;s.alert_until=at+ALERT_DURATION_MS;show=true;}
                             else if at<s.alert_until{show=true;}
                         } else if at < s.alert_until {
-                            let name=s.alert.as_ref().filter(|alert|alert["preview"]==false&&alert["requestApp"].is_null())
+                            let updated=s.alert.as_ref().filter(|alert|alert["preview"]==false)
                                 .and_then(|alert|s.history.events.iter().find(|event|alert["id"]==event.id))
-                                .and_then(|event|event.request_app.clone());
-                            if let (Some(alert),Some(name))=(&mut s.alert,name) {
-                                alert["requestApp"]=json!(name);
+                                .map(|event|alert_content(event,false));
+                            if updated.is_some() && updated != s.alert {
+                                s.alert=updated;
                                 show=true;
                             }
                         }
             }
+        } else {
+            #[cfg(target_os = "macos")]
+            administrator.stop();
         }
         {let s=state.lock().unwrap_or_else(|p|p.into_inner());if !s.enabled||!s.available||at>=s.alert_until{hide=true;}}
         if show {
@@ -221,6 +317,7 @@ pub(crate) fn start(app:&tauri::AppHandle,root:PathBuf){
             }
         }else if hide {if let Some(w)=app.get_webview_window(ALERT){let _=w.close();}}
         std::thread::sleep(Duration::from_secs(1));
+      }
     }).ok();
 }
 fn show_alert(app: &tauri::AppHandle, source: Option<&tauri::WebviewWindow>) -> Result<(), String> {
@@ -271,7 +368,7 @@ pub(crate) async fn script_alert_api(window:tauri::WebviewWindow,app:tauri::AppH
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn window(id:u32,started:u64)->Window{Window{id,owner:Identity{pid:20,started,uid:501,executable:"/System/SecurityAgent".into()},center:None,request_app:None}}
+    fn window(id:u32,started:u64)->Window{Window{id,owner:Identity{pid:20,started,uid:501,executable:"/System/SecurityAgent".into()},center:None,request_app:None,administrator_label:None}}
     fn script(pid:i32,at:u64)->Script{let identity=Identity{pid,started:at*1000,uid:501,executable:"/usr/bin/osascript".into()};Script{id:format!("{pid}-{at}"),process:Node{identity,name:"osascript".into(),app_path:None},chain:vec![],source:None,responsible:None,chain_note:String::new(),first_seen:at,last_seen:at,running:true}}
     #[test]
     fn windows_are_episodes_not_sampling_notifications_and_pid_reuse_is_distinct(){

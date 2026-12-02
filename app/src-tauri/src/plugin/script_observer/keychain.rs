@@ -1,4 +1,4 @@
-//! Extract the app name from a known, static SecurityAgent keychain label.
+//! Extract reported requester names from static SecurityAgent labels.
 use crate::macos::accessibility::{ax_application, ax_attribute, ax_window_bounds};
 use core_foundation::{
     array::CFArray,
@@ -36,14 +36,39 @@ fn app_name(label: &str) -> Option<&str> {
         {
             continue;
         }
-        let name = name.trim_matches(|c: char| {
-            c.is_whitespace() || matches!(c, '“' | '”' | '「' | '」' | '\u{2068}' | '\u{2069}')
-        });
-        if !name.is_empty() && name.len() <= 120 && !name.chars().any(char::is_control) {
-            return Some(name);
-        }
+        return clean_name(name);
     }
     None
+}
+
+fn clean_name(name: &str) -> Option<&str> {
+    let name = name.trim_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '“' | '”' | '「' | '」' | '\u{2068}' | '\u{2069}')
+    });
+    (!name.is_empty() && name.len() <= 120 && !name.chars().any(char::is_control)).then_some(name)
+}
+
+fn administrator_name(label: &str) -> Option<&str> {
+    let label = label.trim();
+    // Generic administrator prompt from SecurityAgent's Localizable table.
+    if let Some(name) = label.strip_suffix(" wants to make changes.") {
+        return clean_name(name);
+    }
+    for (prefix, suffix) in [
+        ("“", "”想要进行更改。"),
+        ("「", "」想要進行更動。"),
+    ] {
+        if let Some(name) = label.strip_prefix(prefix).and_then(|text| text.strip_suffix(suffix)) {
+            return clean_name(name);
+        }
+    }
+    label.strip_suffix("想進行變更。").and_then(clean_name)
+}
+
+#[derive(Default)]
+pub(super) struct RequestLabels {
+    pub(super) keychain: Option<String>,
+    pub(super) administrator: Option<String>,
 }
 
 fn elements(parent: CFTypeRef, attribute: &str, limit: usize) -> Option<Vec<CFType>> {
@@ -70,7 +95,7 @@ fn same_bounds(left: CGRect, right: CGRect) -> bool {
     .all(|(a, b)| (a - b).abs() <= 2.)
 }
 
-pub(super) fn request_app(pid: i32, bounds: CGRect, deadline: Instant) -> Option<String> {
+pub(super) fn request_labels(pid: i32, bounds: CGRect, deadline: Instant, keychain: bool) -> Option<RequestLabels> {
     let app = ax_application(pid, 0.05)?;
     let windows = elements(app.as_CFTypeRef(), "AXWindows", MAX_WINDOWS)?;
     let mut matched = None;
@@ -78,7 +103,7 @@ pub(super) fn request_app(pid: i32, bounds: CGRect, deadline: Instant) -> Option
         if Instant::now() >= deadline {
             return None;
         }
-        let frame = ax_window_bounds(window.as_CFTypeRef())?;
+        let Some(frame) = ax_window_bounds(window.as_CFTypeRef()) else { continue };
         if same_bounds(frame, bounds) && matched.replace(window).is_some() {
             return None;
         }
@@ -86,7 +111,9 @@ pub(super) fn request_app(pid: i32, bounds: CGRect, deadline: Instant) -> Option
     let window = matched?;
     let mut pending = VecDeque::from(elements(window.as_CFTypeRef(), "AXChildren", MAX_ELEMENTS)?);
     let mut seen = 0;
-    let mut request = None;
+    let mut labels = RequestLabels::default();
+    let mut administrator_conflict = false;
+    let mut keychain_conflict = false;
     let mut keychain_action = false;
     while let Some(element) = pending.pop_front() {
         if Instant::now() >= deadline {
@@ -110,14 +137,17 @@ pub(super) fn request_app(pid: i32, bounds: CGRect, deadline: Instant) -> Option
                 if label.char_len() > 1024 {
                     continue;
                 }
-                if let Some(name) = app_name(&label.to_string()) {
-                    if request.as_deref().is_some_and(|existing| existing != name) {
-                        return None;
-                    }
-                    request = Some(name.to_owned());
+                let label = label.to_string();
+                if let Some(name) = administrator_name(&label) {
+                    administrator_conflict |= labels.administrator.as_deref().is_some_and(|existing| existing != name);
+                    labels.administrator = Some(name.to_owned());
+                }
+                if let Some(name) = keychain.then(|| app_name(&label)).flatten() {
+                    keychain_conflict |= labels.keychain.as_deref().is_some_and(|existing| existing != name);
+                    labels.keychain = Some(name.to_owned());
                 }
             }
-            "AXButton" => {
+            "AXButton" if keychain => {
                 let title =
                     ax_attribute(element, "AXTitle").and_then(CFType::downcast_into::<CFString>);
                 keychain_action |= title.is_some_and(|title| {
@@ -136,16 +166,25 @@ pub(super) fn request_app(pid: i32, bounds: CGRect, deadline: Instant) -> Option
             _ => {}
         }
     }
-    if keychain_action {
-        request
-    } else {
-        None
+    if !keychain_action || keychain_conflict {
+        labels.keychain = None;
     }
+    if administrator_conflict || labels.keychain.is_some() {
+        labels.administrator = None;
+    }
+    Some(labels)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::app_name;
+    use super::{administrator_name, app_name};
+
+    #[test]
+    fn extracts_only_the_reported_administrator_prompt_name() {
+        assert_eq!(administrator_name("sfltool wants to make changes."), Some("sfltool"));
+        assert_eq!(administrator_name("“FlowHub”想要进行更改。"), Some("FlowHub"));
+        assert_eq!(administrator_name("Arc wants to use your keychain."), None);
+    }
 
     #[test]
     fn extracts_the_requesting_app_and_discards_the_item_label() {

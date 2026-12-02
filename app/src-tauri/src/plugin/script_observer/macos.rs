@@ -54,7 +54,7 @@ fn number(d:&CFDictionary<CFString,CFType>,key:CFStringRef)->Option<i32>{value(d
 fn is_security_agent(path:&str)->bool{
     path.starts_with("/System/Library/Frameworks/Security.framework/Versions/")&&path.ends_with("/MachServices/SecurityAgent.bundle/Contents/MacOS/SecurityAgent")
 }
-fn windows(skip_keychain:Option<&HashSet<String>>)->Option<Vec<Window>>{
+fn windows(skip_labels:&HashSet<String>, keychain_names:bool)->Option<Vec<Window>>{
     // CoreGraphics only supplies owner PID, window ID, alpha and bounds.
     let raw=unsafe{CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly|kCGWindowListExcludeDesktopElements,kCGNullWindowID)};
     if raw.is_null(){return None;}
@@ -77,13 +77,16 @@ fn windows(skip_keychain:Option<&HashSet<String>>)->Option<Vec<Window>>{
         let center = origin.map(|(x, y)| (x + width / 2., y + height / 2.));
         let Some(id)=number(&d,unsafe{kCGWindowNumber}).and_then(|n|u32::try_from(n).ok())else{continue;};
         if process(pid).as_ref().map(|p|&p.0)!=Some(&owner){continue;}
-        let mut window=Window{id,owner,center,request_app:None};
-        if let Some((x,y))=origin.filter(|_|skip_keychain.is_some_and(|skip|!skip.contains(&window.key()))) {
+        let mut window=Window{id,owner,center,request_app:None,administrator_label:None};
+        if let Some((x,y))=origin.filter(|_|!skip_labels.contains(&window.key())) {
             if *trusted.get_or_insert_with(crate::macos::accessibility::is_trusted) {
                 let deadline=*keychain_deadline.get_or_insert_with(||Instant::now()+Duration::from_millis(300));
                 if Instant::now()<deadline {
                     let bounds=CGRect::new(&CGPoint::new(x,y),&CGSize::new(width,height));
-                    window.request_app=super::keychain::request_app(pid,bounds,deadline);
+                    if let Some(labels) = super::keychain::request_labels(pid, bounds, deadline, keychain_names) {
+                        window.request_app = labels.keychain;
+                        window.administrator_label = labels.administrator;
+                    }
                     if process(pid).as_ref().map(|p|&p.0)!=Some(&window.owner){continue;}
                 }
             }
@@ -126,8 +129,8 @@ pub(super) fn present_alert(
     window.orderFrontRegardless();
     Ok(())
 }
-pub(super) fn scan(at:u64,skip_keychain:Option<&HashSet<String>>)->(Option<Vec<Script>>,Option<Vec<Window>>,Option<String>){
-    let scripts=scripts(at);let windows=windows(skip_keychain);let error=if let Err(error)=&scripts {Some(error.clone())}else if windows.is_none(){Some("系统认证窗口元数据暂不可用；仍可查看脚本活动，未推断弹窗来源。".into())}else{None};(scripts.ok(),windows,error)
+pub(super) fn scan(at:u64,skip_labels:&HashSet<String>,keychain_names:bool)->(Option<Vec<Script>>,Option<Vec<Window>>,Option<String>){
+    let scripts=scripts(at);let windows=windows(skip_labels,keychain_names);let error=if let Err(error)=&scripts {Some(error.clone())}else if windows.is_none(){Some("系统认证窗口元数据暂不可用；仍可查看脚本活动，未推断弹窗来源。".into())}else{None};(scripts.ok(),windows,error)
 }
 #[cfg(test)]
 mod tests {
@@ -138,5 +141,5 @@ mod tests {
         for p in ["/tmp/SecurityAgent","/Applications/SecurityAgent.app/Contents/MacOS/SecurityAgent","/usr/bin/osascript"]{assert!(!is_security_agent(p));}
     }
     #[test]
-    fn metadata_observation_is_bounded_and_never_collects_process_resources(){let scan=scan(super::super::now(),None);assert!(scan.0.is_none_or(|v|v.len()<=64));assert!(scan.1.is_none_or(|v|v.len()<=4096));}
+    fn metadata_observation_is_bounded_and_never_collects_process_resources(){let scan=scan(super::super::now(),&HashSet::new(),false);assert!(scan.0.is_none_or(|v|v.len()<=64));assert!(scan.1.is_none_or(|v|v.len()<=4096));}
 }

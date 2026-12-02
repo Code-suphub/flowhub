@@ -35,3 +35,14 @@ test('the keychain requester replaces the coincident script hint',async t=>{
  await wait(()=>w.document.querySelector('[role="status"]')?.textContent==='钥匙串 · Arc');
  assert.doesNotMatch(w.document.body.textContent,/Unrelated script/);
 });
+test('an administrator source can arrive while the alert is visible',async t=>{
+ let active=context;
+ const calls=[];
+ const w=setup(t,async(_,args)=>{calls.push(args.action);return active;});
+ await wait(()=>w.document.querySelector('[role="status"]')?.textContent.startsWith('线索'));
+ active={...active,administratorName:'sfltool'};
+ w.dispatchEvent(new w.Event('flowhub:script-alert'));
+ await wait(()=>w.document.querySelector('[role="status"]')?.textContent==='管理员认证 · sfltool');
+ [...w.document.querySelectorAll('button')].find(b=>b.textContent.includes('查看来源')).click();
+ await wait(()=>calls.includes('open'));
+});
