@@ -51,6 +51,7 @@
     "icon": "⌁",
     "defaultEnabled": true,
     "searchable": true,
+    "requiresInstallation": true,
     "settingsOrder": 45,
     "order": 45
   },

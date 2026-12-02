@@ -220,7 +220,7 @@ if (!window.weborg) {
     const [plugins, config] = await Promise.all([pluginsPromise, ensureConfig()]);
     return plugins.map((plugin) => ({
       ...plugin,
-      available: ["web", "clipboard", "app", "memo", "tools"].includes(plugin.id),
+      available: !plugin.requiresInstallation && ["web", "clipboard", "app", "memo", "tools"].includes(plugin.id),
       enabled: config.plugins?.[plugin.id]?.enabled ?? plugin.defaultEnabled !== false
     }));
   }

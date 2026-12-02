@@ -51,7 +51,7 @@ let startupAttempt = null;
 let startupError = "";
 let pendingConfig;
 let pluginRefreshRevision = 0;
-let twofaRegistered = false;
+let registeredSearchPlugins = new Set();
 let sourceErrors = {};
 const SEARCH_REQUEST_TIMEOUT_MS = 8000;
 let searchInputComposing = false;
@@ -861,7 +861,14 @@ const resultWindow = new window.FlowHubResultWindow();
 let windowedResults = false;
 let windowRenderFrame = 0, usageRevealFrame = 0;
 let pageResumeFrame = 0, pageIntent = null, pageScrollOwner = null;
-const pageSources = ['clipboard','app','web','memo','twofa'];
+const searchSources = {
+  clipboard: { refresh: refreshClipboard, invalidate: () => { clipboardSearchToken++; } },
+  app: { refresh: refreshApps, invalidate: () => { appSearchToken++; appIconSearchToken++; } },
+  web: { refresh: refreshWeb, invalidate: () => { webSearchToken++; } },
+  memo: { refresh: refreshMemos, invalidate: () => { memoSearchToken++; } },
+  twofa: { refresh: refreshTwofa, invalidate: () => { twofaSearchToken++; } }
+};
+const pageSources = Object.keys(searchSources);
 const pageIntentKey = () => JSON.stringify([activationSession,state.scope,state.query,state.clipboardKind,state.clipboardSource,state.clipboardPinnedOnly]);
 function nearResultsEnd() {
   return resultsEl.scrollHeight-resultsEl.scrollTop-resultsEl.clientHeight<160;
@@ -882,8 +889,7 @@ function resumeResultsPage() {
   if (pending) return;
   pageIntent=null;
   const owner={key};pageScrollOwner=owner;
-  const refreshers={clipboard:refreshClipboard,app:refreshApps,web:refreshWeb,memo:refreshMemos,twofa:refreshTwofa};
-  const task=source==='all'?loadMoreAll():refreshers[source]?.({append:true});
+  const task=source==='all'?loadMoreAll():searchSources[source]?.refresh({append:true});
   void Promise.resolve(task).finally(()=>{if(pageScrollOwner===owner)pageScrollOwner=null;});
 }
 function requestResultsPage() {
@@ -1235,9 +1241,12 @@ function queueProxyLookup() {
 }
 
 function renderPluginScopes(plugins) {
- state.plugins = plugins.filter(p => p.enabled && p.available && (p.id !== "twofa" || twofaRegistered)).sort((a,b)=>a.order-b.order);
- scopeOrder = ['all',...state.plugins.filter(p=>p.searchable).map(p=>p.id)];
- if (!scopeOrder.includes(state.scope)) state.scope = 'all';
+  state.plugins = plugins.filter(plugin => plugin.enabled && plugin.available &&
+    (!plugin.searchable || Object.hasOwn(searchSources, plugin.id)) &&
+    (!plugin.requiresInstallation || registeredSearchPlugins.has(plugin.id)))
+    .sort((a, b) => a.order - b.order);
+  scopeOrder = ["all", ...state.plugins.filter(plugin => plugin.searchable).map(plugin => plugin.id)];
+  if (!scopeOrder.includes(state.scope)) state.scope = "all";
 }
 
 function errorMessage(error) {
@@ -1263,13 +1272,30 @@ async function withDeadline(run) {
   } finally { clearTimeout(timer); }
 }
 
-async function refreshTwofaRegistration(plugins, revision, { live = false } = {}) {
-  const candidate = plugins.some(p => p.id === "twofa" && p.enabled && p.available);
-  let registered = false;
+function clearUnregisteredSearchSource(id) {
+  invalidateSourcePaging(id, true);
+  state[id + "Results"] = [];
+  state[id + "LoadedQuery"] = null;
+  state.emptyResults[id] = [];
+  joinedSearches.delete(id);
+  setSourceError(id);
+  if (id === "app") state.appLoadedLimit = 0;
+  if (id === "twofa") {
+    emptyTwofaAccounts = [];
+    twofaLoadedAsAccounts = false;
+  }
+}
+
+async function refreshPluginRegistration(plugins, revision, { live = false } = {}) {
+  const candidates = plugins.filter(plugin => plugin.requiresInstallation && plugin.enabled &&
+    plugin.available && plugin.searchable && Object.hasOwn(searchSources, plugin.id));
+  let registered = new Set();
   try {
-    if (candidate) {
+    if (candidates.length) {
       const entries = await withDeadline(() => window.weborg.listLauncherPlugins());
-      registered = entries.some(entry => entry.id === "twofa");
+      if (!Array.isArray(entries)) throw new Error("插件登记格式无效");
+      const installed = new Set(entries.filter(plugin => plugin.searchable === true).map(plugin => plugin.id));
+      registered = new Set(candidates.filter(plugin => installed.has(plugin.id)).map(plugin => plugin.id));
     }
   } catch (error) {
     if (disposed || revision !== pluginRefreshRevision) return;
@@ -1278,29 +1304,28 @@ async function refreshTwofaRegistration(plugins, revision, { live = false } = {}
   }
   if (disposed || revision !== pluginRefreshRevision) return;
   const errorCleared = setSourceError("registration");
-  const registrationChanged = twofaRegistered !== registered;
-  if (registrationChanged) {
-    twofaRegistered = registered;
+  const previous = registeredSearchPlugins;
+  const removed = [...previous].filter(id => !registered.has(id));
+  const changed = removed.length > 0 || [...registered].some(id => !previous.has(id));
+  if (changed) {
+    registeredSearchPlugins = registered;
+    for (const id of removed) clearUnregisteredSearchSource(id);
     renderPluginScopes(plugins);
     allResultKeys = null;
     allInitialResults = [];
-    if (!registered) {
-      ++twofaSearchToken;
-      state.twofaLoading = false;
-      state.twofaResults = [];
-      state.twofaLoadedQuery = null;
-      state.twofaHasMore = false;
-      state.emptyResults.twofa = [];
-      emptyTwofaAccounts = [];
-      twofaLoadedAsAccounts = false;
-      setSourceError("twofa");
+    if (allPaging) {
+      allScopeRefreshToken += 1;
+      allPaging = false;
+      allPagingOwner = null;
     }
   }
-  if (registrationChanged || errorCleared) render({ preserveScroll: true });
-  if (registered && !state.twofaLoading &&
-      (live || registrationChanged || state.twofaLoadedQuery !== state.query || sourceErrors.twofa)) {
-    await refreshTwofa({ live: live && !registrationChanged });
-  }
+  if (changed || errorCleared) render({ preserveScroll: true });
+  await Promise.all([...registered].map(id => {
+    if (state[id + "Loading"]) return;
+    if (live || !previous.has(id) || state[id + "LoadedQuery"] !== state.query || sourceErrors[id]) {
+      return searchSources[id].refresh({ live: live && previous.has(id) });
+    }
+  }));
 }
 
 async function reloadPluginScopes({ live = false } = {}) {
@@ -1310,7 +1335,7 @@ async function reloadPluginScopes({ live = false } = {}) {
     if (disposed || revision !== pluginRefreshRevision) return false;
     setSourceError("plugins");
     renderPluginScopes(plugins);
-    void refreshTwofaRegistration(plugins, revision, { live });
+    void refreshPluginRegistration(plugins, revision, { live });
   } catch (error) {
     if (disposed || revision !== pluginRefreshRevision) return false;
     setSourceError("plugins", errorMessage(error));
@@ -1323,27 +1348,19 @@ function pluginEnabled(id) {
   return state.plugins.some((plugin) => plugin.id === id && plugin.enabled && plugin.available);
 }
 
+function invalidateSourcePaging(id, resetPaging) {
+  searchSources[id].invalidate();
+  state[id + "Loading"] = false;
+  if (resetPaging) state[id + "HasMore"] = false;
+}
+
 function invalidateClipboardPaging({ resetPaging = true } = {}) {
-  clipboardSearchToken += 1;
-  state.clipboardLoading = false;
-  if (resetPaging) state.clipboardHasMore = false;
+  invalidateSourcePaging("clipboard", resetPaging);
 }
 
 function invalidatePluginPaging({ resetPaging = true } = {}) {
-  appSearchToken += 1;
-  webSearchToken += 1;
-  memoSearchToken += 1;
-  twofaSearchToken += 1;
-  appIconSearchToken += 1;
-  state.appLoading = false;
-  state.webLoading = false;
-  state.memoLoading = false;
-  state.twofaLoading = false;
-  if (resetPaging) {
-    state.appHasMore = false;
-    state.webHasMore = false;
-    state.memoHasMore = false;
-    state.twofaHasMore = false;
+  for (const id of pageSources) {
+    if (id !== "clipboard") invalidateSourcePaging(id, resetPaging);
   }
 }
 
@@ -2294,7 +2311,7 @@ async function initialize() {
   window.FlowHubTools.queryChanged(toolContext());
   clearTimeout(clipboardSearchTimer);
   const firstPages = refreshAllScopes({ prefetchApps: !state.query.trim() });
-  const registration = refreshTwofaRegistration(plugins, ++pluginRefreshRevision);
+  const registration = refreshPluginRegistration(plugins, ++pluginRefreshRevision);
   const usage = refreshUsage({ startup: true });
   void withDeadline(() => window.weborg.getUpdateState()).then(update => {
     if (!disposed && !updateState) renderVersion(update);

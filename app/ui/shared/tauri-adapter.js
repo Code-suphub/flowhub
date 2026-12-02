@@ -70,7 +70,8 @@ if (!window.weborg && window.__TAURI__?.core?.invoke) {
     const [plugins, config] = await Promise.all([pluginsPromise, ensureConfig()]);
     return plugins.map((plugin) => ({
       ...plugin,
-      available: ["web", "clipboard", "app", "memo", "tools"].includes(plugin.id) || plugin.id === "twofa",
+      available: ["web", "clipboard", "app", "memo", "tools"].includes(plugin.id)
+        || (plugin.requiresInstallation === true && plugin.searchable === true),
       enabled: config.plugins?.[plugin.id]?.enabled ?? plugin.defaultEnabled !== false
     }));
   }
@@ -100,9 +101,11 @@ if (!window.weborg && window.__TAURI__?.core?.invoke) {
       return window.FlowHubMemoCatalog.rankMemos(items, query, limit, offset)
         .map((record) => ({ ...record, pluginId: id }));
     }
-    if (id === "twofa") {
-      const twofaQuery = query.replace(/^2fa(?:\s+|$)/i, "").trim();
-      return (await invoke("plugin_search_call", { id, method: "search", params: { query: twofaQuery, limit, offset, includeMailAccounts: request.includeMailAccounts === true } }))
+    if (plugin.requiresInstallation && plugin.searchable) {
+      const params = id === "twofa"
+        ? { query: query.replace(/^2fa(?:\s+|$)/i, "").trim(), limit, offset, includeMailAccounts: request.includeMailAccounts === true }
+        : { query, limit, offset };
+      return (await invoke("plugin_search_call", { id, method: "search", params }))
         .map((record) => ({ ...record, pluginId: id }));
     }
     return [];

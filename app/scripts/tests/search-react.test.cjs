@@ -517,23 +517,35 @@ test('narrow preview returns to results on Escape or input and keeps menus outsi
   q.focus();w.document.querySelector('.clipboard-result').click();await wait(()=>workbench.dataset.detailOpen==='true');await input('new');
   assert.equal(workbench.dataset.detailOpen,'false');assert.equal(w.document.activeElement,q);
 });
-test('launcher skips unregistered verification and makes it available after installation', async t => {
-  let installed = false;
-  const {w,input,calls,events} = await setup(t, {
-    launcherPlugins: async () => installed ? [{id:'twofa'}] : [],
-    scopeCount: 5,
+test('launcher gates every installable search source by registration and search capability', async t => {
+  let installed = [{id:'web',searchable:false}];
+  const {w,input,scope,calls,events} = await setup(t, {
+    installationRequired: ['web','twofa'],
+    launcherPlugins: async () => installed,
+    scopeCount: 4,
   });
+  const scopeButton = id => w.document.querySelector(`[data-scope="${id}"]`);
+  const queries = id => calls.filter(([action,source]) => action === 'search' && source === id).length;
   await input('Website');
-  await wait(() => w.document.querySelector('.page-result'));
-  assert.equal(calls.some(([,id]) => id === 'twofa'), false);
+  assert.equal(scopeButton('web'), null, 'an installed plugin must advertise search');
+  assert.equal(scopeButton('twofa'), null, 'an unregistered plugin must not be queried');
+  assert.equal(queries('web') + queries('twofa'), 0);
   assert.doesNotMatch(w.document.body.textContent, /配置加载中|插件未安装/);
-  installed = true;
+  installed = [{id:'web',searchable:true},{id:'twofa',searchable:true}];
   await events.onConfig(await w.weborg.getConfig());
-  await wait(() => w.document.querySelector('[data-scope="twofa"]'));
-  await wait(() => calls.some(([,id]) => id === 'twofa'));
-  installed = false;
+  await wait(() => scopeButton('web') && scopeButton('twofa') && queries('web') && queries('twofa'));
+  await wait(() => w.document.querySelector('.page-result'));
+  await scope('web');
+  const webQueries = queries('web');
+  installed = [{id:'twofa',searchable:true}];
+  await events.onConfig(await w.weborg.getConfig());
+  await wait(() => !scopeButton('web') && scopeButton('all').getAttribute('aria-pressed') === 'true');
+  assert.equal(w.document.querySelector('.page-result'), null, 'removed results must disappear');
+  await input('Website again');
+  assert.equal(queries('web'), webQueries);
+  installed = [];
   w.prepareForShow();
-  await wait(() => !w.document.querySelector('[data-scope="twofa"]'));
+  await wait(() => !scopeButton('twofa'));
 });
 
 test('slow or failed verification does not block other search results', async t => {

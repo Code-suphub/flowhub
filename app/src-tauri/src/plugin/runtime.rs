@@ -298,7 +298,12 @@ pub(crate) fn asset_csp(id: &str) -> String {
 }
 fn trusted(window:&tauri::WebviewWindow)->Result<(),String>{if matches!(window.label(),"settings"|"plugin-panel"){Ok(())}else{Err("仅宿主插件面板可管理插件".into())}}
 fn launcher_entry(plugin:&Installed)->Option<Value> {
-    plugin.enabled.then(||json!({"id":plugin.manifest.id,"name":plugin.manifest.name,"description":plugin.manifest.description}))
+    plugin.enabled.then(|| json!({
+        "id": plugin.manifest.id,
+        "name": plugin.manifest.name,
+        "description": plugin.manifest.description,
+        "searchable": plugin.manifest.searchable,
+    }))
 }
 #[tauri::command]
 pub(crate) fn launcher_plugin_entries(window:tauri::WebviewWindow,app:tauri::AppHandle)->Result<Value,String> {
@@ -415,7 +420,9 @@ mod tests {
     }
     #[test] fn launcher_catalog_exposes_enabled_names_without_paths_or_permissions() {
         let mut plugin:Installed=serde_json::from_value(json!({"manifest":{"schema":2,"id":"example","name":"示例插件","version":"1.0.0","ui":"ui/index.html","executable":"bin/secret","permissions":["native-process"],"description":"测试"},"directory":"/private/plugin","enabled":true})).unwrap();
-        assert_eq!(launcher_entry(&plugin),Some(json!({"id":"example","name":"示例插件","description":"测试"})));
+        assert_eq!(launcher_entry(&plugin),Some(json!({"id":"example","name":"示例插件","description":"测试","searchable":false})));
+        plugin.manifest.searchable=true;
+        assert_eq!(launcher_entry(&plugin).unwrap()["searchable"],true);
         plugin.enabled=false;assert!(launcher_entry(&plugin).is_none());
     }
     #[test]

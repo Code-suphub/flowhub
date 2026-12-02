@@ -91,7 +91,7 @@ export function Results({snapshot,onPreview,onClear,onSearchAll,onRetryStartup}:
   const ready=Boolean(snapshot.state.config);
   const {scope,plugins}=snapshot.state;
   const showUsage=ready && !snapshot.state.query.trim() && ['all','app','web'].includes(scope);
-  const sourceNames: Record<string,string> = {plugins:'搜索来源', registration:'验证码插件状态'};
+  const sourceNames: Record<string,string> = {plugins:'搜索来源', registration:'搜索插件状态'};
   for (const plugin of plugins) {
     if (scope === 'all' || scope === plugin.id) sourceNames[plugin.id] = plugin.name;
   }
