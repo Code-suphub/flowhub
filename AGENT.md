@@ -58,6 +58,7 @@ git diff --check
 - 本地迭代版：运行 `cd app && npm run build:local`，生成带 `-local.YYYYMMDDHHmmss` 标记的 Release 包；需要替换并启动本机应用时使用 `npm run build:local:install`。
 - 本地版本必须使用与 GitHub 正式版相同的 Tauri updater 签名密钥，不能用未签名调试包冒充更新包。
 - 本地迭代版本可在设置页检查 GitHub 正式版并回退；不要把本地迭代包发布为正式 Release。
+- 本地插件按 [本地插件构建与回退](docs/architecture/testing/cli-verification.md#本地插件构建与回退) 操作。构建输出为 `plugins/<id>/build/`，桌面安装使用 `~/Library/Application Support/FlowHub/local-plugins/<id>/`。更新验收通过后清理为本次替换生成的旧包和暂存目录。需要回退时从对应 Git 提交重建，或从插件市场安装兼容的正式稳定版。
 - 发布前确认 GitHub Actions 的测试、版本校验、签名和双架构构建全部通过。
 
 ## Git 规范

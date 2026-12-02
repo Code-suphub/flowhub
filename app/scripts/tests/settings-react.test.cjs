@@ -79,13 +79,19 @@ test('compact settings groups sources and data; unsupported updates have no prog
   for (const source of sources) assert.equal(source.querySelectorAll('[role=switch]').length,1);
   assert.deepEqual(sources.slice(0, 4).map(source => source.dataset.source), ['app', 'web', 'clipboard', 'memo']);
   assert.equal(view.container.querySelectorAll('.settings-search-item .settings-search-grip').length, 4);
-  assert.equal(view.container.querySelector('.settings-search-columns'), null);
+  const columns = view.container.querySelector('.settings-search-columns');
+  assert.deepEqual([...columns.children].map(cell => cell.textContent.trim()), ['来源', '启用', '范围键']);
+  assert.ok(view.container.querySelector('.settings-search-toolbar [aria-label="全部结果范围键"]'));
   assert.equal(view.container.querySelector('.settings-search-item[data-source=tools] .settings-search-rank').textContent, '');
-  for (const grip of view.container.querySelectorAll('.settings-search-grip')) assert.equal(grip.textContent.trim(), '⠿');
+  assert.match(view.container.querySelector('.settings-search-item[data-source=tools] .settings-search-name').textContent, /按命令匹配/);
+  for (const grip of view.container.querySelectorAll('.settings-search-grip')) {
+    assert.equal(grip.getAttribute('aria-keyshortcuts'), 'Alt+ArrowUp Alt+ArrowDown');
+    assert.ok(grip.querySelector('svg[aria-hidden="true"]'));
+  }
   assert.equal(view.container.querySelectorAll('.settings-search-item .fh-help').length, 0);
   assert.ok(view.container.querySelector('.settings-search-item[data-source=app] [aria-label="应用范围键"]'));
   await select('data');
-  assert.equal(view.container.querySelectorAll('.settings-data-panel > .settings-group').length,4);
+  assert.equal(view.container.querySelectorAll('.settings-data-grid > section[aria-labelledby]').length,4);
   const locations = view.container.querySelectorAll('.settings-storage-control');
   assert.equal(locations.length,2);assert.match(locations[0].textContent,/配置文件位置/);assert.match(locations[1].textContent,/数据库与剪贴板目录/);
   await select('updates');
@@ -94,6 +100,35 @@ test('compact settings groups sources and data; unsupported updates have no prog
   await h.act(async () => store.patch({update:{status:'downloading',percent:42}}));
   assert.equal(view.container.querySelector('progress').value,42);
   await view.unmount(); store.dispose();
+});
+test('search workspace opens a reorder popover and shows save actions as needed', async t => {
+  const { store, writes } = await h.loaded();
+  const view = await h.mount(Settings, { store });
+  t.after(async () => { await view.unmount(); store.dispose(); });
+  await h.click(view.container.querySelector('[data-page="search"]'));
+  assert.ok(view.container.querySelector('.settings-compact-workspace'));
+  assert.equal(view.container.querySelector('[aria-label="查找页面"]'), null);
+  assert.ok(view.container.querySelector('.settings-topbar [aria-label="搜索设置"]'));
+  assert.equal(view.container.querySelector('.settings-footer'), null);
+
+  const app = view.container.querySelector('[data-source="app"]');
+  await h.click(app.querySelector('.settings-search-grip'));
+  const choices = document.querySelector('.settings-order-popup');
+  const up = h.button(choices, '上移');
+  assert.ok(up.disabled || up.getAttribute('aria-disabled') === 'true');
+  await h.click(h.button(choices, '下移'));
+  assert.deepEqual(store.snapshot().config.core.searchResultOrder.slice(0, 2), ['web', 'app']);
+  assert.equal(view.container.querySelector('[role="status"]').textContent, 'app已移至第 2 位');
+  assert.equal(writes.length, 0);
+
+  await h.click(view.container.querySelector('[aria-label="撤销"]'));
+  const redo = view.container.querySelector('[aria-label="重做"]');
+  assert.equal(redo.disabled, false);
+  await h.click(redo);
+  await h.click(h.button(view.container, '保存'));
+  assert.equal(writes.length, 1);
+  assert.equal(h.button(view.container, '保存'), undefined);
+  assert.match(view.container.querySelector('.settings-footer').textContent, /配置已保存/);
 });
 test('search source row keeps priority, toggle, and shortcut together; keyboard reorder updates config', async () => {
   const { store } = await h.loaded(), view = await h.mount(Settings, { store });
@@ -209,10 +244,12 @@ test('settings use one navigation level for general, data and updates with keybo
   const buttons=[...view.container.querySelectorAll('.settings-sidebar [data-page]')];
   await h.key(buttons[0],'ArrowDown');assert.equal(document.activeElement,buttons[1]);assert.equal(view.container.querySelector('h1').textContent,'通用设置');
   await h.key(buttons[1],'End');assert.equal(document.activeElement,buttons.at(-1));
-  await h.key(buttons.at(-1),'Home');assert.equal(document.activeElement,buttons[0]);
+  await h.key(buttons.at(-1),'Home');assert.equal(document.activeElement.dataset.navGroup,'system');
+  await h.key(document.activeElement,'ArrowDown');assert.equal(document.activeElement.dataset.page,'core');
   for (const [id,panel] of [['core','general'],['data','data'],['updates','updates']]) {await h.click(view.container.querySelector(`[data-page="${id}"]`));assert.ok(view.container.querySelector(`#panel-${panel}`));}
   for (const label of ['搜索', '菜单栏']) { await h.click(h.button(view.container, label)); assert.equal(view.container.querySelector('[aria-label="通用设置分类"]'),null); }
-  assert.equal(writes.length, 0); assert.equal(h.button(view.container, '保存').disabled, true);
+  assert.equal(writes.length, 0); assert.equal(h.button(view.container, '保存'), undefined);
+  assert.match(view.container.querySelector('.settings-footer').textContent, /浏览器预览 · 不会保存配置/);
   await view.unmount(); store.dispose();
 });
 test('clipboard and tool groups retain every setting, drafts and explicit history confirmation',async()=>{
@@ -230,46 +267,94 @@ test('clipboard and tool groups retain every setting, drafts and explicit histor
 test('tools use a compact grid and memos keep navigation separate from details', async () => {
   const {store}=await h.loaded({},true),view=await h.mount(Settings,{store});
   await h.click(h.button(view.container,'工具'));
-  assert.equal(view.container.querySelectorAll('.settings-tools-grid .settings-row').length,Object.keys(h.model.tools).length);
+  assert.equal(view.container.querySelectorAll('.settings-tools-card').length,4);
+  assert.equal(view.container.querySelectorAll('.settings-tools-grid [role=switch]').length,Object.keys(h.model.tools).length);
   await h.click(h.button(view.container,'备忘录'));
   assert.ok(view.container.querySelector('.settings-memo-workspace .settings-memo-nav .settings-memo-tree'));
   assert.ok(view.container.querySelector('.settings-memo-workspace .settings-memo-detail'));
   await view.unmount();store.dispose();
 });
-test('application options group the draft toggle and system permission action without saving implicitly', async () => {
-  let permissions=0;
-  const {store,writes}=await h.loaded({openAccessibilitySettings:async()=>{permissions++;return {ok:true};}});
+test('application settings refresh system authorization independently of the draft and menu bar organizer', async () => {
+  let permissions=0, trusted=false, readError=false;
+  const {store,writes}=await h.loaded({
+    getMenuBarManagementState:async()=>{if(readError) throw Error('查询失败');return {supported:true,trusted};},
+    openAccessibilitySettings:async()=>{permissions++;return {ok:true};}
+  });
   const view=await h.mount(Settings,{store});
   await h.click(h.button(view.container,'应用'));
   const card=view.container.querySelector('.settings-applications');
   assert.ok(card);assert.equal(card.querySelectorAll('.settings-row').length,2);
+  const status=card.querySelector('[role=status]');
+  assert.equal(status.textContent,'未授权');
+  assert.notEqual(store.snapshot().saved.core.menuBar.organizerEnabled,true);
   await h.click(card.querySelector('[role=switch]'));
   assert.equal(store.snapshot().config.plugins.app.enabled,false);assert.equal(writes.length,0);
   await h.click(h.button(card,'打开系统设置'));assert.equal(permissions,1);assert.equal(writes.length,0);
+  trusted=true;
+  await h.act(async()=>window.dispatchEvent(new window.Event('focus')));
+  assert.equal(status.textContent,'已授权');assert.equal(writes.length,0);
+  readError=true;
+  await h.act(async()=>document.dispatchEvent(new window.Event('visibilitychange')));
+  assert.equal(status.textContent,'授权状态读取失败');
+  readError=false;trusted=false;
+  await h.act(async()=>window.dispatchEvent(new window.Event('focus')));
+  assert.equal(status.textContent,'未授权');assert.equal(writes.length,0);
   await view.unmount();store.dispose();
   const preview=await h.loaded({},true),readonlyView=await h.mount(Settings,{store:preview.store});
   await h.click(h.button(readonlyView.container,'应用'));
   assert.equal(readonlyView.container.querySelector('.settings-applications').closest('fieldset').disabled,true);
+  assert.match(readonlyView.container.querySelector('.settings-applications').textContent,/请在 FlowHub App 中查看授权状态/);
   await readonlyView.unmount();preview.store.dispose();
 });
-test('settings sidebar separates built-ins from plugins and preview keeps canvas control read-only', async () => {
+test('settings keeps core and extension items in sibling groups and browser preview read-only', async () => {
   const {store}=await h.loaded({},true),view=await h.mount(Settings,{store});
   const groups=[...view.container.querySelectorAll('.settings-nav-group')];
-  assert.deepEqual(groups.map(group=>group.querySelector('.settings-nav-heading').textContent),['系统设置','工作空间','目录与工具']);
+  assert.deepEqual(groups.map(group=>group.querySelector('[data-nav-group]').textContent),['系统设置','工作空间','核心模块','扩展插件']);
   assert.ok(h.button(groups[0],'通用设置'));
-  assert.ok(view.container.querySelector('.settings-plugin-dock [aria-label="插件市场"]'));
-  assert.ok(h.button(view.container.querySelector('.settings-sidebar'),'插件市场'));
+  assert.equal(view.container.querySelector('.settings-plugin-dock'),null);
+  const builtIn=()=>groups[2].querySelector('[role="group"]');
+  assert.deepEqual([...builtIn().querySelectorAll('button')].map(button=>button.textContent),['网页目录','应用','剪贴板','备忘录','工具']);
+  const pluginGroup=view.container.querySelector('[data-nav-group="extensions"]');
+  assert.equal(pluginGroup.getAttribute('aria-expanded'),'true');
+  await h.click(pluginGroup);assert.equal(pluginGroup.getAttribute('aria-expanded'),'false');assert.equal(builtIn().hidden,false);
+  await h.click(pluginGroup);
+  assert.equal(view.container.querySelector('[data-page="plugins-built-in"]'),null);
+  await h.click(view.container.querySelector('[data-page="plugins-installed"]'));
+  assert.equal(view.container.querySelector('[aria-label="插件范围"]'),null);
+  assert.equal(view.container.querySelector('[data-page="plugins-installed"]').getAttribute('aria-current'),'page');
+  await h.click(pluginGroup);
+  assert.equal(pluginGroup.textContent,'扩展插件 · 已安装');
+  assert.ok(pluginGroup.hasAttribute('data-current-group'));
+  await h.click(pluginGroup);
+  await h.click(h.button(builtIn(),'剪贴板'));
+  assert.equal(view.container.querySelector('h1').textContent,'剪贴板');
+  await h.click(view.container.querySelector('[aria-label="返回上一页"]'));
+  assert.equal(view.container.querySelector('h1').textContent,'已安装');
+  await h.click(view.container.querySelector('[data-page="plugins-discover"]'));
+  assert.ok(view.container.querySelector('main .fh-market-inline'));assert.equal(document.querySelector('iframe'),null);
+  assert.equal(view.container.querySelector('.fh-market-inline [aria-label="插件市场更多操作"]'),null);
   await h.click(h.button(groups[1],'桌面组件'));
   assert.equal(view.container.querySelector('.settings-canvas [role=switch]').getAttribute('aria-disabled'),'true');
-  assert.equal(h.button(view.container,'打开桌面组件').disabled,true);
+  assert.equal(view.container.querySelector('[role=switch][aria-label="显示桌面组件"]').getAttribute('aria-disabled'),'true');
   await view.unmount();store.dispose();
 });
-test('native canvas setting saves view-only immediately and opens the widget surface', async () => {
+test('legacy built-in link opens the first built-in page without a phantom history entry',async()=>{
+  const {store}=await h.loaded({},true);
+  window.history.replaceState(null,'','/settings.html?module=plugins-built-in');
+  const view=await h.mount(Settings,{store});
+  assert.equal(view.container.querySelector('h1').textContent,'网页目录');
+  assert.equal(view.container.querySelector('[data-page="web"]').getAttribute('aria-current'),'page');
+  assert.equal(view.container.querySelector('[aria-label="返回上一页"]').disabled,true);
+  assert.equal(view.container.querySelector('main .fh-market-inline'),null);
+  await view.unmount();store.dispose();
+});
+test('native canvas settings apply view-only and show or hide the widget surface independently', async () => {
   const {store}=await h.loaded();
   const calls=[];
   window.__TAURI__.core.invoke=async (command,args)=>{
     calls.push({command,...args});
-    if(args.action==='get') return {layout:{viewOnly:false}};
+    if(args.action==='get') return {layout:{viewOnly:false},visible:false};
+    if(args.action==='setVisible') return {visible:args.payload.enabled};
     return {};
   };
   const view=await h.mount(Settings,{store});
@@ -281,8 +366,13 @@ test('native canvas setting saves view-only immediately and opens the widget sur
   assert.equal(toggle.getAttribute('aria-checked'),'true');
   await h.act(async () => window.dispatchEvent(new window.CustomEvent('flowhub:canvas-view-only',{detail:false})));
   assert.equal(toggle.getAttribute('aria-checked'),'false');
-  await h.click(h.button(view.container,'打开桌面组件'));
-  assert.ok(calls.some(call=>call.action==='open'));
+  const visibility=view.container.querySelector('[role=switch][aria-label="显示桌面组件"]');
+  await h.click(visibility);
+  assert.equal(visibility.getAttribute('aria-checked'),'true');
+  assert.equal(toggle.getAttribute('aria-checked'),'false');
+  await h.click(visibility);
+  assert.equal(visibility.getAttribute('aria-checked'),'false');
+  assert.deepEqual(calls.filter(call=>call.action==='setVisible').map(call=>call.payload),[{enabled:true},{enabled:false}]);
   await view.unmount();store.dispose();
 });
 test('read-only general keeps adapter options inspectable while shortcuts and notifications stay disabled', async () => {
@@ -292,6 +382,7 @@ test('read-only general keeps adapter options inspectable while shortcuts and no
   const select = view.container.querySelector('[aria-label="代理检测适配器"]');
   assert.equal(select.disabled, false);
   assert.equal(view.container.querySelector('[aria-label="唤出 FlowHub"]').matches(':disabled'), true);
+  assert.equal(view.container.querySelector('[aria-label="开机自动启动"]').getAttribute('aria-disabled'), 'true');
   assert.ok([...view.container.querySelectorAll('.settings-core-group[aria-labelledby="general-notifications-heading"] [role=switch]')].every(control => control.getAttribute('aria-disabled') === 'true'));
   assert.equal(h.button(view.container, '发送测试通知').matches(':disabled'), true);
   await h.click(select);
@@ -302,6 +393,34 @@ test('read-only general keeps adapter options inspectable while shortcuts and no
   assert.equal(store.snapshot().config.plugins.tools.settings.proxyAdapter, before);
   assert.equal(writes.length, 0);
   await view.unmount(); store.dispose();
+});
+test('test notification follows saved permission and reports native failure beside the action', async t => {
+  const initial = h.fixture();
+  initial.core.notifications.enabled = false;
+  let sends = 0;
+  const { store, writes } = await h.loaded({
+    getConfig: async () => initial,
+    sendTestNotification: async () => ++sends === 1 ? { ok: false, reason: '模拟发送失败' } : { ok: true },
+  });
+  const view = await h.mount(Settings, { store });
+  t.after(async () => { await view.unmount(); store.dispose(); });
+  const panel = view.container.querySelector('#panel-general');
+  const send = () => h.button(panel, '发送测试通知');
+  assert.equal(send().disabled, true);
+  await h.click(panel.querySelector('[aria-label="允许通知"]'));
+  assert.equal(send().disabled, true);
+  assert.match(panel.textContent, /保存后可发送测试通知/);
+  assert.equal(sends, 0);
+  await h.click(h.button(view.container, '保存'));
+  assert.equal(send().disabled, false);
+  await h.click(send());
+  assert.equal(panel.querySelector('[role="alert"]').textContent.trim(), '模拟发送失败');
+  await h.click(send());
+  assert.equal(panel.querySelector('.settings-notify-feedback[role="status"]').textContent.trim(), '测试通知已发送');
+  assert.equal(writes.length, 1);
+  await h.click(panel.querySelector('[aria-label="允许通知"]'));
+  assert.equal(send().disabled, true);
+  assert.equal(sends, 2);
 });
 test('legacy network and notifications section names resolve to the general page', async () => {
   const { store } = await h.loaded({}, true);
@@ -370,11 +489,13 @@ test('theme Select writes shared theme preference and follows host theme events'
   await h.act(async () => { dark.dispatchEvent(new window.Event('pointerdown', { bubbles: true })); dark.click(); });
   assert.equal(theme, 'dark'); theme='light'; await h.act(async () => window.dispatchEvent(new window.Event('flowhub-theme-change'))); assert.match(view.container.textContent,/浅色/);
   theme='system'; await h.act(async () => window.dispatchEvent(new window.Event('flowhub:theme'))); assert.match(view.container.textContent,/跟随系统/);
+  assert.match(view.container.textContent,/当前为浅色主题/);
+  assert.equal(view.container.querySelector('.settings-theme-swatch'),null);
   await view.unmount(); delete window.FlowHubTheme;
 });
 
-test('menu-bar settings expose real sections and names, retain failed scans, and preserve item visibility actions', async () => {
-  let failure=false, rejectMove=true;const moves=[];
+test('menu-bar settings expose committed sections, retain failed scans, and preserve immediate item visibility actions', async () => {
+  let failure=false, rejectMove=true, scans=0;const moves=[];
   const items=[
     {windowId:1,displayName:'主图标',ownerName:'进程',section:'visible',hideable:true},
     {windowId:2,accessibilityLabel:'隐藏图标',section:'alwaysHidden',hideable:true},
@@ -383,11 +504,16 @@ test('menu-bar settings expose real sections and names, retain failed scans, and
   ];
   const {store}=await h.loaded({
     getMenuBarManagementState:async()=>({trusted:true,supported:true}),
-    listMenuBarItems:async()=>failure?{ok:false,reason:'扫描失败'}:{ok:true,items},
+    listMenuBarItems:async()=>{scans++;return failure?{ok:false,reason:'扫描失败'}:{ok:true,items};},
     setMenuBarItemHidden:async(id,hidden)=>{moves.push([id,hidden]);if(rejectMove)return {ok:false,reason:'鼠标正在使用中'};items.find(item=>item.windowId===id).section=hidden?'alwaysHidden':'hidden';return {ok:true};},
   });
   store.edit(c=>{c.core.menuBar.organizerEnabled=true;});
   const view=await h.mount(Core,{store,section:'menubar',onSection:()=>{}});
+  await h.act(async()=>store.refreshMenu());
+  assert.match(view.container.textContent,/保存隐藏分区设置后生效/);
+  assert.equal(h.button(view.container,'扫描图标'),undefined);
+  assert.equal(scans,0);
+  await h.act(async()=>store.save());
   await h.act(async()=>store.refreshMenu());
   const row=name=>[...view.container.querySelectorAll('.settings-menu-item')].find(node=>node.textContent.includes(name));
   assert.match(row('主图标').textContent,/常显区/);assert.match(row('隐藏图标').textContent,/始终隐藏区/);
@@ -404,14 +530,22 @@ test('menu-bar settings expose real sections and names, retain failed scans, and
   await view.unmount();store.dispose();
 });
 
-test('page lookup matches setting keywords, keeps IME and caret keys, and navigates without configuration writes',async()=>{
+test('appearance deep links into General and uses the global page lookup without configuration writes',async()=>{
   const {store,writes}=await h.loaded(),view=await h.mount(Settings,{store});
-  const search=view.container.querySelector('[aria-label="查找页面"]');
-  await h.input(search,'备份');assert.equal(view.container.querySelectorAll('.settings-sidebar [data-page]').length,1);
+  await h.click(view.container.querySelector('[data-page="data"]'));
+  await h.act(async()=>window.switchModule('appearance'));
+  assert.ok(view.container.querySelector('[data-section="general"] [aria-label="外观主题"]'));
+  assert.equal(view.container.querySelector('[data-page="appearance"]'),null);
+  assert.equal(view.container.querySelector('[aria-label="查找页面"]'),null);
+  await h.click(view.container.querySelector('[aria-label="搜索设置"]'));
+  const search=document.querySelector('[aria-label="搜索设置项"]');
+  await h.input(search,'数据与诊断');assert.ok(document.querySelector('[data-command-id="page:data"]'));
   await h.key(search,'Enter',{isComposing:true});assert.equal(view.container.querySelector('h1').textContent,'通用设置');
   let prevented;await h.act(async()=>{const event=new window.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true});search.dispatchEvent(event);prevented=event.defaultPrevented;});assert.equal(prevented,false);
-  await h.key(search,'Enter');assert.equal(view.container.querySelector('h1').textContent,'数据与诊断');assert.equal(search.value,'');
-  await h.input(search,'未找到的页面');assert.match(view.container.querySelector('.settings-navigation-empty').textContent,/没有匹配页面/);await h.key(search,'Escape');assert.equal(search.value,'');
+  await h.key(search,'Enter');assert.equal(view.container.querySelector('h1').textContent,'数据与诊断');
+  assert.equal(document.querySelector('[aria-label="搜索设置项"]'),null);
+  await h.click(view.container.querySelector('[aria-label="返回上一页"]'));
+  assert.equal(view.container.querySelector('h1').textContent,'通用设置');
   assert.equal(store.dirty,false);assert.equal(writes.length,0);await view.unmount();store.dispose();
 });
 test('back and forward preserve collection filters, selection, scroll and global draft without saving',async()=>{
@@ -456,25 +590,26 @@ test('native navigation and update requests respect malformed JSON without chang
   await h.act(async()=>window.runMenuUpdate());assert.equal(checks,baseline);assert.equal(view.container.querySelector('h1').textContent,'通用设置');assert.equal(view.container.querySelector('[aria-label="返回上一页"]').disabled,true);assert.equal(store.snapshot().jsonText,'{ invalid');
   await view.unmount();store.dispose();
 });
-test('navigation retains lookup, scroll and focus across breakpoints without stealing field focus',async()=>{
+test('navigation retains scroll and focus across breakpoints without stealing field focus',async()=>{
   const previous=window.matchMedia,listeners=new Set(),media={matches:false,addEventListener:(_,fn)=>listeners.add(fn),removeEventListener:(_,fn)=>listeners.delete(fn)};
   window.matchMedia=query=>query==='(max-width: 699px)'?media:{matches:false,addEventListener(){},removeEventListener(){}};
   const resize=async narrow=>h.act(async()=>{media.matches=narrow;for(const listener of listeners)listener();});
   try {
     const {store,writes}=await h.loaded(),view=await h.mount(Settings,{store});
-    const lookup=()=>view.container.querySelector('[aria-label="查找页面"]');
-    await h.input(lookup(),'备份');lookup().focus();await resize(true);
+    const general=()=>view.container.querySelector('.settings-sidebar [data-page="core"]');
+    general().focus();await resize(true);
     assert.equal(document.activeElement,view.container.querySelector('[aria-label="切换页面"]'));
-    await resize(false);assert.equal(lookup().value,'备份');assert.equal(document.activeElement,lookup());
-    await h.input(lookup(),'未匹配页面');await h.click(h.button(view.container,'显示全部页面'));assert.equal(lookup().value,'');assert.equal(document.activeElement,lookup());
+    await resize(false);assert.equal(document.activeElement,general());
     const scroll=view.container.querySelector('.settings-navigation-scroll');await h.act(async()=>{scroll.scrollTop=180;scroll.dispatchEvent(new window.Event('scroll'));});
     await resize(true);await resize(false);assert.equal(view.container.querySelector('.settings-navigation-scroll').scrollTop,180);
     await h.click(view.container.querySelector('[data-page="clipboard"]'));const input=view.container.querySelector('[aria-label="留存天数"]');input.focus();await h.input(input,'21');
+    assert.ok(view.container.querySelector('.settings-compact-workspace [aria-label="搜索设置"]'));
     await resize(true);assert.equal(document.activeElement,input);await resize(false);assert.equal(document.activeElement,input);assert.equal(store.dirty,true);assert.equal(writes.length,0);
-    await h.input(lookup(),'备份');lookup().focus();await resize(true);await h.act(async()=>window.switchModule('tools'));
+    await h.click(general());
+    general().focus();await resize(true);await h.act(async()=>window.switchModule('updates'));
     await h.act(async()=>{const selector=view.container.querySelector('[aria-label="切换页面"]');selector.blur();selector.focus();});await resize(false);
-    assert.equal(view.container.querySelector('h1').textContent,'工具');assert.equal(lookup().value,'备份');assert.equal(document.activeElement===lookup(),true,'a filtered-out current page falls back to lookup focus');
-    await h.act(async()=>store.patch({configPath:{resolvedPath:'/config/B'}}));assert.equal(lookup().value,'');
+    assert.equal(view.container.querySelector('h1').textContent,'版本与更新');
+    assert.equal(document.activeElement,view.container.querySelector('.settings-sidebar [data-page="updates"]'));
     await view.unmount();store.dispose();
   } finally {window.matchMedia=previous;}
 });
@@ -494,4 +629,15 @@ test('direct page URLs start at their requested page without an unvisited back e
   const {store,writes}=await h.loaded({},true);window.history.replaceState({},'','/settings.html?module=data');
   const view=await h.mount(Settings,{store});assert.equal(view.container.querySelector('h1').textContent,'数据与诊断');assert.equal(view.container.querySelector('[aria-label="返回上一页"]').disabled,true);assert.equal(writes.length,0);
   await view.unmount();store.dispose();
+});
+test('host typography hierarchy aligns card titles above body rows and keeps alert copy compact', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const root = path.resolve(__dirname, '../../src');
+  const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
+  assert.match(read('components/ui/alert.tsx'), /text-\[13px\]/);
+  assert.doesNotMatch(read('settings/glass.css'), /\.settings-core-group-title[^}]*font-size:\s*12px/);
+  assert.match(read('settings/general-settings.css'), /\.settings-core-group-title\s*\{[^}]*font-size:\s*15px/);
+  assert.match(read('settings/settings.css'), /\.settings-section\s*>\s*legend\s*\{[^}]*font-size:\s*15px/);
+  assert.match(read('settings/updates.css'), /\.settings-update-build\s*\{[^}]*font-size:\s*12px/);
+  assert.match(read('settings/layout.css'), /\.settings-local-status\s*\{[^}]*font-size:\s*12px/);
 });

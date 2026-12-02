@@ -39,11 +39,19 @@ function backend(extra={},initial={}) {
 }
 async function ready(ui){await wait(()=>ui.w.document.querySelectorAll('.market-catalog-card').length && ui.button('刷新插件') && !ui.button('刷新插件').disabled);}
 async function choose(ui,label,value){ui.w.document.querySelector(`[aria-label="${label}"]`).click();await wait(()=>[...ui.w.document.querySelectorAll('[role="option"]')].some(item=>item.textContent===value));[...ui.w.document.querySelectorAll('[role="option"]')].find(item=>item.textContent===value).click();await delay(10);}
+async function installedAction(ui,label){
+  const card=ui.article(manifest.name);
+  const direct=ui.button(label,card);
+  if(direct)return direct;
+  card.querySelector('[aria-haspopup="menu"]').click();
+  await wait(()=>ui.w.document.querySelector('[role="menu"]') && ui.button(label));
+  return ui.button(label);
+}
 
 test('original directory updates are visible, avoid the chooser and suppress duplicate clicks',async t=>{
   let finish;const next={...manifest,version:'1.1.0'};
   const mock=backend({inspect:payload=>{assert.equal(payload.directory,'/test/plugin');return new Promise(resolve=>{finish=()=>resolve({manifest:next,directory:'/test/plugin'});});},reload:(payload,state)=>{assert.deepEqual(payload.expectedManifest,next);state.plugins[0].manifest=next;return null;}}),ui=setup(t,mock.invoke);await ready(ui);
-  ui.tab('installed').click();await wait(()=>ui.button('更新'));const update=ui.button('更新');update.click();update.click();await wait(()=>finish);finish();
+  ui.tab('installed').click();await wait(()=>ui.article(manifest.name));const update=await installedAction(ui,'更新');update.click();update.click();await wait(()=>finish);finish();
   await wait(()=>ui.w.document.querySelector('[role=status]')?.textContent.includes('已从原安装目录更新'));
   assert.equal(mock.calls.filter(call=>call.action==='inspect').length,1);assert.equal(mock.calls.filter(call=>call.action==='reload').length,1);
   assert.equal(mock.calls.some(call=>call.action==='choose' || call.action==='install'),false);assert.equal(ui.w.document.querySelector('[role=dialog]'),null);assert.match(ui.article(manifest.name).textContent,/v1.1.0/);
@@ -56,28 +64,31 @@ test('same-version directory builds also update; disabled plugins stay disabled'
 });
 test('a missing directory or changed plugin identity cannot trigger a reload or an implicit chooser',async t=>{
   let changed=false;const mock=backend({inspect:()=>{if(!changed)throw Error('目录不存在');return {manifest:fresh,directory:'/test/plugin'};}}),ui=setup(t,mock.invoke);await ready(ui);
-  ui.tab('installed').click();await wait(()=>ui.button('更新'));ui.button('更新').click();await wait(()=>ui.w.document.querySelector('[role=alert]')?.textContent.includes('更换安装目录'));
-  changed=true;ui.button('更新').click();await wait(()=>ui.w.document.querySelector('[role=alert]')?.textContent.includes('ID 已变化'));
+  ui.tab('installed').click();await wait(()=>ui.article(manifest.name));(await installedAction(ui,'更新')).click();await wait(()=>ui.w.document.querySelector('[role=alert]')?.textContent.includes('更换安装目录'));
+  changed=true;(await installedAction(ui,'更新')).click();await wait(()=>ui.w.document.querySelector('[role=alert]')?.textContent.includes('ID 已变化'));
   assert.equal(mock.calls.some(call=>['reload','choose','install'].includes(call.action)),false);
 });
 test('directory downgrades and added permissions require explicit confirmation of the inspected manifest',async t=>{
   let candidate={...manifest,version:'0.9.0',permissions:['native-process']};
   const mock=backend({inspect:()=>({manifest:candidate,directory:'/test/plugin'}),reload:payload=>{assert.deepEqual(payload.expectedManifest,candidate);assert.deepEqual(payload.confirmedPermissions,candidate.permissions);return null;}}),ui=setup(t,mock.invoke);await ready(ui);
-  ui.tab('installed').click();await wait(()=>ui.button('更新'));ui.button('更新').click();await wait(()=>ui.button('确认'));assert.match(ui.w.document.querySelector('[role=dialog]').textContent,/回退插件版本/);ui.button('取消').click();await wait(()=>!ui.w.document.querySelector('[role=dialog]'));
-  candidate={...manifest,version:'1.1.0',permissions:['native-process','system-process-monitor']};ui.button('更新').click();await wait(()=>ui.button('确认'));
+  ui.tab('installed').click();await wait(()=>ui.article(manifest.name));(await installedAction(ui,'更新')).click();await wait(()=>ui.button('确认'));assert.match(ui.w.document.querySelector('[role=dialog]').textContent,/回退插件版本/);ui.button('取消').click();await wait(()=>!ui.w.document.querySelector('[role=dialog]'));
+  candidate={...manifest,version:'1.1.0',permissions:['native-process','system-process-monitor']};(await installedAction(ui,'更新')).click();await wait(()=>ui.button('确认'));
   assert.match(ui.w.document.querySelector('[role=dialog]').textContent,/root 身份/);assert.equal(mock.calls.some(call=>call.action==='reload'),false);ui.button('确认').click();await wait(()=>!ui.w.document.querySelector('[role=dialog]'));
   assert.equal(mock.calls.filter(call=>call.action==='reload').length,1);assert.equal(mock.calls.some(call=>call.action==='choose'),false);
 });
 test('failed startup after directory update reads back the applied version without replaying the operation',async t=>{
  const next={...manifest,version:'1.1.0'};
  const mock=backend({inspect:()=>({manifest:next,directory:'/test/plugin'}),reload:(_,state)=>{state.plugins[0].manifest=next;throw Error('目录已更新，但插件启动检查失败');}}),ui=setup(t,mock.invoke);await ready(ui);
- ui.tab('installed').click();await wait(()=>ui.button('更新'));ui.button('更新').click();await wait(()=>ui.w.document.querySelector('[role=alert]')?.textContent.includes('启动检查失败'));
+ ui.tab('installed').click();await wait(()=>ui.article(manifest.name));(await installedAction(ui,'更新')).click();await wait(()=>ui.w.document.querySelector('[role=alert]')?.textContent.includes('启动检查失败'));
  assert.match(ui.article(manifest.name).textContent,/v1.1.0/);assert.equal(mock.calls.filter(call=>call.action==='reload').length,1);assert.equal(mock.calls.some(call=>call.action==='choose'),false);
 });
 test('one update entry follows explicit directory origin instead of a newer market package',async t=>{
  const next={...manifest,version:'1.1.0'};
  const mock=backend({inspect:()=>({manifest:next,directory:'/test/plugin'}),reload:()=>null},{plugins:[{manifest,directory:'/test/plugin',enabled:true,origin:{kind:'directory'}}],catalog:[{...manifest,version:'2.0.0'},fresh]}),ui=setup(t,mock.invoke);await ready(ui);
- ui.tab('installed').click();await wait(()=>ui.button('更新'));assert.equal([...ui.article(manifest.name).querySelectorAll('button')].filter(button=>button.textContent==='更新').length,1);assert.equal(ui.button('从目录更新'),undefined);ui.button('更新').click();await wait(()=>mock.calls.some(call=>call.action==='reload'));
+ ui.tab('installed').click();await wait(()=>ui.article(manifest.name));const card=ui.article(manifest.name);
+ assert.ok(ui.button('打开',card));assert.equal(ui.button('更新',card),undefined);
+ const update=await installedAction(ui,'更新');assert.equal(update.getAttribute('role'),'menuitem');assert.equal(ui.button('从目录更新'),undefined);update.click();
+ await wait(()=>mock.calls.some(call=>call.action==='reload'));
  assert.equal(mock.calls.some(call=>call.action==='installCandidate' || call.action==='choose'),false);
 });
 test('market updates stay with their recorded source and never reload a cached local directory',async t=>{
@@ -101,7 +112,7 @@ test('first visit reads configured sources automatically and distinguishes insta
   assert.equal(mock.calls.filter(call=>call.action==='scanSource').length,1);
   assert.ok(ui.button('管理',ui.article(manifest.name)));assert.ok(ui.button('安装',ui.article(fresh.name)));
   ui.button('管理',ui.article(manifest.name)).click();await wait(()=>ui.tab('installed').getAttribute('aria-selected')==='true');
-  assert.equal(ui.w.document.querySelector('#market-query').value,manifest.name);assert.equal(ui.w.document.querySelectorAll('.market-installed-row').length,1);
+  assert.equal(ui.w.document.querySelector('#market-query').value,manifest.name);assert.equal(ui.w.document.querySelectorAll('.market-installed-list article').length,1);
   assert.match(ui.w.document.querySelector('.market-results-heading').textContent,/1 个插件 · 1 个已启用/,'filtered counts describe the visible plugins');
 });
 test('empty native market opens the source form in one action',async t=>{
@@ -116,7 +127,7 @@ test('install is explicit, cancellation makes no call and confirmation installs 
   ui.button('取消').click();await wait(()=>!ui.w.document.querySelector('[role="dialog"]'));
   assert.equal(mock.calls.some(call=>call.action==='installCandidate'),false);
   ui.button('安装',ui.article(fresh.name)).click();await wait(()=>ui.button('确认'));ui.button('确认').click();ui.button('确认').click();
-  await wait(()=>ui.w.document.querySelectorAll('.market-installed-row').length===2);
+  await wait(()=>ui.w.document.querySelectorAll('.market-installed-list article').length===2);
   assert.equal(mock.calls.filter(call=>call.action==='installCandidate').length,1);assert.equal(mock.calls.find(call=>call.action==='installCandidate').payload.token,'local:0:fresh');
 });
 test('system monitor install confirmation discloses the privileged read-only service before any installation',async t=>{
@@ -197,6 +208,56 @@ test('one failed source preserves successful results and explains the issue in s
   await ready(ui);assert.equal(ui.w.document.querySelectorAll('.market-catalog-card').length,1);assert.match(ui.w.document.body.textContent,/1 个来源需要处理/);
   ui.button('查看来源问题').click();await wait(()=>ui.w.document.querySelector('.market-source-error'));assert.match(ui.w.document.querySelector('.market-source-error').textContent,/无法连接插件库/);
 });
+test('one discovery card keeps versions and sources selectable and installs only the confirmed candidate',async t=>{
+  const official={id:'official',name:'FlowHub 官方库',kind:'https',location:'https://api.github.com/repos/Code-suphub/flowhub-plugins/releases?per_page=100',key:'RWQIJOnosHIl5QGJ83XSe/Mx8aIvANKnnSUDpzVVNxCAZjTR+cBm1Jne'};
+  const current={...manifest,version:'2.0'};
+  const mock=backend({
+    scanSource:({id})=>({
+      plugins:(id==='official'?[manifest]:[manifest,current]).map(item=>({manifest:item,source:id,token:`${id}:${item.version}`,releaseNotes:`${id} ${item.version} 日志`})),
+      warnings:[],
+    }),
+    installCandidate:()=>null,
+  },{sources:[source,official],plugins:[{manifest:current,directory:'/test/plugin',enabled:true,origin:{kind:'directory'}}]});
+  const ui=setup(t,mock.invoke);await ready(ui);
+  const card=ui.article(manifest.name);
+  assert.equal(ui.w.document.querySelectorAll('.market-catalog-card').length,1);
+  assert.match(card.textContent,/v2\.0.*已安装/);
+  assert.doesNotMatch(card.textContent,/本机 v|官方 v/);
+  await choose(ui,'按来源筛选','测试来源');
+  assert.match(card.textContent,/v2\.0.*已安装/);
+  assert.doesNotMatch(card.textContent,/官方 v1\.0/);
+  await choose(ui,'按来源筛选','全部来源');
+  ui.button('查看版本',card).click();
+  await wait(()=>ui.button('管理插件'));
+  assert.match(ui.w.document.querySelector('[aria-label="版本与来源"]').textContent,/v2\.0 · 测试来源/);
+  await choose(ui,'版本与来源','v1.0 · 测试来源');
+  assert.match(ui.w.document.querySelector('.market-release-notes').textContent,/local 1\.0 日志/);
+  await choose(ui,'版本与来源','v1.0 · FlowHub 官方库');
+  assert.match(ui.w.document.querySelector('.market-release-notes').textContent,/official 1\.0 日志/);
+  ui.button('回退版本').click();
+  await wait(()=>ui.button('确认'));
+  assert.match(ui.w.document.querySelector('[role="dialog"]').textContent,/v1\.0.*当前已安装 v2\.0.*来源：FlowHub 官方库/);
+  assert.equal(mock.calls.some(call=>call.action==='installCandidate'),false);
+  ui.button('确认').click();
+  await wait(()=>mock.calls.some(call=>call.action==='installCandidate'));
+  assert.equal(mock.calls.find(call=>call.action==='installCandidate').payload.token,'official:1.0');
+});
+test('discovery card omits redundant dual version labels when sources match the installed version',async t=>{
+  const official={id:'official',name:'FlowHub 官方库',kind:'https',location:'https://api.github.com/repos/Code-suphub/flowhub-plugins/releases?per_page=100',key:'RWQIJOnosHIl5QGJ83XSe/Mx8aIvANKnnSUDpzVVNxCAZjTR+cBm1Jne'};
+  const mock=backend({
+    scanSource:({id})=>({plugins:[{manifest,source:id,token:`${id}:1.0`,releaseNotes:`${id} 日志`}],warnings:[]}),
+  },{sources:[source,official],plugins:[{manifest,directory:'/test/plugin',enabled:true,origin:{kind:'directory'}}]});
+  const ui=setup(t,mock.invoke);await ready(ui);
+  const card=ui.article(manifest.name);
+  assert.match(card.textContent,/v1\.0.*已安装/);
+  assert.doesNotMatch(card.textContent,/本机 v|官方 v|本地源 v/);
+  assert.ok(ui.button('管理',card));
+  ui.w.document.querySelector(`[aria-label="查看${manifest.name}详情"]`).click();
+  await wait(()=>ui.button('管理插件'));
+  assert.match(ui.w.document.body.textContent,/本机版本/);
+  await choose(ui,'版本与来源','v1.0 · FlowHub 官方库');
+  assert.match(ui.w.document.querySelector('.market-release-notes').textContent,/official 日志/);
+});
 test('a late source response keeps the selected view and search query',async t=>{
   let resolve;const mock=backend({scanSource:()=>new Promise(done=>{resolve=done;})}),ui=setup(t,mock.invoke);
   await wait(()=>resolve);ui.tab('installed').click();await wait(()=>ui.tab('installed').getAttribute('aria-selected')==='true');
@@ -239,6 +300,23 @@ test('official catalog connects only on request, adds one pinned aggregate sourc
   assert.equal(ui.button('连接官方库'),undefined);assert.equal(mock.calls.some(call=>['install','installCandidate'].includes(call.action)),false);
   assert.equal(mock.calls.filter(call=>call.action==='scanSource').length,1);
 });
+test('a slow official check names the active source and distinguishes a saved source from a timed-out scan',async t=>{
+  let timeout;
+  const mock=backend({scanSource:({id})=>id==='local'
+    ? {plugins:[{manifest,source:id,token:'local:test'}],warnings:[]}
+    : new Promise((_,reject)=>{timeout=()=>reject(Error('GitHub 发布列表读取超时'));})});
+  const ui=setup(t,mock.invoke);await ready(ui);
+  ui.button('连接官方库').click();
+  await wait(()=>timeout && /正在检查 FlowHub 官方库/.test(ui.w.document.querySelector('.market-results-heading').textContent));
+  assert.ok(ui.article(manifest.name));
+  timeout();
+  await wait(()=>ui.w.document.querySelector('[role="status"]')?.textContent.includes('官方库已添加，本次检查未完成'));
+  assert.ok(ui.button('刷新插件') && !ui.button('刷新插件').disabled);
+  assert.equal(mock.calls.filter(call=>call.action==='saveSource').length,1);
+  ui.button('来源设置').click();
+  await wait(()=>ui.w.document.querySelector('[role="dialog"]')?.textContent.includes('GitHub 发布列表读取超时'));
+  assert.ok(ui.button('重试'));
+});
 test('connecting the aggregate catalog preserves custom and legacy fixed-version sources',async t=>{
   const existing={id:'official-existing',name:'我的设备来源',kind:'https',location:'https://github.com/Code-suphub/flowhub-plugins/releases/download/device-center-v0.2.7/catalog.json',key:'untrusted comment: public key\nRWQIJOnosHIl5QGJ83XSe/Mx8aIvANKnnSUDpzVVNxCAZjTR+cBm1Jne\n'};
   const mock=backend({}, {sources:[source,existing]}),ui=setup(t,mock.invoke);await ready(ui);
@@ -252,6 +330,7 @@ test('a conflicting aggregate URL never replaces a custom key and existing sourc
   await wait(()=>ui.w.document.querySelector('[role="alert"]')?.textContent.includes('不同公钥') && !ui.button('刷新插件').disabled);
   assert.deepEqual(mock.state.sources.find(item=>item.id==='conflict'),conflict);assert.equal(mock.calls.filter(call=>call.action==='saveSource').length,0);
   assert.equal(mock.state.sources.length,2);assert.ok(ui.article(fresh.name));
+  await choose(ui,'按来源筛选','测试来源');
   ui.button('安装',ui.article(fresh.name)).click();await wait(()=>ui.button('确认'));ui.button('确认').click();await wait(()=>mock.calls.some(call=>call.action==='installCandidate'));
   assert.equal(mock.calls.find(call=>call.action==='installCandidate').payload.token,'local:0:fresh');
 });
@@ -301,11 +380,11 @@ test('semantic versions distinguish updates, downgrades, build metadata and prer
 test('installed updates choose the highest stable version, preserve disabled state and require confirmation',async t=>{
   const mock=backend({}, {plugins:[{manifest:{...manifest,version:'0.9.0'},directory:'/test/old',enabled:false}],catalog:[{...manifest,version:'0.10.0'},fresh]}),ui=setup(t,mock.invoke);await ready(ui);
   ui.tab('installed').click();await wait(()=>ui.button('更新'));await choose(ui,'安装状态筛选','可更新 (1)');
-  assert.equal(ui.w.document.querySelectorAll('.market-installed-row').length,1);ui.button('更新').click();await wait(()=>ui.button('确认'));
+  assert.equal(ui.w.document.querySelectorAll('.market-installed-list article').length,1);ui.button('更新').click();await wait(()=>ui.button('确认'));
   assert.match(ui.w.document.querySelector('[role="dialog"]').textContent,/更新插件.*当前已安装 v0.9.0/s);ui.button('取消').click();await wait(()=>!ui.w.document.querySelector('[role="dialog"]'));
   assert.equal(mock.state.plugins[0].manifest.version,'0.9.0');ui.button('更新').click();await wait(()=>ui.button('确认'));ui.button('确认').click();
   await wait(()=>mock.state.plugins[0].manifest.version==='0.10.0' && !ui.w.document.querySelector('[role="dialog"]'));
-  assert.equal(mock.state.plugins[0].enabled,false);assert.ok(ui.button('启用'));assert.equal(ui.button('打开 测试插件'),undefined);
+  assert.equal(mock.state.plugins[0].enabled,false);assert.equal(ui.w.document.querySelector('[role="switch"]').getAttribute('aria-checked'),'false');assert.equal(ui.button('打开 测试插件'),undefined);
 });
 test('native progress is visible, failed downloads retain the old installation and retry has no late progress listener',async t=>{
   let attempt=0,finish,channel;
@@ -336,4 +415,49 @@ test('an incomplete update check stays visible in the installed view and offers 
   ui.tab('installed').click();await wait(()=>ui.button('检查更新'));fail=true;ui.button('检查更新').click();await wait(()=>ui.button('查看来源问题'));
   assert.match(ui.w.document.body.textContent,/部分来源未完成检查/);ui.button('查看来源问题').click();await wait(()=>ui.w.document.querySelector('[role="dialog"]'));
   assert.match(ui.w.document.querySelector('[role="dialog"]').textContent,/来源离线/);
+});
+test('discovery cards offer direct multi-source updates, in-place plugin management and borderless close buttons',async t=>{
+  const official={id:'official',name:'FlowHub 官方库',kind:'https',location:'https://api.github.com/repos/Code-suphub/flowhub-plugins/releases?per_page=100',key:'RWQIJOnosHIl5QGJ83XSe/Mx8aIvANKnnSUDpzVVNxCAZjTR+cBm1Jne'};
+  const next={...manifest,version:'2.0'};
+  const mock=backend({
+    scanSource:({id})=>({
+      plugins:(id==='official'?[manifest,next]:[manifest]).map(item=>({manifest:item,source:id,token:`${id}:${item.version}`})),
+      warnings:[],
+    }),
+  },{sources:[source,official],plugins:[{manifest,directory:'/test/plugin',enabled:true,origin:{kind:'market',source:'official'}}]});
+  const ui=setup(t,mock.invoke);await ready(ui);
+  const card=ui.article(manifest.name);
+  assert.ok(ui.button('更新',card),'multi-source catalog card should expose direct 更新 when newer version exists');
+  ui.w.document.querySelector('[aria-label="查看测试插件详情"]').click();
+  await wait(()=>ui.button('更新插件'));
+  const dialog=ui.w.document.querySelector('[role="dialog"]');
+  const closeBtn=dialog.querySelector('[aria-label="关闭"]');
+  assert.ok(closeBtn.querySelector('svg.lucide-x') && !closeBtn.className.includes('border-border'),'dialog close button should use ghost XIcon');
+  assert.match(dialog.querySelector('[aria-label="版本与来源"]').textContent,/v2\.0 · FlowHub 官方库/,'multi-source detail should pre-select available update');
+  assert.ok(dialog.textContent.includes('已安装 · 已启用'));
+  assert.ok(dialog.querySelector('.market-detail-manage'),'in-place management bar should appear in discovery details');
+  assert.ok(ui.button('打开插件',dialog));
+  dialog.querySelector('[role="switch"]').click();
+  await wait(()=>dialog.textContent.includes('已安装 · 已停用'));
+  assert.equal(mock.state.plugins[0].enabled,false);
+  await choose(ui,'版本与来源','v1.0 · 测试来源');
+  assert.ok(ui.button('管理插件',dialog));
+});
+test('initial source scan uses cached timestamp while manual check forces refresh',async t=>{
+  const yesterday=Date.now()-20*60*60*1000;
+  const mock=backend({
+    scanSource:({id,force})=>({
+      plugins:[{manifest,source:id,token:`${id}:${force?'fresh':'cached'}`}],
+      warnings:[],
+      checkedAt:force?Date.now():yesterday,
+    }),
+  });
+  const ui=setup(t,mock.invoke);await ready(ui);
+  const initialCall=mock.calls.find(call=>call.action==='scanSource');
+  assert.equal(initialCall.payload.force,undefined);
+  ui.tab('installed').click();await wait(()=>ui.button('检查更新'));
+  assert.match(ui.w.document.body.textContent,/最近检查 · \d{2}\/\d{2}/);
+  ui.button('检查更新').click();
+  await wait(()=>mock.calls.filter(call=>call.action==='scanSource').length===2);
+  assert.equal(mock.calls.filter(call=>call.action==='scanSource')[1].payload.force,true);
 });

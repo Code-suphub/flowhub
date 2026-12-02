@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');const h=require('./settings-harness.test.cjs');
 test('menu scans are invisible-page gated and concurrent requests share one native request',async()=>{
- let managementCalls=0,scans=0,resolve;const {store}=await h.loaded();store.edit(c=>{c.core.menuBar.organizerEnabled=true;});
+ let managementCalls=0,scans=0,resolve;const {store}=await h.loaded();store.edit(c=>{c.core.menuBar.organizerEnabled=true;});await store.save();
  window.weborg.getMenuBarManagementState=()=>{managementCalls++;return new Promise(r=>{resolve=r;});};window.weborg.listMenuBarItems=async()=>{scans++;return {items:[]};};
  const {Core}=require('../../src/settings/Core.tsx');const view=await h.mount(Core,{store,section:'general',onSection:()=>{}});window.dispatchEvent(new window.Event('focus'));assert.equal(managementCalls,0);
  let a,b;await h.act(async()=>{a=store.refreshMenu();b=store.refreshMenu();});assert.equal(a,b);assert.equal(managementCalls,1);await h.act(async()=>{resolve({trusted:true});await a;});assert.equal(scans,1);
@@ -60,7 +60,9 @@ test('memo browser preview can fold and temporarily drag categories without edit
  const {store,writes}=await h.loaded({},true),{Memos}=require('../../src/settings/Collections.tsx'),view=await h.mount(Memos,{store});
  const group=path=>view.container.querySelector('[data-memo-category="'+path+'"]');
  assert.equal(h.button(view.container,'新增备忘').disabled,true);
- assert.equal(view.container.querySelector('[aria-label="标题"]').readOnly,true);
+ assert.ok(view.container.querySelector('.settings-memo-reader [data-collection-heading]'));
+ assert.equal(view.container.querySelector('[aria-label="标题"]'),null);
+ assert.equal(view.container.querySelector('[aria-label="命令或备忘内容"]').readOnly,true);
  await h.click(group('编程 / 数据库 / MySQL'));
  assert.equal(group('编程 / 数据库 / MySQL').getAttribute('aria-expanded'),'false');
  const source=group('编程 / 数据库 / PostgreSQL'),target=group('编程 / 数据库 / MySQL');

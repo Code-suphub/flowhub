@@ -3,6 +3,50 @@ const assert=require('node:assert/strict');
 const {setup,wait,delay}=require('./search-react-harness.cjs');
 const fs=require('node:fs'),path=require('node:path');
 const app=path.resolve(__dirname,'../..');
+test('clearing a keyword restores scroll pagination in the all-results launcher',async t=>{
+ const records=Array.from({length:45},(_,i)=>({id:i+1,kind:'text',content:'clipboard fixture '+(i+1)}));
+ const usage={frequent:[{type:'app',id:'shortcut',title:'Fixture application',path:'/Applications/Fixture.app'}],recent:[]};
+ const {w,input}=await setup(t,{usage,search:(id,{query,offset=0,limit})=>{
+  if(id!=='clipboard')return [];
+  return (query.trim()?records.filter(record=>record.content===query):records).slice(offset,offset+limit);
+ }});
+ const rows=()=>w.document.querySelectorAll('.clipboard-result').length;
+ await wait(()=>rows()===4);
+ await input('clipboard fixture 45');
+ await wait(()=>rows()===1);
+ w.document.querySelector('.search-clear').click();
+ await wait(()=>rows()===4);
+ const list=w.document.querySelector('#results');
+ Object.defineProperty(list,'clientHeight',{value:240});
+ Object.defineProperty(list,'scrollHeight',{get:()=>rows()*80});
+ list.scrollTop=80;
+ list.dispatchEvent(new w.WheelEvent('wheel',{bubbles:true,deltaY:100}));
+ await wait(()=>rows()===16);
+ await delay(220);
+ assert.equal(rows(),16);
+ assert.equal(list.scrollTop,80);
+});
+test('clearing a filtered clipboard query fetches the first page with its filter',async t=>{
+ const record=(id,kind,content)=>({id,kind,content});
+ const {w,calls,input,scope}=await setup(t,{search:(id,args)=>{
+  if(id!=='clipboard')return [];
+  if(args.kind!=='file')return [record(1,'text','unfiltered fixture')];
+  return args.query.trim()?[record(2,'file','filtered match')]:
+   Array.from({length:args.offset?1:args.limit},(_,i)=>record(100+args.offset+i,'file','file fixture'));
+ }});
+ await scope('clipboard');
+ w.document.querySelector('[data-clipboard-kind="file"]').click();
+ await input('filtered match');
+ await wait(()=>w.document.querySelectorAll('.clipboard-result').length===1);
+ w.document.querySelector('.search-clear').click();
+ await wait(()=>w.document.querySelectorAll('.clipboard-result').length===30);
+ const list=w.document.querySelector('#results');
+ assert.ok(!list.textContent.includes('unfiltered fixture'));
+ list.dispatchEvent(new w.WheelEvent('wheel',{bubbles:true,deltaY:100}));
+ await wait(()=>w.document.querySelectorAll('.clipboard-result').length===31);
+ assert.deepEqual(calls.filter(call=>call[0]==='search'&&call[1]==='clipboard'&&call[2].kind==='file'&&!call[2].query)
+  .map(call=>call[2].offset),[0,0,30]);
+});
 test('input-method apostrophes can be ignored without losing literal searches or pagination',async t=>{
  const pages=Array.from({length:34},(_,i)=>({id:`fl-${i}`,title:`Flow fixture ${i}`,url:`https://example.com/flow/${i}`}));
  const apps=[{id:'flowhub',title:'FlowHub',path:'/Applications/FlowHub.app'}];

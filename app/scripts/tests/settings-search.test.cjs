@@ -15,7 +15,7 @@ async function choose(view,query,id){await h.click(view.container.querySelector(
 test('host settings index supports Chinese aliases, English terms, exact ranking and bounded results',()=>{
   assert.equal(new Set(settingsSearchEntries.map(item=>item.id)).size,settingsSearchEntries.length);
   for(const [query,id] of [['开机启动','launch-at-login'],['保留天数','clipboard-retention'],['菜单栏权限','menubar-permission'],['max records','clipboard-records'],['主题','theme'],['应用范围键','scope-key:app'],['长文本','long-content-preview'],['自动预览','long-content-preview'],['搜索历史','search-history'],['补全','search-history']])assert.equal(findSettings(query)[0].id,id,query);
-  assert.equal(findSettings('ＭＡＸ records')[0].id,'clipboard-records');assert.deepEqual(findSettings('不存在的随机字段'),[]);assert.ok(findSettings('').some(item=>item.id==='page:extensions'));assert.ok(findSettings('设置').length<=60);
+  assert.equal(findSettings('ＭＡＸ records')[0].id,'clipboard-records');assert.deepEqual(findSettings('不存在的随机字段'),[]);assert.ok(findSettings('').some(item=>item.id==='page:plugins-discover'));assert.equal(findSettings('外观主题')[0].page,'core');assert.ok(findSettings('设置').length<=60);
 });
 test('every indexed target resolves on its host page, including collapsed menu options',async()=>{
   const {store}=await h.loaded({listConfigHistory:async()=>({entries:[{id:'one',created_at:1}]})}),view=await h.mount(Settings,{store});
@@ -39,9 +39,9 @@ test('keyboard Enter locates an editable control and does not activate it or sav
   const input=view.container.querySelector('[aria-label="留存天数"]');assert.equal(document.activeElement===input,true);assert.equal(input.closest('[data-setting-label]').dataset.settingHighlight,'true');assert.equal(store.dirty,false);assert.equal(writes.length,0);
   await h.input(input,'21');assert.equal(store.snapshot().config.plugins.clipboard.settings.retentionDays,21);assert.equal(document.activeElement===input,true);assert.equal(writes.length,0);await view.unmount();store.dispose();
 });
-test('locating collapsed permission controls opens their section without requesting permission',async t=>{
+test('locating the visible menu-bar permission control focuses it without requesting permission',async t=>{
   layout(t);let permissions=0;const {store}=await h.loaded({requestMenuBarManagementPermission:async()=>{permissions++;return {};}}),view=await h.mount(Settings,{store});await choose(view,'菜单栏权限','menubar-permission');
-  const details=view.container.querySelector('.settings-menu-options');assert.equal(details.open,true);assert.equal(document.activeElement===h.button(details,'授权辅助功能'),true);assert.equal(permissions,0);assert.equal(store.dirty,false);await view.unmount();store.dispose();
+  const permission=view.container.querySelector('.settings-menu-permission');assert.equal(view.container.querySelector('.settings-menu-options').open,false);assert.equal(document.activeElement,h.button(permission,'授权辅助功能'));assert.equal(permissions,0);assert.equal(store.dirty,false);await view.unmount();store.dispose();
 });
 test('locating a distant setting scrolls its content pane without shifting the outer document',async t=>{
   layout(t);const {store}=await h.loaded(),view=await h.mount(Settings,{store});
@@ -82,11 +82,12 @@ test('composition Enter does not select a setting, and a failed navigation keeps
 test('another dialog blocks the search shortcut, and dirty state survives locating another page',async t=>{
   platform(t,'MacIntel');layout(t);const {store,writes}=await h.loaded(),view=await h.mount(Settings,{store});await h.click(view.container.querySelector('[aria-label="开机自动启动"]'));await h.click(view.container.querySelector('[aria-label="查看未保存修改"]'));
   await press(document.body,'k',{metaKey:true});assert.equal(document.querySelector('[aria-label="搜索设置项"]'),null);assert.equal(document.querySelectorAll('[role=dialog]').length,1);await h.click(h.button(dialog(),'继续编辑'));await flush();
-  await choose(view,'主题','theme');assert.equal(view.container.querySelector('h1').textContent,'外观');assert.equal(store.dirty,true);assert.equal(store.snapshot().config.core.launchAtLogin,true);assert.equal(writes.length,0);await view.unmount();store.dispose();
+  await h.click(view.container.querySelector('[data-page="data"]'));
+  await choose(view,'主题','theme');assert.equal(view.container.querySelector('h1').textContent,'通用设置');assert.equal(document.activeElement.getAttribute('aria-label'),'外观主题');assert.equal(store.dirty,true);assert.equal(store.snapshot().config.core.launchAtLogin,true);assert.equal(writes.length,0);await view.unmount();store.dispose();
 });
 test('ordinary input after a location request cancels queued focus transfer',async t=>{
   layout(t);const {store}=await h.loaded(),view=await h.mount(Settings,{store});await h.click(view.container.querySelector('[aria-label="搜索设置"]'));await h.input(search(),'开机启动');await h.click(document.querySelector('[data-command-id="launch-at-login"]'));
-  const lookup=view.container.querySelector('[aria-label="查找页面"]');await press(lookup,'ArrowLeft');await flush();await flush();assert.equal(document.activeElement===lookup,true);await view.unmount();store.dispose();
+  const trigger=view.container.querySelector('[aria-label="搜索设置"]');await press(trigger,'ArrowLeft');await flush();await flush();assert.equal(document.activeElement===trigger,true);await view.unmount();store.dispose();
 });
 test('non-Mac browsers use Control+K without accepting an extra modifier',async t=>{
   platform(t,'Win32');const {store}=await h.loaded(),view=await h.mount(Settings,{store});await press(document.body,'k',{ctrlKey:true,altKey:true});assert.equal(dialog(),null);

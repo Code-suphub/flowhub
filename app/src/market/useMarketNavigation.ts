@@ -61,7 +61,7 @@ export function useMarketNavigation({view,context,keys,limit,onReveal}: {view:st
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key))return;
     event.preventDefault();event.stopPropagation();
     // Layout is read only for an explicit navigation key, never while typing.
-    const columns=view==='discover'?Math.max(1,(getComputedStyle(list.current!).gridTemplateColumns || '').split(/\s+/).filter(value=>value && value!=='none').length):1;
+    const columns=Math.max(1,(getComputedStyle(list.current!).gridTemplateColumns || '').split(/\s+/).filter(value=>value && value!=='none').length);
     const row=Math.floor(index/columns), lastRow=Math.floor((keys.length-1)/columns), preferred=Math.min(columns-1,column.current ?? index%columns);
     let next=index;
     if(event.key==='Home')next=0;
@@ -75,7 +75,7 @@ export function useMarketNavigation({view,context,keys,limit,onReveal}: {view:st
     if(['ArrowDown','ArrowUp'].includes(event.key))column.current ??=index%columns;else column.current=next%columns;
     focusAt(next);
   }
-  return {list,activeKey,restore,focusAt,focusActions:(key:string)=>element(key)?.querySelector<HTMLElement>('button:not(:disabled),summary')?.focus({preventScroll:true}),
+  return {list,activeKey,restore,focusAt,
     searchKeyDown:(event:KeyboardEvent<HTMLInputElement>)=>{
       if(event.key!=='ArrowDown' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229 || !keys.length)return;
       event.preventDefault();column.current=null;focusAt(Math.max(0,keys.indexOf(activeKey)));

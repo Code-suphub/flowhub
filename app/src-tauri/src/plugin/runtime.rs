@@ -22,7 +22,7 @@ fn is_false(value:&bool)->bool{!*value}
 enum InstallOrigin { Directory, Market { #[serde(default,skip_serializing_if="Option::is_none")] source:Option<String> } }
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) struct Installed { manifest:Manifest, directory:PathBuf, enabled:bool, #[serde(default,rename="lastLoadedAt",skip_serializing_if="Option::is_none")] last_loaded_at:Option<i64>, #[serde(default,skip_serializing_if="Option::is_none")] origin:Option<InstallOrigin> }
-pub(crate) struct Runtime { root:PathBuf, installed:Mutex<Vec<Installed>>, sessions:tokio::sync::Mutex<HashMap<String,Arc<Session>>>,sources:Mutex<Vec<sources::Source>>,candidates:Mutex<HashMap<String,sources::Candidate>>,package_lock:tokio::sync::Mutex<()>,mail:Arc<Mutex<Option<mail::Monitor>>> }
+pub(crate) struct Runtime { root:PathBuf, installed:Mutex<Vec<Installed>>, sessions:tokio::sync::Mutex<HashMap<String,Arc<Session>>>,sources:Mutex<Vec<sources::Source>>,candidates:Mutex<HashMap<String,sources::Candidate>>,source_cache:Mutex<HashMap<String,sources::CachedSource>>,package_lock:tokio::sync::Mutex<()>,mail:Arc<Mutex<Option<mail::Monitor>>> }
 struct Session { child:tokio::sync::Mutex<tokio::process::Child>, input:tokio::sync::Mutex<tokio::process::ChildStdin>, pending:Arc<Mutex<HashMap<u64,tokio::sync::oneshot::Sender<Result<Value,String>>>>>, sequence:AtomicU64 }
 fn safe_id(id:&str)->bool { !id.is_empty() && id.len()<=80 && id.bytes().all(|c| c.is_ascii_alphanumeric() || c==b'-' || c==b'_') }
 fn mail_allowed(plugin:&Installed)->bool {
@@ -193,7 +193,8 @@ impl Runtime {
     pub(crate) fn new(root:PathBuf)->Result<Self,String> {
         let installed=match std::fs::read(root.join("plugins.json")) { Ok(data)=>serde_json::from_slice(&data).map_err(|e|format!("插件清单损坏：{e}"))?, Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Vec::new(),Err(e)=>return Err(e.to_string()) };
         let sources=sources::load(&root)?;
-        Ok(Self{root,installed:Mutex::new(installed),sessions:tokio::sync::Mutex::new(HashMap::new()),sources:Mutex::new(sources),candidates:Mutex::new(HashMap::new()),package_lock:tokio::sync::Mutex::new(()),mail:Arc::new(Mutex::new(None))})
+        let (source_cache,candidates)=sources::load_cache(&root,&sources);
+        Ok(Self{root,installed:Mutex::new(installed),sessions:tokio::sync::Mutex::new(HashMap::new()),sources:Mutex::new(sources),candidates:Mutex::new(candidates),source_cache:Mutex::new(source_cache),package_lock:tokio::sync::Mutex::new(()),mail:Arc::new(Mutex::new(None))})
     }
     pub(crate) fn loaded_at(&self,id:&str)->Option<i64>{self.get(id).ok().and_then(|p|p.last_loaded_at)}
     fn list(&self)->Value {
@@ -549,7 +550,7 @@ pub(crate) async fn plugin_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         Some(channel.channel_on::<_,Value>(window.as_ref().clone()))
     }else{None};
     match action.as_str(){
-        "sources"|"saveSource"|"removeSource"|"chooseSource"|"scanSource"|"installCandidate"=>sources::api(&rt,&app,&action,&payload,progress.as_ref()).await,
+        "sources"|"saveSource"|"removeSource"|"chooseSource"|"scanSource"|"installCandidate"|"releaseHistory"=>sources::api(&rt,&app,&action,&payload,progress.as_ref()).await,
         "list"=>Ok(rt.list()),
         "choose"=>{let (tx,rx)=tokio::sync::oneshot::channel();app.dialog().file().set_title("选择独立插件目录").pick_folder(move |p|{let _=tx.send(p);});
             match rx.await.map_err(|e|e.to_string())?{Some(p)=>Ok(json!(package(p.into_path().map_err(|e|e.to_string())?)?)),None=>Ok(Value::Null)}},
