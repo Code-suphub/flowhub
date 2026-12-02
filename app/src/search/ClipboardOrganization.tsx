@@ -24,7 +24,7 @@ export function ClipboardFilters({snapshot,onKind,onFilter,onReset,onReturn}: {s
     <div className="flex items-center gap-1" aria-label="剪贴板类型筛选">{[['all','全部'],['text','文本'],['image','图片'],['file','文件']].map(([kind,label])=><Button key={kind} data-clipboard-kind={kind} aria-pressed={state.clipboardKind===kind} onMouseDown={event=>event.preventDefault()} onClick={()=>onKind(kind)}>{label}</Button>)}</div>
     <Button variant="ghost" size="sm" aria-label="只看置顶记录" aria-pressed={pinned} onMouseDown={event=>event.preventDefault()} onClick={()=>onFilter(source,!pinned)}><Pin aria-hidden="true"/>只看置顶</Button>
     <div className="clipboard-source-select"><Select label="按已保存来源筛选" value={source===null?'all':`source:${source}`} options={options} onChange={value=>onFilter(value==='all'?null:value.slice(7),pinned)} popupClassName="clipboard-source-popup" finalFocus={()=>document.getElementById('q')}/></div>
-    <Help label="来源筛选说明">仅按记录中已保存的来源筛选，未标注的记录归入“未标注来源”。当前采集不会猜测来源应用；来源不能作为隐私排除的依据。</Help>
+    <Help label="来源筛选说明">仅按已保存的来源筛选。没有来源的记录归入「未标注来源」。</Help>
     {source!==null || pinned || state.clipboardKind!=='all'?<Button variant="ghost" size="sm" onClick={onReset}>重置筛选</Button>:null}
     <Tooltip content="打开剪贴板采集与留存设置"><Button variant="ghost" size="icon-sm" aria-label="剪贴板采集设置" onClick={()=>void host.weborg.openSettings({initialModule:'clipboard'})}><Settings2 aria-hidden="true"/></Button></Tooltip>
     {error?<div className="clipboard-filter-error flex items-center gap-2" role="alert"><span>来源读取失败</span><Button size="sm" variant="ghost" onClick={()=>setAttempt(value=>value+1)}>重试来源</Button></div>:null}

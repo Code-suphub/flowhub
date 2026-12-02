@@ -8,8 +8,7 @@
 .query-history-management,.query-history-confirm { flex-shrink:0; margin-top:8px; font-size:12px; }
 .query-history-confirm { color:var(--fh-danger); }
 .query-history-empty { padding:16px 8px; color:var(--fh-muted); font-size:12px; }
-.query-history-note { flex-shrink:0; margin:8px 0 0; color:var(--fh-muted); font-size:11px; }
 .search-shell .search-history-button { position:absolute; right:0; top:50%; transform:translateY(-50%); min-height:24px; width:26px; padding:3px; border:0; background:transparent; color:var(--fh-muted); }
 .search-history-button svg { width:16px; height:16px; }
-@media(max-height:440px) { .fh-dialog.query-history-dialog { padding:12px; } .query-history-note { display:none; } }
+@media(max-height:440px) { .fh-dialog.query-history-dialog { padding:12px; } }
 @media(max-width:440px) { .query-history-recall { display:none; } .query-history-dialog .fh-command-item { gap:8px; padding-inline:8px; } }

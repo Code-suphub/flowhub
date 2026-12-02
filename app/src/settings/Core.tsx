@@ -240,7 +240,7 @@ export function Clipboard({ store }: { store: SettingsStore }) {
           disabled={preview}
           onChange={value => store.edit(next => { next.plugins.clipboard.settings.protectSensitive = value; })}
           help="按 macOS 标记跳过隐藏、临时和自动生成的内容。"
-          note="未标记的密码仍可能被记录，历史不会自动脱敏。"
+          note="未标记的密码仍可能被记录，历史不会自动脱敏。请勿依赖来源筛选保护隐私。"
         />
         {showLegacyExclusions && <Row
           label="旧来源应用排除列表"
