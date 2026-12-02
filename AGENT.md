@@ -57,6 +57,8 @@ git diff --check
 - GitHub 正式版：修改 `app/package.json`、`app/src-tauri/Cargo.toml`、`app/src-tauri/tauri.conf.json` 的版本号，创建同名 `v*` 标签并推送；Actions 负责构建 Apple Silicon 和 Intel 包。
 - 本地迭代版：运行 `cd app && npm run build:local`，生成带 `-local.YYYYMMDDHHmmss` 标记的 Release 包；需要替换并启动本机应用时使用 `npm run build:local:install`。
 - 本地版本必须使用与 GitHub 正式版相同的 Tauri updater 签名密钥，不能用未签名调试包冒充更新包。
+- 更新 Mac mini 时，默认在开发机完成测试和构建。两台机器均为 Apple Silicon 时，在 `app/` 执行 `npm run build:local -- --bundles app`，确认签名、版本及目标 macOS 兼容性后，只传输最终的 `FlowHub.app` 或签名更新归档。需要更新插件时单独传输对应的已构建插件包。Mac mini 负责安装和验收，源码、`node_modules`、Cargo `target/` 和构建缓存留在构建机。安装读回和原生验收见 [CLI 与原生验收](docs/architecture/testing/cli-verification.md)。
+- 清理空间时，先核对目录归属、大小和是否有任务使用。已确认闲置且可重建的编译与依赖缓存可按目录清理，无需迁移到外置盘。区分任务工作目录中的缓存、用户数据以及部署备份，后两者按各自的保留与恢复规则处理。
 - 本地迭代版本可在设置页检查 GitHub 正式版并回退；不要把本地迭代包发布为正式 Release。
 - 本地插件按 [本地插件构建与回退](docs/architecture/testing/cli-verification.md#本地插件构建与回退) 操作。构建输出为 `plugins/<id>/build/`，桌面安装使用 `~/Library/Application Support/FlowHub/local-plugins/<id>/`。更新验收通过后清理为本次替换生成的旧包和暂存目录。需要回退时从对应 Git 提交重建，或从插件市场安装兼容的正式稳定版。
 - 发布前确认 GitHub Actions 的测试、版本校验、签名和双架构构建全部通过。
