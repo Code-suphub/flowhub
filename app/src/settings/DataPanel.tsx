@@ -72,7 +72,7 @@ export function PathControl({ store, storage = false, compact = false }: { store
 interface HistoryReview { entry: Bag; restore: boolean; base: Config; target: Config | null; loading: boolean; error: string }
 interface ImportReview { payload: Bag; base: Config }
 
-export function DataPanel({ store }: { store: SettingsStore }) {
+export function DataPanel({ store, onLocateStorage }: { store: SettingsStore; onLocateStorage?: () => void }) {
   const s=useSettings(store), preview=readonly();
   const [storedScope,setScope]=useViewState('data:export-scope','all'), [pending,setPending]=useState<ImportReview|null>(null), [mode,setMode]=useState('merge'), [transferError,setTransferError]=useState(''), [transferring,setTransferring]=useState(false);
   const scope=storedScope==='all' || storedScope==='core' || Object.hasOwn(s.config!.plugins,storedScope)?storedScope:'all';
@@ -207,7 +207,13 @@ export function DataPanel({ store }: { store: SettingsStore }) {
               store.patch({diagnostics:{...store.snapshot().diagnostics,...result,enabled}});
               host().flowhubPerformance?.enable(enabled);
             })} />
-            <p className="settings-data-note settings-diagnostic-path">{s.diagnostics.path || '仅桌面 App 可用'}</p>
+            <div className="my-2.5">
+              <div className="flex flex-wrap items-center gap-x-3">
+                <span className="settings-data-note">日志随数据库与剪贴板目录存放。</span>
+                {onLocateStorage ? <Button variant="link" size="sm" className="px-0" disabled={s.busy} onClick={onLocateStorage}>前往存储设置</Button> : null}
+              </div>
+              <p className="settings-data-note settings-diagnostic-path">{s.diagnostics.path || (preview ? '仅桌面 App 可用' : s.diagnostics.error || '暂无日志位置信息')}</p>
+            </div>
             <div className="flex flex-wrap gap-1.5">
               <Button disabled={preview || diagnosing || s.busy} onClick={()=>void diagnose(async()=>{const result=await write('sampleDiagnostics');store.notice(result.reason || '已记录性能采样');})}>采样一次</Button>
               <Button variant="ghost" disabled={preview || diagnosing || s.busy} onClick={()=>{setDiagnosticError('');setClearSampling(true);}}>清理采样</Button>

@@ -87,7 +87,7 @@ export class SettingsStore {
       }
       this.patch({ config: next, saved: clone(next), plugins, configPath, storage, undo: [], redo: [], jsonText: null, conflict: false, recovery });
       this.resetEditBurst();
-      const optional = await Promise.allSettled([call('getUpdateState'), call('getDiagnosticsState'), call('getMenuBarManagementState'), call('listConfigHistory')]);
+      const optional = await Promise.allSettled([call('getUpdateState'), this.readDiagnostics(), call('getMenuBarManagementState'), call('listConfigHistory')]);
       if (this.disposed || epoch !== this.epoch) return;
       const keys = ['update', 'diagnostics', 'management', 'history'] as const;
       optional.forEach((result, i) => {
@@ -124,8 +124,12 @@ export class SettingsStore {
       const metadata = await Promise.allSettled([call<Bag[]>('listPlugins'), call('getConfigPathInfo'), call('getClipboardStorageInfo')]);
       if (metadata[1].status === 'rejected' || metadata[2].status === 'rejected') { this.patch({ saved: committed, conflict: true }); this.persist(); this.notice('配置已提交，但来源路径刷新失败。源草稿已保留，请重置后继续编辑。', true); return; }
       this.clearDraft(); const configPath = metadata[1].value, storage = metadata[2].value;
-      this.source = origin(configPath, result.storageState?.activePath ? { ...storage, activePath: result.storageState.activePath } : storage);
-      this.patch({ config: clone(committed), saved: committed, configPath, storage, jsonText: null, undo: [], redo: [], plugins: metadata[0].status === 'fulfilled' ? metadata[0].value : this.value.plugins });
+      const nextSource = origin(configPath, result.storageState?.activePath ? { ...storage, activePath: result.storageState.activePath } : storage);
+      const storageChanged = nextSource.storagePath !== this.source.storagePath;
+      const diagnostics = storageChanged ? await this.readDiagnostics() : this.value.diagnostics;
+      this.source = nextSource;
+      this.patch({ config: clone(committed), saved: committed, configPath, storage, diagnostics, jsonText: null, undo: [], redo: [], plugins: metadata[0].status === 'fulfilled' ? metadata[0].value : this.value.plugins });
+      if (storageChanged && !this.disposed && typeof diagnostics.enabled === 'boolean') host().flowhubPerformance?.enable(diagnostics.enabled);
       this.resetEditBurst();
       this.notice(result.pluginFailures?.length ? `配置已保存；${result.pluginFailures.length} 项系统设置未生效：${JSON.stringify(result.pluginFailures)}` : result.storageState?.operation === 'open' ? '已打开目标数据库；源网页草稿未写入目标' : '配置已保存', Boolean(result.pluginFailures?.length));
       await this.refreshHistory();
@@ -157,6 +161,10 @@ export class SettingsStore {
     } finally { this.patch({ busy: false }); }
   }
   async refreshHistory() { try { this.patch({ history: await call('listConfigHistory') }); } catch (e) { this.patch({ history: { entries: [], error: e instanceof Error ? e.message : String(e) } }); } }
+  private async readDiagnostics(): Promise<Bag> {
+    try { return await call('getDiagnosticsState'); }
+    catch { return { error: '无法读取诊断日志位置' }; }
+  }
   refreshMenu() {
     if (this.menuRequest) return this.menuRequest;
     this.menuRequest = (async () => { const management = await call('getMenuBarManagementState'); this.patch({ management }); if (!management.trusted || !this.value.saved?.core.menuBar.organizerEnabled) return; const result = await call('listMenuBarItems'); this.patch({ menuItems: Array.isArray(result) ? result : result.items || [] }); })().finally(() => { this.menuRequest = null; });

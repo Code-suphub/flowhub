@@ -17,7 +17,7 @@ import './clipboard-settings.css';
 export { DataPanel, PathControl } from './DataPanel';
 const sectionLabels:Record<string,string>={general:'通用设置',data:'数据与诊断',updates:'版本与更新',search:'搜索',menubar:'菜单栏'};
 const names: Record<string, string> = { all: '全部', app: '应用', web: '网页目录', clipboard: '剪贴板', memo: '备忘录', tools: '工具' };
-export function Core({ store, section }: { store: SettingsStore; section: string }) {
+export function Core({ store, section, onLocateStorage }: { store: SettingsStore; section: string; onLocateStorage?: () => void }) {
   const s = useSettings(store), c = s.config!, core = c.core;
   const activeSection = section === 'network' || section === 'notifications' ? 'general' : section;
   const setCore = (key: string, value: unknown) => store.edit(c => { c.core[key] = value; });
@@ -186,7 +186,7 @@ export function Core({ store, section }: { store: SettingsStore; section: string
       </section>
     </> : null}
     {activeSection === 'menubar' ? <MenuBar store={store} /> : null}
-    {activeSection === 'data' ? <DataPanel store={store} /> : null}
+    {activeSection === 'data' ? <DataPanel store={store} onLocateStorage={onLocateStorage} /> : null}
     {activeSection === 'updates' ? <Updates store={store} install={()=>primaryUpdate(store)} /> : null}
   </section></fieldset></>;
 }
