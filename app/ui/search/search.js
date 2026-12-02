@@ -1589,7 +1589,20 @@ bind(document, "keydown", (e) => {
     e.preventDefault();
     return;
   }
-  if (document.activeElement !== q) return;
+  const active = document.activeElement;
+  const horizontal = (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
+    !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
+  if (horizontal && state.scope === "clipboard") {
+    const emptySearch = active === q && q.value === "" && state.query === "";
+    const leavingPreview = e.key === "ArrowLeft" && active?.classList.contains("search-preview-body") &&
+      window.getSelection()?.isCollapsed !== false;
+    if ((emptySearch || leavingPreview) && matches()[state.index]?.kind === "text") {
+      const mode = e.key === "ArrowRight" ? "open-text" : "close-text";
+      if (e.repeat || !previewEvent(mode)) e.preventDefault();
+      return;
+    }
+  }
+  if (active !== q) return;
   const m = matches();
   // 剪贴板高频操作的快捷键：⌘D 置顶/取消置顶、⌘E 编辑副本、⇧↩ 纯文本粘贴。
   if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && (e.code === "KeyD" || e.key.toLowerCase() === "d")) {
@@ -1610,8 +1623,7 @@ bind(document, "keydown", (e) => {
       return;
     }
   }
-  if (["ArrowLeft","ArrowRight"].includes(e.key) && q.value === "" && state.query === ""
-    && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && m[state.index]?.usageSection) {
+  if (horizontal && q.value === "" && state.query === "" && m[state.index]?.usageSection) {
     const section=m[state.index].usageSection;
     let start=state.index,end=state.index+1;
     while(start>0 && m[start-1].usageSection===section)start--;

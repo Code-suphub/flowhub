@@ -17,7 +17,7 @@ import { isClipboardImage, isLongPreviewContent, previewIdentity, readPreviewExp
 import { host, type SearchController, type SearchSnapshot, type SearchItem } from './types';
 import './search.css';
 
-function KeyboardHint({selected,usageNavigation}: {selected?:SearchItem;usageNavigation?:boolean}) {
+function KeyboardHint({selected,usageNavigation,textPreviewNavigation}: {selected?:SearchItem;usageNavigation?:boolean;textPreviewNavigation?:boolean}) {
   const hints:string[]=[];
   hints.push('Tab 切换范围','F6 / ⇧F6 切换操作按钮，末尾 F6 进入操作面板',`${shortcutKeys.format('CommandOrControl+Shift+P')} 查找命令`,`${shortcutKeys.format('CommandOrControl+Shift+H')} 搜索历史与补全`,'⌘K 返回搜索框');
   if(selected?.type==='clipboard') {
@@ -30,7 +30,8 @@ function KeyboardHint({selected,usageNavigation}: {selected?:SearchItem;usageNav
   const action=primaryLabel(selected);
   hints.push(waitingForMail(selected) ? '单击选择' : '单击选择 · 双击或回车执行');
   if(canPreview(selected))hints.push('⌘I 展开／收起预览','预览中 ⌥↑ / ⌥↓ 切换结果');
-  return <span id="keyboardHint" className="search-keyboard-hint"><span>{usageNavigation?'↑↓ 跨排 · ←→ 同排':selected?waitingForMail(selected)?'↑↓ 选择 · '+mailWaitingLabel(selected):'↑↓ 选择 · ↵ '+action:'输入以搜索'}</span><Help label="其他快捷键" side="top" align="end"><div className="search-shortcut-list">{hints.map(hint=><span key={hint}>{hint}</span>)}</div></Help></span>;
+  if(textPreviewNavigation)hints.push("→ 展开预览","← 收起预览");
+  return <span id="keyboardHint" className="search-keyboard-hint"><span>{usageNavigation?'↑↓ 跨排 · ←→ 同排':textPreviewNavigation?'↑↓ 选择 · → 预览 · ← 收起':selected?waitingForMail(selected)?'↑↓ 选择 · '+mailWaitingLabel(selected):'↑↓ 选择 · ↵ '+action:'输入以搜索'}</span><Help label="其他快捷键" side="top" align="end"><div className="search-shortcut-list">{hints.map(hint=><span key={hint}>{hint}</span>)}</div></Help></span>;
 }
 
 function Search() {
@@ -44,6 +45,7 @@ function Search() {
   const [dismissedPreview,setDismissedPreview]=useState<string|null>(null);
   const narrow=useMediaQuery('(max-width: 719px)');
   const previewable=canPreview(selected) && !state?.editingClipboard;
+  const textPreviewNavigation=state?.scope==='clipboard' && state.query==='' && selected?.kind==='text' && previewable && !state.deletingClipboard;
   const autoCodePreview=selected?.type==='twofa' && ['all','twofa'].includes(state?.scope) && dismissedPreview!==selectedKey;
   const autoLinkPreview=Boolean(clipboardUrl && dismissedPreview!==selectedKey);
   const autoContentPreview=dismissedPreview!==selectedKey && (isClipboardImage(selected) ||
@@ -53,12 +55,12 @@ function Search() {
   const previousNarrow=useRef(narrow), previewFocused=useRef(false);
   const previewFrame=useRef<number | undefined>(undefined);
   const pendingPreviewFocus=useRef(false);
-  const openPreview=useCallback((index:number,reveal=false)=>{
+  const openPreview=useCallback((index:number,reveal=false,focusContent=true)=>{
     setDismissedPreview(null);
     controller.current?.selectResult(index,{reveal});
     if(narrow)setDetailOpen(true);
     else if(!widePreview){setWidePreview(true);rememberPreviewExpanded(true);}
-    pendingPreviewFocus.current=true;
+    pendingPreviewFocus.current=focusContent;
   },[narrow,widePreview]);
   const cancelPreviewFocus=useCallback(()=>{
     pendingPreviewFocus.current=false;
@@ -119,6 +121,14 @@ function Search() {
         if(narrow && previewVisible){event.preventDefault();closePreview();}
         return;
       }
+      if(mode==='open-text' && previewable){
+        event.preventDefault();
+        if(!previewVisible || splitPreview)openPreview(controller.current?.state.index || 0,false,narrow);
+        return;
+      }
+      if(mode==='close-text' && previewVisible){
+        event.preventDefault();closePreview();return;
+      }
       if(mode==='toggle'){
         if(previewVisible)closePreview();
         else openPreview(controller.current?.state.index || 0);
@@ -126,7 +136,7 @@ function Search() {
     };
     node?.addEventListener('flowhub:preview',preview);
     return ()=>node?.removeEventListener('flowhub:preview',preview);
-  },[previewVisible,narrow,openPreview,closePreview,cancelPreviewFocus,cancelActionWork]);
+  },[previewVisible,previewable,splitPreview,narrow,openPreview,closePreview,cancelPreviewFocus,cancelActionWork]);
   useEffect(()=>{
     const node=root.current;
     const open=()=>{cancelActionWork();cancelPreviewFocus();setActionKey(null);setHistoryOpen(false);setCommandsOpen(true);};
@@ -295,7 +305,7 @@ function Search() {
     {historyOpen && snapshot?<QueryHistory snapshot={snapshot} onClose={closeActions} onRecall={recallHistory}/>:null}
     {noteTarget?<ClipboardNoteEditor key={noteTarget.id} target={noteTarget} onClose={closeNote} onSaved={()=>void controller.current?.refreshClipboard()}/>:null}
     <footer className="search-footer" onClick={dispatch('results:click')}>
-      <div className="search-footer-message"><span id="actionStatus" role="status">{snapshot?.statusText}</span>{!snapshot?.statusText?<KeyboardHint selected={selected} usageNavigation={Boolean(selected?.usageSection && state?.query==='')}/>:null}</div>
+      <div className="search-footer-message"><span id="actionStatus" role="status">{snapshot?.statusText}</span>{!snapshot?.statusText?<KeyboardHint selected={selected} usageNavigation={Boolean(selected?.usageSection && state?.query==='')} textPreviewNavigation={textPreviewNavigation}/>:null}</div>
       <div className="search-footer-actions">
         {previewable?<Button variant="ghost" size="sm" aria-label={previewVisible?'收起预览':'展开预览'} aria-expanded={previewVisible} aria-controls={previewVisible?'search-preview':undefined} aria-keyshortcuts="Meta+I" onClick={()=>previewVisible?closePreview():openPreview(activeIndex)}>{previewVisible?<PanelRightClose data-icon="inline-start"/>:<PanelRight data-icon="inline-start"/>}<span className="preview-toggle-label">{previewVisible?'收起预览':'预览'}</span><kbd>⌘I</kbd></Button>:null}
         {selected && clipboardUrl?<Button className="tool-action" variant="outline" size="sm" data-result-action="open-link" data-result-key={actionIdentity(selected)} disabled={readonly || Boolean(state?.editingClipboard || state?.deletingClipboard)}><ArrowUpRight data-icon="inline-start"/>打开链接</Button>:null}

@@ -26,6 +26,65 @@ test('scope primary press deduplicates click, F6/Escape, IME and bare cursor arr
   key('k',{metaKey:true,code:'KeyK'});assert.equal(q.selectionStart,0);assert.equal(q.selectionEnd,q.value.length);
   key('Escape');assert.equal(calls.filter(c=>c[0]==='hide').length,1);
 });
+
+test('clipboard text arrows open and close previews without taking over the query caret',async t=>{
+  const records=[
+    {id:1,kind:'text',content:'Alpha text'},
+    {id:2,kind:'text',content:'Second text'},
+    {id:3,kind:'file',fileNames:['fixture.txt']},
+  ];
+  const {w,q,scope,key,input,resize,calls}=await setup(t,{
+    autoPreviewLongContent:false,
+    search:(id,args,fixture)=>id==='clipboard'
+      ? records.filter(record=>args.kind==='all' || args.kind===record.kind)
+      : fixture[id]||[],
+  });
+  const doc=w.document;
+  const preview=()=>doc.querySelector('.search-preview-body');
+  const kind=name=>doc.querySelector(`[data-clipboard-kind="${name}"]`);
+  await scope('clipboard');
+  kind('text').click();
+  await wait(()=>kind('text').getAttribute('aria-pressed')==='true' && doc.querySelectorAll('.clipboard-result').length===2);
+  assert.equal(key('ArrowRight',{shiftKey:true}),true);
+  assert.equal(key('ArrowRight',{isComposing:true}),true);
+  assert.equal(preview(),null);
+  assert.equal(key('ArrowRight'),false);
+  await wait(()=>preview()?.textContent.includes('Alpha text'));
+  assert.equal(doc.activeElement,q,'wide preview keeps keyboard result navigation');
+  key('ArrowDown');
+  await wait(()=>preview()?.textContent.includes('Second text'));
+  assert.equal(key('ArrowLeft'),false);
+  await wait(()=>!preview());
+
+  await input('Alpha');
+  q.setSelectionRange(2,2);
+  assert.equal(key('ArrowRight'),true);
+  assert.equal(key('ArrowLeft'),true);
+  assert.equal(q.selectionStart,2);
+  assert.equal(preview(),null);
+  key('i',{metaKey:true,code:'KeyI'});
+  await wait(()=>preview() && doc.activeElement===preview());
+  const leftInPreview=()=>preview().dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}));
+  w.getSelection().selectAllChildren(preview().querySelector('pre'));
+  assert.equal(leftInPreview(),true,'selected text retains normal arrow behaviour');
+  w.getSelection().removeAllRanges();
+  assert.equal(leftInPreview(),false);
+  await wait(()=>!preview());
+  assert.equal(q.value,'Alpha');
+
+  await input('');
+  await resize(640);
+  assert.equal(key('ArrowRight'),false);
+  await wait(()=>preview() && doc.activeElement===preview());
+  assert.equal(leftInPreview(),false);
+  await wait(()=>!preview());
+  assert.equal(doc.activeElement,q);
+  kind('file').click();
+  await wait(()=>doc.querySelectorAll('.clipboard-result').length===1);
+  assert.equal(key('ArrowRight'),true,'file records retain their previous shortcuts');
+  assert.equal(calls.some(([action])=>action==='action'),false);
+});
+
 test('Tab tap/hold changes scope once, config refresh retains the pressed button and cold app release/press does not execute',async t=>{
   const {w,q,scope,key,calls,events}=await setup(t);
   key('Tab');q.dispatchEvent(new w.KeyboardEvent('keyup',{key:'Tab',bubbles:true,cancelable:true}));await wait(()=>w.document.querySelector('[data-scope="clipboard"]').getAttribute('aria-pressed')==='true');
