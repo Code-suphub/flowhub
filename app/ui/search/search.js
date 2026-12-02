@@ -454,6 +454,33 @@ function memoMatches() {
   return state.memoResults.map((memo) => ({ ...memo, type: "memo" }));
 }
 
+function joinedSearchQuery(query) {
+  const word = query.trim();
+  if (!/[’‘＇']/.test(word) || !/^[a-z]+(?:[’‘＇'][a-z]+)*[’‘＇']?$/i.test(word)) return "";
+  return word.replace(/[’‘＇']/g, "");
+}
+
+const joinedSearches = new Map();
+async function searchResultPage(id, request, isCurrent) {
+  const {query, offset, kind, source, pinnedOnly, includeMailAccounts} = request;
+  const joined = joinedSearchQuery(query);
+  if (!joined) return window.weborg?.pluginSearch(id, request);
+  const search = query => window.weborg?.pluginSearch(id, {...request, query});
+
+  // Keep literal matches, and paginate the same lookup that produced page one.
+  const key = JSON.stringify([query, kind, source, pinnedOnly, includeMailAccounts]);
+  if (offset) return search(joinedSearches.get(id) === key ? joined : query);
+  const results = await search(query);
+  if (!isCurrent()) return results;
+  if (results?.length) {
+    joinedSearches.delete(id);
+    return results;
+  }
+  const alternate = await search(joined);
+  if (isCurrent()) joinedSearches.set(id, key);
+  return alternate;
+}
+
 function withoutExpiredMailboxCode(entry, now) {
   if (entry.mailAccount && entry.mailCodeId && entry.expiresAt <= now) {
     return { ...entry, mailCodeId: null, receivedAt: null, expiresAt: null };
@@ -851,7 +878,7 @@ function renderSnapshot(options = {}) {
   windowedResults = items.length > 80;
   const plan = windowedResults ? resultWindow.plan(items, resultKey, resultsEl.scrollTop, resultsEl.clientHeight, options.targetIndex) : null;
   const paging = state.scope === 'all' ? {loading:allPaging,hasMore:state.config && allHasMore()} : {loading:state[state.scope+'Loading'],hasMore:state[state.scope+'HasMore']};
-  publish({state:{...state},items,plan,paging,statusText,updateState,launcherPinned,showUncachedWebIcons,loadedWebIcons,failedWebIcons,timing});
+  publish({state:{...state,joinedQuery:joinedSearchQuery(state.query)},items,plan,paging,statusText,updateState,launcherPinned,showUncachedWebIcons,loadedWebIcons,failedWebIcons,timing});
   if (options.targetIndex != null) requestAnimationFrame(() => {
     if (disposed || externalActivation) return;
     if (plan) resultsEl.scrollTop = plan.targetTop;
@@ -1493,7 +1520,8 @@ async function refreshClipboard({ append = false, deferRender = false, preserveS
   if (append && !deferRender) render({ preserveScroll: true });
   try {
     const request={query:state.query,kind:state.scope==='clipboard'?state.clipboardKind:'all',source:state.scope==='clipboard'?state.clipboardSource ?? null:null,pinnedOnly:state.scope==='clipboard' && state.clipboardPinnedOnly===true,limit:CLIPBOARD_PAGE_SIZE,offset};
-    const records = await (window.flowhubSearchTiming ? window.flowhubSearchTiming.query("clipboard", () => window.weborg?.pluginSearch("clipboard",request)) : window.weborg?.pluginSearch("clipboard",request));
+    const search = () => searchResultPage("clipboard", request, () => token === clipboardSearchToken);
+    const records = await (window.flowhubSearchTiming ? window.flowhubSearchTiming.query("clipboard", search) : search());
     if (token !== clipboardSearchToken) return;
     window.flowhubSearchTiming?.applied();
     const selected = preserveSelection ? matches()[state.index] : null;
@@ -1564,8 +1592,9 @@ async function refreshApps({ append = false, deferRender = false, background = f
   if (!append) state.appHasMore = true;
   if (append && !deferRender) render({ preserveScroll: true });
   try {
-    const request = () => background ? applicationPages(state.query, limit)
-      : window.weborg?.pluginSearch("app", { query: state.query, limit, offset, includeIcons });
+    const isCurrent = () => token === appSearchToken;
+    const request = () => background ? applicationPages(state.query, limit, isCurrent)
+      : searchResultPage("app", { query: state.query, limit, offset, includeIcons }, isCurrent);
     const applications = await (window.flowhubSearchTiming ? window.flowhubSearchTiming.query("app", request) : request());
     if (token !== appSearchToken) return;
     window.flowhubSearchTiming?.applied();
@@ -1595,13 +1624,13 @@ async function refreshApps({ append = false, deferRender = false, background = f
   }
 }
 
-async function applicationPages(query, limit) {
+async function applicationPages(query, limit, isCurrent = () => true) {
   const applications = [];
   while (applications.length < limit) {
     // Native IPC caps each response at 100 rows; reconcile as many pages as
     // were already loaded rather than collapsing a scrolled list to page one.
     const count = Math.min(100, limit - applications.length);
-    const next = await window.weborg.pluginSearch("app", { query, limit: count, offset: applications.length, includeIcons: false });
+    const next = await searchResultPage("app", { query, limit: count, offset: applications.length, includeIcons: false }, isCurrent);
     applications.push(...(next || []));
     if (!next || next.length < count) break;
   }
@@ -1679,7 +1708,8 @@ async function refreshWeb({ append = false, deferRender = false } = {}) {
   if (!append) state.webHasMore = true;
   if (append && !deferRender) render({ preserveScroll: true });
   try {
-    const pages = await (window.flowhubSearchTiming ? window.flowhubSearchTiming.query("web", () => window.weborg?.pluginSearch("web", { query: state.query, limit, offset })) : window.weborg?.pluginSearch("web", { query: state.query, limit, offset }));
+    const search = () => searchResultPage("web", { query: state.query, limit, offset }, () => token === webSearchToken);
+    const pages = await (window.flowhubSearchTiming ? window.flowhubSearchTiming.query("web", search) : search());
     if (token !== webSearchToken) return;
     window.flowhubSearchTiming?.applied();
     const next = pages || [];
@@ -1708,7 +1738,8 @@ async function refreshMemos({ append = false, deferRender = false } = {}) {
   if (!append) state.memoHasMore = true;
   if (append && !deferRender) render({ preserveScroll: true });
   try {
-    const memos = await (window.flowhubSearchTiming ? window.flowhubSearchTiming.query("memo", () => window.weborg?.pluginSearch("memo", { query: state.query, limit, offset })) : window.weborg?.pluginSearch("memo", { query: state.query, limit, offset }));
+    const search = () => searchResultPage("memo", { query: state.query, limit, offset }, () => token === memoSearchToken);
+    const memos = await (window.flowhubSearchTiming ? window.flowhubSearchTiming.query("memo", search) : search());
     if (token !== memoSearchToken) return;
     window.flowhubSearchTiming?.applied();
     const next = memos || [];
@@ -1740,7 +1771,7 @@ async function refreshTwofa({ append = false, deferRender = false, live = false 
   if (append && !deferRender) render({ preserveScroll: true });
   let changed = !live;
   try {
-    const records = await window.weborg.pluginSearch("twofa", { query: state.query, limit, offset, ...(includeMailAccounts ? { includeMailAccounts: true } : {}) });
+    const records = await searchResultPage("twofa", { query: state.query, limit, offset, ...(includeMailAccounts ? { includeMailAccounts: true } : {}) }, () => token === twofaSearchToken);
     if (token !== twofaSearchToken) return;
     const next = activeTwofaRecords(records || []);
     if (includeMailAccounts && !append && !state.query.trim()) emptyTwofaAccounts = next;
