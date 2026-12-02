@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../../ui/search/search.js'), 'utf8');
 const state = { scope: 'all', query: 'flow', config: {} };
 const ctx = vm.createContext({
-  state, pluginEnabled: () => true,
+  state, window: {}, pluginEnabled: () => true,
   clipboardMatches: () => [{ type: 'clipboard', id: 'clip' }],
   appMatches: () => [{ type: 'app', id: 'app' }],
   pageMatches: () => [{ id: 'web' }], memoMatches: () => [],
@@ -101,7 +101,7 @@ require('node:test')('usage refresh invalidates pending all-scope pages without 
 
 require('node:test')('all-scope usage budget reserves space for both rows and source filtering keeps groups',()=>{
   const state={scope:'all',query:'',config:{},usageSections:{frequent:Array.from({length:9},(_,id)=>({type:'app',id:`a${id}`})),recent:[{type:'app',id:'a0'},{type:'page',id:'w'}]}};
-  const ctx=vm.createContext({state,pluginEnabled:()=>true,appMatches:()=>[],pageMatches:()=>[],clipboardMatches:()=>[],memoMatches:()=>[],twofaMatches:()=>[],toolSuggestions:()=>[],webAddSuggestion:()=>null});
+  const ctx=vm.createContext({state,window:{},pluginEnabled:()=>true,appMatches:()=>[],pageMatches:()=>[],clipboardMatches:()=>[],memoMatches:()=>[],twofaMatches:()=>[],toolSuggestions:()=>[],webAddSuggestion:()=>null});
   vm.runInContext(source.slice(source.indexOf('function usageKey('),source.indexOf('function moveVertical')),ctx);
   assert.deepEqual(Array.from(ctx.matches().filter(item=>item.usageSection),item=>item.usageSection),['frequent','frequent','frequent','frequent','recent','recent']);
   state.scope='app';assert.equal(ctx.matches().filter(item=>item.usageSection==='frequent').length,9);assert.equal(ctx.matches().filter(item=>item.usageSection==='recent').length,1);

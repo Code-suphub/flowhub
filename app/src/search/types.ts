@@ -35,6 +35,10 @@ export type SearchHost = Window & {
   weborg: Data; FlowHubCommandStore?: Data;
   flowhubSearchTiming?: {commit(run:unknown, startedAt:number):void};
   FlowHubMemoCatalog?: {categorySegments(category:string): string[]};
+  FlowHubUrl?: {
+    clipboardLink(item?:SearchItem):string;
+    parse(query:string):{mode:'url'; rows:[string,string][]} | {mode:'codec'} | null;
+  };
   FlowHubPortCommands: {formatStartedAt(value:string):string;formatElapsed(value:string):string};
 };
 export const host = window as unknown as SearchHost;

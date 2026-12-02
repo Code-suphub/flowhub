@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createRoot, type Root } from 'react-dom/client';
 import { Button, Dialog } from '../shared/ui';
 import { Help, Tooltip } from '../shared/controls';
-import { Command, CornerUpLeft, CornerDownLeft, History, MoreHorizontal, PanelRight, PanelRightClose, Pin, PinOff, Search as SearchIcon, Settings2 } from 'lucide-react';
+import { ArrowUpRight, Command, CornerUpLeft, CornerDownLeft, History, MoreHorizontal, PanelRight, PanelRightClose, Pin, PinOff, Search as SearchIcon, Settings2 } from 'lucide-react';
 import { useMediaQuery } from '../shared/useMediaQuery';
 import { Results, resultActions, waitingForMail, mailWaitingLabel } from './Results';
 import { ActionPanel, actionIdentity, availableActions, type ResultAction } from './ActionPanel';
@@ -38,15 +38,18 @@ function Search() {
   const [snapshot,setSnapshot]=useState<SearchSnapshot | null>(null), [pinBusy,setPinBusy]=useState(false);
   const state=snapshot?.state, activeIndex=state?.index || 0, selected=snapshot?.items[activeIndex];
   const selectedKey=previewIdentity(selected);
+  const clipboardUrl=host.FlowHubUrl?.clipboardLink(selected);
   const [detailOpen,setDetailOpen]=useState(false);
   const [widePreview,setWidePreview]=useState(readPreviewExpanded);
   const [dismissedPreview,setDismissedPreview]=useState<string|null>(null);
   const narrow=useMediaQuery('(max-width: 719px)');
   const previewable=canPreview(selected) && !state?.editingClipboard;
   const autoCodePreview=selected?.type==='twofa' && ['all','twofa'].includes(state?.scope) && dismissedPreview!==selectedKey;
+  const autoLinkPreview=Boolean(clipboardUrl && dismissedPreview!==selectedKey);
   const autoContentPreview=dismissedPreview!==selectedKey && (isClipboardImage(selected) ||
     state?.config?.core?.autoPreviewLongContent !== false && isLongPreviewContent(selected));
-  const previewVisible=Boolean(previewable && (autoCodePreview || (narrow ? detailOpen : widePreview || autoContentPreview)));
+  const previewVisible=Boolean(previewable && (autoCodePreview || autoLinkPreview || (narrow ? detailOpen : widePreview || autoContentPreview)));
+  const splitPreview=narrow && previewVisible && !detailOpen && (autoCodePreview || autoLinkPreview);
   const previousNarrow=useRef(narrow), previewFocused=useRef(false);
   const previewFrame=useRef<number | undefined>(undefined);
   const pendingPreviewFocus=useRef(false);
@@ -281,11 +284,11 @@ function Search() {
     </header>
     <nav id="scopeRow" aria-label="搜索范围" className="search-scopes flex gap-1 overflow-x-auto">{[{id:'all',name:'全部'},...(state?.plugins || []).filter((p:{searchable:boolean})=>p.searchable)].map((p:{id:string;name:string})=><Button key={p.id} data-scope={p.id} className={`scope-button ${state?.scope===p.id?'active':''}`} aria-pressed={state?.scope===p.id} onMouseDown={press} onClick={activate}>{p.name}</Button>)}</nav>
     {state?.scope==='clipboard' && snapshot?<ClipboardFilters snapshot={snapshot} onKind={kind=>controller.current?.setClipboardKind(kind)} onFilter={(source,pinnedOnly)=>controller.current?.setClipboardFilters({source,pinnedOnly})} onReset={()=>{controller.current?.setClipboardFilters({kind:'all',source:null,pinnedOnly:false});controller.current?.returnToSearch();}} onReturn={()=>controller.current?.returnToSearch()}/>:null}
-    <div className="search-workbench" data-has-preview={Boolean(previewable)} data-preview-open={previewVisible} data-detail-open={detailOpen} data-auto-code-preview={previewVisible && autoCodePreview && !detailOpen}>
+    <div className="search-workbench" data-has-preview={Boolean(previewable)} data-preview-open={previewVisible} data-detail-open={detailOpen} data-split-preview={splitPreview}>
       <div id="results" className="search-result-pane min-h-0 overflow-y-auto" onScroll={dispatch('results:scroll')} onWheel={dispatch('results:wheel')} onClick={dispatch('results:click')} onDoubleClick={dispatch('results:dblclick')} onMouseMove={dispatch('results:mousemove')} onMouseDown={dispatch('results:mousedown')} onContextMenu={contextMenu}>
         {snapshot?<Results snapshot={snapshot} onPreview={openPreview} onClear={clearSearch} onSearchAll={()=>controller.current?.setScope('all')} onRetryStartup={()=>void controller.current?.retryStartup()}/>:<p className="search-empty" role="status">配置加载中…</p>}
       </div>
-      {previewVisible && selected && snapshot?<Preview item={selected} index={activeIndex} snapshot={snapshot} onAction={dispatch('results:click')} onBack={closePreview} onNavigate={direction=>{const next=previewNeighbor(snapshot.items,activeIndex,direction);if(next>=0)openPreview(next,true);}}/>:null}
+      {previewVisible && selected && snapshot?<Preview item={selected} clipboardUrl={clipboardUrl} splitLayout={splitPreview} index={activeIndex} snapshot={snapshot} onAction={dispatch('results:click')} onBack={closePreview} onNavigate={direction=>{const next=previewNeighbor(snapshot.items,activeIndex,direction);if(next>=0)openPreview(next,true);}}/>:null}
     </div>
     {actionItem?<ActionPanel key={actionKey} item={actionItem} onClose={closeActions} onChoose={chooseAction}/>:null}
     {commandsOpen && snapshot?<CommandPalette snapshot={snapshot} previewable={Boolean(previewable)} previewOpen={previewVisible} onClose={closeActions} onExecute={executeCommand}/>:null}
@@ -295,6 +298,7 @@ function Search() {
       <div className="search-footer-message"><span id="actionStatus" role="status">{snapshot?.statusText}</span>{!snapshot?.statusText?<KeyboardHint selected={selected} usageNavigation={Boolean(selected?.usageSection && state?.query==='')}/>:null}</div>
       <div className="search-footer-actions">
         {previewable?<Button variant="ghost" size="sm" aria-label={previewVisible?'收起预览':'展开预览'} aria-expanded={previewVisible} aria-controls={previewVisible?'search-preview':undefined} aria-keyshortcuts="Meta+I" onClick={()=>previewVisible?closePreview():openPreview(activeIndex)}>{previewVisible?<PanelRightClose data-icon="inline-start"/>:<PanelRight data-icon="inline-start"/>}<span className="preview-toggle-label">{previewVisible?'收起预览':'预览'}</span><kbd>⌘I</kbd></Button>:null}
+        {selected && clipboardUrl?<Button className="tool-action" variant="outline" size="sm" data-result-action="open-link" data-result-key={actionIdentity(selected)} disabled={readonly || Boolean(state?.editingClipboard || state?.deletingClipboard)}><ArrowUpRight data-icon="inline-start"/>打开链接</Button>:null}
         {selected && availableActions(selected,readonly).length?<Tooltip content="搜索当前结果的操作；F6 也可进入"><Button id="resultActionsBtn" variant="ghost" size="sm" aria-label="搜索当前结果的操作" aria-haspopup="dialog" aria-expanded={Boolean(actionItem)} disabled={Boolean(state?.editingClipboard || state?.deletingClipboard)} onClick={openActions}>操作<MoreHorizontal data-icon="inline-end"/></Button></Tooltip>:null}
         {selected && !waitingForMail(selected)?<Button id="activateResultBtn" className="tool-action" variant="default" size="sm" data-result-action="open" data-result-index={activeIndex} disabled={Boolean(state?.editingClipboard || state?.deletingClipboard || readonly && ['clipboard','memo'].includes(selected.type))}>{primaryLabel(selected)}<CornerDownLeft data-icon="inline-end"/></Button>:null}
       </div>

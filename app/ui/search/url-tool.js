@@ -1,6 +1,21 @@
 (() => {
   let last = null, cached = null;
   const decode = text => { try { return decodeURIComponent(text); } catch { return null; } };
+  function webLink(value) {
+    if (typeof value !== 'string' || value.length > 65536) return '';
+    const text = value.trim();
+    if (!text || /[\s\p{Cc}\\]/u.test(text)) return '';
+    const absolute = /^https?:\/\/[^/]/i.test(text);
+    if (!absolute && !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(text)) return '';
+    const link = absolute ? text : `https://${text}`;
+    try {
+      const url = new URL(link);
+      return url.hostname && !url.username && !url.password ? link : '';
+    } catch {
+      return '';
+    }
+  }
+  const clipboardLink = item => item?.type === 'clipboard' && item.kind === 'text' ? webLink(item.content) : '';
   function parse(query) {
     if (query.length > 65536) return null;
     const command = /^(urlencode|urldecode)\s+([\s\S]+)$/i.exec(query);
@@ -32,7 +47,7 @@
     else text=value.rows.map(([key,val])=>`${key}: ${val}`).join('\n');
     if (text===undefined)return;await ctx.copy(text);ctx.status('已复制');
   }
-  window.FlowHubUrl = {parse};
+  window.FlowHubUrl = {parse, webLink, clipboardLink};
   window.FlowHubTools.register({
     id:'url',
     queryChanged({active}) { if(!active){last=null;cached=null;} },

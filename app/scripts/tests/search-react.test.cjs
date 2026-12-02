@@ -228,7 +228,7 @@ test('verification previews follow selection in both scopes without revealing st
   const digits = ()=>w.document.querySelector('.verification-digits')?.textContent;
   await scope('twofa');
   await wait(()=>requests.some(request=>request.id===first.id));
-  assert.equal(w.document.querySelector('.search-workbench').dataset.autoCodePreview,'true');
+  assert.equal(w.document.querySelector('.search-workbench').dataset.splitPreview,'true');
   assert.equal(w.document.activeElement,q);
   key('ArrowDown');
   await wait(()=>requests.some(request=>request.id===second.id));
@@ -304,6 +304,68 @@ test('a connected mailbox keeps its row and selection while codes arrive and exp
   await scope('all');
   assert.doesNotMatch(w.document.querySelector('#results').textContent,/fixture@163\.com/);
 });
+test('a pasted URL is the first action and Enter opens it before the search refresh',async t=>{
+  const {w,q,key,input,scope,calls}=await setup(t);
+  const url='https://example.org/a%20b?test=one&test=two#section';
+  const actions=()=>calls.filter(call=>call[0]==='action');
+  const enterImmediately=value=>{
+    q.focus();
+    q.value=value;
+    q.dispatchEvent(new w.Event('input',{bubbles:true}));
+    key('Enter');
+  };
+  enterImmediately(url);
+  await wait(()=>actions().length===1);
+  assert.deepEqual(JSON.parse(JSON.stringify(actions()[0])),['action','web','activate',{url}]);
+  await wait(()=>w.document.querySelector('.web-result.active'));
+  assert.ok(w.document.querySelector('.web-add-result'),'saving into the catalog is still available');
+  assert.ok(w.document.querySelector('.url-tool-result'),'URL inspection is still available');
+  assert.equal(w.localStorage.getItem('flowhub.search.queryHistory.v1'),null);
+  await scope('web');
+  enterImmediately('example.org/guide');
+  await wait(()=>actions().length===2);
+  assert.equal(actions()[1][3].url,'https://example.org/guide');
+  await input('See https://example.org');
+  assert.equal(w.document.querySelector('.web-result'),null);
+  assert.equal(actions().length,2,'typing never opens a page by itself');
+});
+
+test('clipboard URL opens from the footer, preview and action panel while Enter still pastes',async t=>{
+  const url='https://example.org/page?q=a%20b#section';
+  const {w,q,key,scope,calls}=await setup(t,{previewExpanded:true,search:id=>id==='clipboard'?[
+    {id:1,kind:'text',content:url},
+    {id:2,kind:'text',content:'See '+url},
+  ]:[]});
+  await scope('clipboard');
+  const doc=w.document;
+  const actions=()=>calls.filter(call=>call[0]==='action');
+  const footer=()=>doc.querySelector('.search-footer [data-result-action="open-link"]');
+  await wait(()=>footer());
+  footer().click();
+  await wait(()=>actions().length===1);
+  await wait(()=>doc.querySelector('#search-preview [data-result-action="open-link"]'));
+  q.focus();
+  key('F6');
+  const previewLink=doc.querySelector('#search-preview [data-result-action="open-link"]');
+  assert.equal(doc.activeElement,previewLink);
+  previewLink.click();
+  await wait(()=>actions().length===2);
+  doc.getElementById('resultActionsBtn').click();
+  const menuOpen=()=>Array.from(doc.querySelectorAll('[role="dialog"] [role="option"]')).find(option=>option.textContent.includes('打开链接'));
+  await wait(menuOpen);
+  menuOpen().click();
+  await wait(()=>actions().length===3);
+  for(const action of actions())assert.deepEqual(JSON.parse(JSON.stringify(action)),['action','web','activate',{url}]);
+  q.focus();
+  key('Enter');
+  await wait(()=>actions().length===4);
+  assert.equal(actions()[3][1],'clipboard');
+  assert.equal(actions()[3][3].id,1);
+  key('ArrowDown');
+  await wait(()=>!footer());
+  assert.equal(doc.querySelector('#search-preview [data-result-action="open-link"]'),null);
+});
+
 test('slow external opens freeze usage reordering and hover, deduplicate activation, and recover on failure',async t=>{
   const page=id=>({type:'page',id,title:id,url:`https://example.com/${id}`});
   const {w,key,events}=await setup(t,{usage:{frequent:[page('A'),page('B')],recent:[]}});

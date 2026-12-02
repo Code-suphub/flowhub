@@ -17,6 +17,43 @@ test('long clipboard text and commands auto-preview by default without taking fo
   assert.equal(w.localStorage.length,0);assert.equal(calls.some(call=>call[0]==='action'||call[0]==='copy'),false);
 });
 
+test('a clipboard URL automatically shows parsed fields and keeps the result list available in a narrow window',async t=>{
+  const clips=[
+    {id:1,kind:'text',content:'plain text'},
+    {id:2,kind:'text',content:'http://127.0.0.1:59612/a%20b?q=a+b&tag=1&tag=2#top'},
+    {id:3,kind:'text',content:'example.org/docs'},
+  ];
+  const {w,q,key,scope,calls,resize}=await setup(t,{autoPreviewLongContent:false,search:id=>id==='clipboard'?clips:[]});
+  await scope('clipboard');
+  const doc=w.document, fields=()=>doc.querySelector('.preview-url-properties');
+  assert.equal(fields(),null);
+  key('ArrowDown');
+  await wait(fields);
+  const values=label=>[...fields().querySelectorAll('dt')].filter(dt=>dt.textContent===label).map(dt=>dt.nextElementSibling.textContent);
+  assert.deepEqual(values('协议'),['http']);
+  assert.deepEqual(values('主机'),['127.0.0.1']);
+  assert.deepEqual(values('端口'),['59612']);
+  assert.deepEqual(values('路径（解码）'),['/a b']);
+  assert.deepEqual(values('参数 · q'),['a b']);
+  assert.deepEqual(values('参数 · tag'),['1','2']);
+  assert.deepEqual(values('片段'),['top']);
+  assert.equal(doc.querySelector('[aria-label="原始网址"]').textContent,clips[1].content);
+  assert.equal(doc.activeElement,q);
+  assert.equal(w.localStorage.length,0);
+
+  await resize(640);
+  assert.equal(doc.querySelector('.search-workbench').dataset.splitPreview,'true');
+  doc.querySelector('.preview-back').click();
+  await wait(()=>!fields());
+  assert.equal(doc.activeElement,q);
+  key('ArrowDown');
+  await wait(()=>fields()?.textContent.includes('example.org'));
+  assert.deepEqual(values('协议'),['https']);
+  key('ArrowUp');
+  await wait(()=>fields()?.textContent.includes('127.0.0.1'));
+  assert.equal(calls.some(call=>call[0]==='action'||call[0]==='copy'),false);
+});
+
 test('closing an automatic preview suppresses the current record across refreshes, then another selection re-enables automatic preview',async t=>{
   const clips=[{id:1,kind:'text',content:'A'.repeat(100)},{id:2,kind:'text',content:'B'.repeat(100)}];
   const {w,q,key,input,scope,events}=await setup(t,{search:id=>id==='clipboard'?clips:[]});await scope('clipboard');

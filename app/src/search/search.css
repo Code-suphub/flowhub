@@ -106,6 +106,8 @@ html[data-native-glass="true"]:has(#search-root),html[data-native-glass="true"] 
 .preview-properties {display:grid;grid-template-columns:70px minmax(0,1fr);gap:12px 8px;margin:0;padding-top:16px;border-top:1px solid var(--fh-window-edge);font-size:12px;line-height:1.6;}
 .preview-properties dt {color:var(--fh-muted);}
 .preview-properties dd {margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;}
+.preview-url-properties {margin-bottom:16px;}
+.preview-url-properties dt {overflow-wrap:anywhere;}
 .search-preview .preview-note {font-size:12px;line-height:1.8;color:var(--fh-muted);margin:14px 0;white-space:pre-wrap;overflow-wrap:anywhere;}
 .verification-time {color:var(--fh-muted);}
 .mail-code-history {border-color:var(--fh-window-edge);}
@@ -137,11 +139,13 @@ html[data-native-glass="true"]:has(#search-root),html[data-native-glass="true"] 
 .search-confirm {color:var(--fh-warning);padding:8px;}
 @media(max-width:719px) {
   .search-workbench[data-preview-open="true"] {grid-template-columns:minmax(0,1fr);}
-  .search-workbench[data-preview-open="true"]:not([data-auto-code-preview="true"]) .search-result-pane,
-  .search-shell:has(.search-workbench[data-preview-open="true"]:not([data-auto-code-preview="true"])) :is(#scopeRow,#clipboardKindRow) {display:none;}
-  .search-workbench[data-auto-code-preview="true"] {grid-template-rows:minmax(0,1fr) minmax(0,1fr);}
-  .search-workbench[data-auto-code-preview="true"] .search-preview {border-top:1px solid var(--fh-window-edge);}
-  .search-workbench[data-auto-code-preview="true"] .preview-identity {display:none;}
+  .search-workbench[data-preview-open="true"]:not([data-split-preview="true"]) .search-result-pane,
+  .search-shell:has(.search-workbench[data-preview-open="true"]:not([data-split-preview="true"])) :is(#scopeRow,#clipboardKindRow) {display:none;}
+  .search-workbench[data-split-preview="true"] {grid-template-rows:minmax(0,1fr) minmax(0,1fr);}
+  .search-workbench[data-split-preview="true"]:has(.preview-url-properties) {grid-template-rows:minmax(44px,1fr) minmax(0,2fr);}
+  .search-workbench[data-split-preview="true"]:has(.preview-url-properties) :is(.search-preview-toolbar,.search-preview-actions) {padding-block:6px;}
+  .search-workbench[data-split-preview="true"] .search-preview {border-top:1px solid var(--fh-window-edge);}
+  .search-workbench[data-split-preview="true"] .preview-identity {display:none;}
   .search-preview {border-left:0;}
   .search-shell .preview-back {display:inline-flex;}
   .preview-type {display:none;}

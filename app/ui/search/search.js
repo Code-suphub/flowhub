@@ -378,9 +378,8 @@ function showActionStatus(message) {
   actionStatusTimer = setTimeout(() => {statusText = ''; render({preserveScroll:true});}, 2400);
 }
 
-function webAddSuggestion(pages) {
-  const url = normalizeUrl(state.query);
-  if (!url || pages.some((page) => normalizeUrl(page.url) === url)) return null;
+function webAddSuggestion(pages, url) {
+  if (pages.some((page) => normalizeUrl(page.url) === url)) return null;
   return {
     type: "web-add",
     pluginId: "web",
@@ -659,16 +658,20 @@ function matches() {
   }
   if (state.scope === "clipboard") return pluginEnabled("clipboard") ? clipboardMatches() : [];
   if (state.scope === "memo") return pluginEnabled("memo") ? memoMatches() : [];
-  const tools = state.scope === "clipboard" ? [] : toolSuggestions();
-  const pages = pluginEnabled("web") ? pageMatches().map((page) => ({ ...page, type: "page" })) : [];
-  const addWeb = pluginEnabled("web") && state.query.trim() ? webAddSuggestion(pages) : null;
+  const tools = toolSuggestions();
+  const webEnabled = pluginEnabled("web");
+  const pages = webEnabled ? pageMatches().map((page) => ({ ...page, type: "page" })) : [];
+  const url = webEnabled && (state.scope === "web" || state.scope === "all") && state.query
+    ? window.FlowHubUrl?.webLink(state.query) : "";
+  const openWeb = url ? { type: "web", title: "打开网页", url } : null;
+  const addWeb = url ? webAddSuggestion(pages, url) : null;
   const clips = state.scope === "all" && pluginEnabled("clipboard") ? clipboardMatches() : [];
   const apps = pluginEnabled("app") ? appMatches() : [];
   const memos = pluginEnabled("memo") ? memoMatches() : [];
   const usages = usageMatches();
   if (state.scope === "web") {
     if (!state.query.trim()) return [...usages, ...withoutUsageDuplicates(pages, usages)];
-    return tools.length ? [...tools, ...(addWeb ? [addWeb] : []), ...pages] : (addWeb ? [addWeb, ...pages] : pages);
+    return [...(openWeb ? [openWeb] : []), ...tools, ...(addWeb ? [addWeb] : []), ...pages];
   }
   if (state.scope === "clipboard") return clips;
   if (state.scope === "app") {
@@ -690,7 +693,7 @@ function matches() {
   const memoResults = state.query.trim() ? memos.slice(0, 4) : [];
   const twofaResults = state.query.trim() && typeof twofaMatches === "function" ? twofaMatches().slice(0, 4) : [];
   const regularLimit = appResults.length || memoResults.length ? 3 : 6;
-  return [...tools, ...(addWeb ? [addWeb] : []), ...orderedSources({
+  return [...(openWeb ? [openWeb] : []), ...tools, ...(addWeb ? [addWeb] : []), ...orderedSources({
     app: appResults, web: pages.slice(0, regularLimit), clipboard: clips.slice(0, regularLimit), memo: memoResults, twofa: twofaResults
   })].slice(0, 12);
 }
@@ -817,6 +820,12 @@ function saveClipboardEdit() {
 
 function runResultAction(action, item) {
   if (action === "open") return choose(item);
+  if (action === "open-link") {
+    if (state.editingClipboard || state.deletingClipboard || document.documentElement.dataset.weborgReadonly === "true") return;
+    const url = window.FlowHubUrl.clipboardLink(item);
+    if (url) return activateTarget("web", { url }, item);
+    return;
+  }
   if (['copy','copy-query'].includes(action))rememberQuery(item);
   if (action === "edit" && item.type === "page") {
     const url = normalizeUrl(item.url);
@@ -852,7 +861,7 @@ function executeAction(key, kind, action) {
     if (item.type !== 'clipboard') return;
     const actions = {pin:toggleClipboardPin,plain:pasteClipboardPlain,edit:startClipboardEdit,note:requestClipboardNote,delete:requestClipboardDelete};
     if (Object.hasOwn(actions,action)) void Promise.resolve(actions[action](item)).catch(error=>showActionStatus(error?.message || '操作失败'));
-  } else if (kind === 'result' && ['open','copy','copy-query','edit'].includes(action)) {
+  } else if (kind === 'result' && ['open','open-link','copy','copy-query','edit'].includes(action)) {
     void Promise.resolve(runResultAction(action,item)).catch(error=>showActionStatus(error?.message || '操作失败'));
   }
 }
@@ -930,7 +939,7 @@ function renderSnapshot(options = {}) {
 // 走过最后一个回到搜索框；⇧F6 反向进入。按钮之间也可以直接用 Tab。
 function focusResultAction(direction = 1) {
   const previewVisible=root.querySelector('.search-workbench')?.dataset.previewOpen==='true';
-  const inlineActions = [...(previewVisible?root.querySelectorAll('.search-preview-actions .tool-action'):[]),...root.querySelectorAll('#activateResultBtn'),...root.querySelectorAll('.search-recovery .tool-action'),...resultsEl.querySelectorAll(".result.active .tool-action:not(.result-preview-button)")].filter(button=>!button.disabled);
+  const inlineActions = [...(previewVisible?root.querySelectorAll('.search-preview-actions .tool-action'):[]),...root.querySelectorAll('.search-footer .tool-action'),...root.querySelectorAll('.search-recovery .tool-action'),...resultsEl.querySelectorAll(".result.active .tool-action:not(.result-preview-button)")].filter(button=>!button.disabled);
   const resultActions = inlineActions;
   const selected = matches()[state.index];
   const current = typeof document.activeElement === "undefined" ? null : document.activeElement;
@@ -1009,7 +1018,7 @@ function previewEvent(mode) {
 
 
 function rememberQuery(item) {
-  if(disposed || document.documentElement.dataset.weborgReadonly==='true' || state.config?.core?.searchHistoryEnabled===false || ['jwt','twofa','json'].includes(item?.type))return;
+  if(disposed || document.documentElement.dataset.weborgReadonly==='true' || state.config?.core?.searchHistoryEnabled===false || ['jwt','twofa','json','web'].includes(item?.type))return;
   if(item?.toolId && !toolEnabled('commandHistory'))return;
   try {integration.onQueryUsed?.({query:state.query,scope:state.scope,clipboardKind:state.scope==='clipboard'?state.clipboardKind:'all',clipboardSource:state.scope==='clipboard'?state.clipboardSource ?? null:null,clipboardPinnedOnly:state.scope==='clipboard' && state.clipboardPinnedOnly===true});}catch{}
 }
@@ -1030,6 +1039,11 @@ function activateVerificationCode(item, paste) {
 
 function choose(page) {
   if (externalActivation) return externalActivation.promise;
+  if (page?.type === "web") {
+    const url = window.FlowHubUrl.webLink(page.url);
+    if (url) return activateTarget("web", { url }, page);
+    return;
+  }
   rememberQuery(page);
   if (page?.toolId) { Promise.resolve(window.FlowHubTools.choose(page,toolContext())).catch(error=>showActionStatus(error.message||"操作失败")); return; }
   if (page?.type === "twofa") {
@@ -1141,8 +1155,13 @@ function choose(page) {
     content: page.content,
     usage
   };
+  return activateTarget(pluginId, payload, page);
+}
+
+function activateTarget(pluginId, payload, item) {
+  if (externalActivation) return externalActivation.promise;
   const session=activationSession;
-  const activation=["web","app"].includes(pluginId)?{key:resultSlotKey(page)}:null;
+  const activation=["web","app"].includes(pluginId)?{key:resultSlotKey(item)}:null;
   if (activation) externalActivation=activation;
   const reportFailure=message=>{if (!disposed && session===activationSession) showActionStatus(message);};
   const promise=Promise.resolve().then(() => {
@@ -2138,8 +2157,12 @@ bind(resultsEl, "click", (e) => {
   const resultAction = e.target.closest("[data-result-action]");
   if (resultAction) {
     e.preventDefault(); e.stopPropagation();
-    const item = matches()[Number(resultAction.dataset.resultIndex)];
-    if (item) void Promise.resolve(runResultAction(resultAction.dataset.resultAction, item));
+    const { resultKey, resultIndex, resultAction: action } = resultAction.dataset;
+    if (resultKey) executeAction(resultKey, "result", action);
+    else {
+      const item = matches()[Number(resultIndex)];
+      if (item) void Promise.resolve(runResultAction(action, item));
+    }
     return;
   }
   const clipAction = e.target.closest("[data-clipboard-action]");
