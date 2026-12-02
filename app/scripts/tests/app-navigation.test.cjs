@@ -39,6 +39,38 @@ test('empty-input usage horizontal navigation stays in its row and updates verti
     key('Enter');await wait(()=>calls.some(call=>call[0]==='action'&&(call[3].id==='A'||call[3].path==='/Applications/A.app')));
   }
 });
+test('rapid horizontal keys move the usage highlight before React commits and reveal an overflow target once',async t=>{
+  const {w,q,key}=await setup(t,{usage:{frequent:['A','B','C','D'].map(appItem),recent:[appItem('E')]}});
+  const strip=w.document.querySelector('[data-group="usage:frequent"] .usage-strip');
+  const highlight=strip.querySelector('.usage-selection');
+  const tiles=[...strip.querySelectorAll('.usage-tile')];
+  const column=()=>highlight.style.getPropertyValue('--fh-usage-column');
+  const scrolled=[];
+  Object.defineProperty(strip,'clientWidth',{value:190});
+  tiles.forEach((tile,index)=>{
+    Object.defineProperties(tile,{offsetLeft:{value:96*index},offsetWidth:{value:88}});
+    tile.scrollIntoView=options=>scrolled.push([index,options.inline]);
+  });
+
+  assert.equal(column(),'0');
+  for(const selected of ['1','2','3']) {
+    assert.equal(key('ArrowRight',{repeat:selected!=='1'}),false);
+    assert.equal(column(),selected);
+  }
+  assert.deepEqual(scrolled,[],'layout work is deferred out of the key handler');
+  await wait(()=>q.getAttribute('aria-activedescendant')===tiles[3].id && scrolled.length>0);
+  assert.deepEqual(scrolled,[[3,'nearest']]);
+  assert.equal(tiles[3].getAttribute('aria-selected'),'true');
+  assert.equal(w.document.activeElement,q);
+
+  for(const selected of ['2','1','0']) {
+    key('ArrowLeft',{repeat:selected!=='2'});
+    assert.equal(column(),selected);
+  }
+  await wait(()=>q.getAttribute('aria-activedescendant')===tiles[0].id);
+  await new Promise(resolve=>w.requestAnimationFrame(resolve));
+  assert.deepEqual(scrolled,[[3,'nearest']],'visible tiles do not request scrolling');
+});
 test('usage horizontal keys preserve text, spaces, pending input, modifiers, IME, ordinary results and button focus',async t=>{
   const {w,q,key,input}=await setup(t,{usage:{frequent:['A','B'].map(appItem),recent:[appItem('D')]}});
   const active=()=>w.document.querySelector('.result.active h3')?.textContent;

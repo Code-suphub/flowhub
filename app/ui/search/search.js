@@ -799,7 +799,7 @@ function executeAction(key, kind, action) {
 
 const resultWindow = new window.FlowHubResultWindow();
 let windowedResults = false;
-let windowRenderFrame = 0;
+let windowRenderFrame = 0, usageRevealFrame = 0;
 let pageResumeFrame = 0, pageIntent = null, pageScrollOwner = null;
 const pageSources = ['clipboard','app','web','memo','twofa'];
 const pageIntentKey = () => JSON.stringify([activationSession,state.scope,state.query,state.clipboardKind,state.clipboardSource,state.clipboardPinnedOnly]);
@@ -846,7 +846,7 @@ function renderSnapshot(options = {}) {
   if (disposed || externalActivation) return;
   const timing = {run:window.flowhubSearchTiming?.capture(),startedAt:performance.now()};
   if (!options.preserveScroll && resultsEl.scrollTop) resultsEl.scrollTop = 0;
-  const items = state.config ? matches() : [];
+  const items = state.config ? options.items ?? matches() : [];
   state.index = Math.max(0, Math.min(state.index, items.length - 1));
   windowedResults = items.length > 80;
   const plan = windowedResults ? resultWindow.plan(items, resultKey, resultsEl.scrollTop, resultsEl.clientHeight, options.targetIndex) : null;
@@ -903,6 +903,27 @@ function focusResultAction(direction = 1) {
 // 都会改变可用项，避免显示未实现或当前不可用的快捷键。
 function updateKeyboardHint() {}
 function revealActiveResult() { render({preserveScroll:true,targetIndex:state.index}); }
+function revealUsageTile(items) {
+  const strip = resultsEl.querySelector(`.usage-tile[data-i="${state.index}"]`)?.parentElement;
+  // Keep the highlight responsive to each key even when React batches snapshots.
+  strip?.querySelector('.usage-selection')?.style.setProperty('--fh-usage-column', state.usageColumn);
+  render({preserveScroll:true,items});
+  if (usageRevealFrame) return;
+  const scope = state.scope;
+  usageRevealFrame = requestAnimationFrame(() => {
+    usageRevealFrame = 0;
+    if (disposed || externalActivation || state.scope !== scope || state.query || q.value) return;
+    const tile = resultsEl.querySelector(`.usage-tile[data-i="${state.index}"]`);
+    const strip = tile?.parentElement;
+    if (!strip) return;
+    const outsideStrip = tile.offsetLeft < strip.scrollLeft || tile.offsetLeft + tile.offsetWidth > strip.scrollLeft + strip.clientWidth;
+    const bounds = tile.getBoundingClientRect();
+    const viewport = resultsEl.getBoundingClientRect();
+    if (outsideStrip || bounds.top < viewport.top || bounds.bottom > viewport.bottom) {
+      tile.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+  });
+}
 function selectResult(index, {reveal = false} = {}) {
   if (disposed || externalActivation || state.editingClipboard || state.deletingClipboard) return;
   const items=matches();
@@ -1432,7 +1453,7 @@ bind(document, "keydown", (e) => {
     state.index=Math.max(start,Math.min(end-1,state.index+(e.key==="ArrowRight"?1:-1)));
     state.usageColumn=state.index-start;
     resultInputMode("keyboard");
-    if(state.index!==previous)revealActiveResult();
+    if(state.index!==previous)revealUsageTile(m);
     e.preventDefault();return;
   }
   if (e.key === "ArrowDown") { resultInputMode("keyboard");moveVertical(m, 1); revealActiveResult(); if(state.index===m.length-1)requestResultsPage(); e.preventDefault(); }
@@ -2244,7 +2265,7 @@ return { ready, handlers, state, resultWindow, render, resultsCommitted, returnT
     cancelActivationFocus();
     invalidateClipboardPaging(); invalidatePluginPaging(); ++allScopeRefreshToken; ++usageSearchToken; ++dnsSearchToken; ++ipSearchToken; ++proxySearchToken;
     [clipboardSearchTimer,dnsSearchTimer,ipSearchTimer,proxySearchTimer,actionStatusTimer,webIconTimer].forEach(clearTimeout);
-    [inputRenderFrame,webInputSearchFrame,windowRenderFrame,pageResumeFrame].forEach(cancelAnimationFrame);
+    [inputRenderFrame,webInputSearchFrame,windowRenderFrame,pageResumeFrame,usageRevealFrame].forEach(cancelAnimationFrame);
     pageIntent=null;
     window.FlowHubTools.queryChanged({...toolContext(),enabled:()=>false,query:''});
     for (const id of ['dns','cloudflare','proxy','timestamp','jwt','ip','calculator']) window.FlowHubTools.unregister(id);

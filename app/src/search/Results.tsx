@@ -1,4 +1,4 @@
-import { Fragment, memo, useMemo } from 'react';
+import { Fragment, memo, useMemo, type CSSProperties } from 'react';
 import { AppWindow, Clipboard as ClipboardIcon, File, FileText, Folder, Globe, Link2, Plus, ShieldCheck, PanelRight } from 'lucide-react';
 import { FeatureIcon } from '../shared/FeatureIcon';
 import { Button } from '../shared/ui';
@@ -98,9 +98,20 @@ export function Results({snapshot,onPreview,onClear,onSearchAll}: {snapshot: Sea
     for (let i=plan?.from || 0;i<(plan?.to ?? items.length);) {
       const item=items[i];
       if (item.usageSection) {
-        const section=item.usageSection, group: React.ReactNode[]=[];
+        const section=item.usageSection, start=i, group: React.ReactNode[]=[];
         while (i<(plan?.to ?? items.length) && items[i].usageSection === section) { group.push(<Row key={`${section}:${items[i].type}:${items[i].id || items[i].path || items[i].url}`} item={items[i]} index={i} snapshot={snapshot} onPreview={onPreview} pattern={pattern}/>); i++; }
-        rows.push(<div key={`usage:${section}`} data-group={`usage:${section}`} role="group" aria-label={section === 'frequent' ? '常用入口' : '最近使用'}>{section === 'recent' && !hasFrequent ? emptyUsage('frequent') : null}<div className="search-usage-group" role="presentation"><h2 className="search-usage-label">{section === 'frequent' ? '常用' : '最近'}</h2><div className="usage-strip flex gap-2 overflow-x-auto" role="presentation">{group}</div></div>{section === 'frequent' && !hasRecent ? emptyUsage('recent') : null}</div>);
+        const selectedColumn = snapshot.state.index - start;
+        rows.push(<div key={`usage:${section}`} data-group={`usage:${section}`} role="group" aria-label={section === 'frequent' ? '常用入口' : '最近使用'}>
+          {section === 'recent' && !hasFrequent ? emptyUsage('frequent') : null}
+          <div className="search-usage-group" role="presentation">
+            <h2 className="search-usage-label">{section === 'frequent' ? '常用' : '最近'}</h2>
+            <div className="usage-strip flex overflow-x-auto" role="presentation">
+              {selectedColumn >= 0 && selectedColumn < group.length ? <div className="usage-selection" aria-hidden="true" style={{'--fh-usage-column': selectedColumn} as CSSProperties}/> : null}
+              {group}
+            </div>
+          </div>
+          {section === 'frequent' && !hasRecent ? emptyUsage('recent') : null}
+        </div>);
       } else {
         const key=`${item.type}:${item.id || item.path || item.url || item.title}`;
         const row=<Row item={item} index={i} snapshot={snapshot} onPreview={onPreview} pattern={pattern}/>;
