@@ -54,7 +54,7 @@ export function PathControl({ store, storage = false }: { store: SettingsStore; 
 interface HistoryReview { entry: Bag; restore: boolean; base: Config; target: Config | null; loading: boolean; error: string }
 interface ImportReview { payload: Bag; base: Config }
 
-export function DataPanel({ store }: { store: SettingsStore }) {
+export function DataPanel({ store, onLocateStorage }: { store: SettingsStore; onLocateStorage?: () => void }) {
   const s=useSettings(store), preview=readonly();
   const [storedScope,setScope]=useViewState('data:export-scope','all'), [pending,setPending]=useState<ImportReview|null>(null), [mode,setMode]=useState('merge'), [transferError,setTransferError]=useState(''), [transferring,setTransferring]=useState(false);
   const scope=storedScope==='all' || storedScope==='core' || Object.hasOwn(s.config!.plugins,storedScope)?storedScope:'all';
@@ -146,7 +146,14 @@ export function DataPanel({ store }: { store: SettingsStore }) {
     <section className="settings-group" aria-labelledby="settings-diagnostics-title" data-setting-label="本地诊断" tabIndex={-1}>
       <header className="settings-data-heading flex items-center gap-2"><ActivityIcon aria-hidden="true" /><h2 id="settings-diagnostics-title">本地诊断</h2><Badge variant="outline">立即生效</Badge><Help label="本地诊断说明">FlowHub 与 WebKit 的资源采样仅存于本机。</Help></header>
       <Toggle label="性能采样" checked={s.diagnostics.enabled===true} disabled={preview || diagnosing || s.busy} onChange={enabled=>void diagnose(async()=>{const result=await write('setDiagnosticsEnabled',enabled);store.patch({diagnostics:{...store.snapshot().diagnostics,...result,enabled}});host().flowhubPerformance?.enable(enabled);})} />
-      <p className="settings-diagnostic-path">{s.diagnostics.path || '仅桌面 App 可用'}</p><div className="flex flex-wrap gap-2"><Button disabled={preview || diagnosing || s.busy} onClick={()=>void diagnose(async()=>{const result=await write('sampleDiagnostics');store.notice(result.reason || '已记录性能采样');})}>采样一次</Button><Button disabled={preview || diagnosing || s.busy} onClick={()=>{setDiagnosticError('');setClearSampling(true);}}>清理采样</Button><Button onClick={()=>setReport(JSON.stringify(host().flowhubPerformance?.report() || {},null,2))}>界面测量</Button><Button variant="ghost" onClick={()=>{host().flowhubPerformance?.reset();setReport('');}}>重置测量</Button></div>
+      <div className="my-3">
+        <div className="flex flex-wrap items-center gap-x-3">
+          <span className="fh-copy-note">日志随数据库与剪贴板目录存放。</span>
+          {onLocateStorage ? <Button variant="link" size="sm" className="px-0" disabled={s.busy} onClick={onLocateStorage}>前往存储设置</Button> : null}
+        </div>
+        <p className="settings-diagnostic-path">{s.diagnostics.path || (preview ? '仅桌面 App 可用' : s.diagnostics.error || '暂无日志位置信息')}</p>
+      </div>
+      <div className="flex flex-wrap gap-2"><Button disabled={preview || diagnosing || s.busy} onClick={()=>void diagnose(async()=>{const result=await write('sampleDiagnostics');store.notice(result.reason || '已记录性能采样');})}>采样一次</Button><Button disabled={preview || diagnosing || s.busy} onClick={()=>{setDiagnosticError('');setClearSampling(true);}}>清理采样</Button><Button onClick={()=>setReport(JSON.stringify(host().flowhubPerformance?.report() || {},null,2))}>界面测量</Button><Button variant="ghost" onClick={()=>{host().flowhubPerformance?.reset();setReport('');}}>重置测量</Button></div>
       {diagnosticError && !clearSampling?<Alert className="mt-3" variant="destructive"><AlertDescription>{diagnosticError}</AlertDescription></Alert>:null}{report?<pre className="settings-code settings-diagnostic-report">{report}</pre>:null}
     </section>
     {history?<Dialog title={history.restore?'恢复配置历史':'历史差异'} busy={s.busy} onClose={closeHistory} notice={history.error} className="settings-review-dialog">

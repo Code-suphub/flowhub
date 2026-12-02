@@ -59,6 +59,49 @@ test('storage selection distinguishes active and target locations and can open t
   await h.click(h.button(view.container,'打开当前'));assert.equal(opens,1);await h.click(h.button(view.container,'恢复默认'));assert.equal(store.dirty,false);assert.equal(view.container.querySelector('[aria-label="数据目录目标位置"]'),null);
   await view.unmount();store.dispose();
 });
+test('diagnostic path jumps to the directory setting and follows the saved storage location',async()=>{
+  let active='/db/A',reads=0,choosers=0,failRead=false;
+  const {store}=await h.loaded({
+    chooseClipboardStorage:async()=>{choosers++;return {path:'/db/B'};},
+    getClipboardStorageInfo:async()=>({activePath:active}),
+    getDiagnosticsState:async()=>{
+      reads++;
+      if(failRead)throw Error('diagnostics unavailable');
+      return {path:`${active}/diagnostics/diagnostics.jsonl`,enabled:active==='/db/A'};
+    },
+    saveConfig:async config=>{
+      active=config.plugins.clipboard.settings.storagePath || '/db/A';
+      return {ok:true,config,storageState:{activePath:active}};
+    }
+  });
+  const view=await h.mount(Settings,{store});
+  await h.click(view.container.querySelector('[data-page="data"]'));
+  const path=()=>view.container.querySelector('.settings-diagnostic-path').textContent;
+  const storage=view.container.querySelector('[data-storage-kind="database"]');
+  const chooser=h.button(storage,'选择位置…');
+  chooser.getClientRects=()=>[{top:0,left:0,right:110,bottom:32,width:110,height:32}];
+  const initialReads=reads;
+  assert.equal(path(),'/db/A/diagnostics/diagnostics.jsonl');
+  await h.click(h.button(view.container,'前往存储设置'));
+  await flush();await flush();
+  assert.equal(document.activeElement,chooser);
+  assert.equal(storage.dataset.settingHighlight,'true');
+  assert.equal(choosers,0,'navigation leaves the directory picker closed');
+  await h.click(chooser);
+  assert.equal(path(),'/db/A/diagnostics/diagnostics.jsonl');
+  assert.equal(reads,initialReads);
+  await h.act(async()=>store.save());
+  assert.equal(path(),'/db/B/diagnostics/diagnostics.jsonl');
+  assert.equal(store.snapshot().diagnostics.enabled,false);
+  assert.equal(reads,initialReads+1);
+
+  failRead=true;
+  await h.act(async()=>{store.edit(config=>{config.plugins.clipboard.settings.storagePath='/db/C';});await store.save();});
+  assert.equal(path(),'无法读取诊断日志位置');
+  assert.equal(store.snapshot().storage.activePath,'/db/C');
+  assert.equal(store.dirty,false);
+  await view.unmount();store.dispose();
+});
 test('a late directory chooser cannot overwrite a newer draft',async()=>{
   const wait=gate(),{store}=await h.loaded({chooseConfigPath:()=>wait.promise}),view=await h.mount(PathControl,{store});await h.click(h.button(view.container,'选择位置…'));assert.equal(h.button(view.container,'正在选择…').disabled,true);
   await h.act(async()=>store.edit(c=>{c.core.launchAtLogin=true;}));await h.act(async()=>wait.resolve({path:'/late/config.json'}));assert.match(view.container.textContent,/配置已改变/);assert.equal(store.snapshot().config.core.configPath,undefined);await view.unmount();store.dispose();
