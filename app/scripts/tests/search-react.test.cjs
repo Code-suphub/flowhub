@@ -47,6 +47,42 @@ test('clearing a filtered clipboard query fetches the first page with its filter
  assert.deepEqual(calls.filter(call=>call[0]==='search'&&call[1]==='clipboard'&&call[2].kind==='file'&&!call[2].query)
   .map(call=>call[2].offset),[0,0,30]);
 });
+test('input-method apostrophes can be ignored without losing literal searches or pagination',async t=>{
+ const pages=Array.from({length:34},(_,i)=>({id:`fl-${i}`,title:`Flow fixture ${i}`,url:`https://example.com/flow/${i}`}));
+ const apps=[{id:'flowhub',title:'FlowHub',path:'/Applications/FlowHub.app'}];
+ const clips=[{id:31,kind:'text',content:"O'Reilly"},{id:32,kind:'text',content:"printf 'hello'"}];
+ const {w,q,input,scope,calls}=await setup(t,{search:(id,args)=>{
+  const records=({web:pages,app:apps,clipboard:clips})[id] || [];
+  return records.filter(record=>(record.title || record.content).toLowerCase().includes(args.query.toLowerCase()))
+   .slice(args.offset || 0,(args.offset || 0)+args.limit);
+ }});
+ const searches=id=>calls.filter(call=>call[0]==='search' && call[1]===id).map(call=>call[2]);
+ await scope('web');
+ await input("f'l");
+ await wait(()=>w.document.querySelectorAll('.page-result').length===30);
+ assert.equal(q.value,"f'l");
+ assert.equal(w.document.querySelector('.page-result mark').textContent,'Fl');
+ assert.deepEqual(searches('web').filter(x=>x.query).map(x=>[x.query,x.offset]),[["f'l",0],['fl',0]]);
+ w.document.querySelector('#results').dispatchEvent(new w.Event('scroll'));
+ await wait(()=>w.document.querySelectorAll('.page-result').length===34);
+ assert.deepEqual(searches('web').filter(x=>x.offset>0).map(x=>[x.query,x.offset]),[['fl',30]]);
+
+ await scope('app');
+ for(const query of ['f’l','f＇']){
+  await input(query);
+  await wait(()=>w.document.querySelector('.app-result h3')?.textContent==='FlowHub');
+  assert.equal(q.value,query);
+  assert.ok(searches('app').some(x=>x.query===query));
+ }
+
+ await scope('clipboard');
+ for(const literal of ["O'Reilly","printf 'hello'"]){
+  const start=searches('clipboard').length;
+  await input(literal);
+  await wait(()=>w.document.querySelector('.clipboard-result h3')?.textContent===literal);
+  assert.deepEqual(searches('clipboard').slice(start).map(x=>x.query),[literal]);
+ }
+});
 for(const gesture of ['scroll','keyboard'])test(`a bottom-${gesture} during reopen refresh resumes after the first page commits`,async t=>{
  const records=Array.from({length:45},(_,i)=>({id:i+1,kind:'text',content:'scroll fixture '+i,hash:String(i)}));
  let hold=false,release;

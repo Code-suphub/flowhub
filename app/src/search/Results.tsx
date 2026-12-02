@@ -82,7 +82,8 @@ const Row = memo(function Row({item,index,snapshot,onPreview,pattern}: {item: Se
   return !['network','port'].includes(a.type);
 });
 export function Results({snapshot,onPreview,onClear,onSearchAll}: {snapshot: SearchSnapshot; onPreview: (index: number) => void; onClear:()=>void; onSearchAll:()=>void}) {
-  const pattern=useMemo(()=>searchPattern(String(snapshot.state.query || '')), [snapshot.state.query]);
+  const {query,joinedQuery}=snapshot.state;
+  const pattern=useMemo(()=>searchPattern([query,joinedQuery].filter(Boolean).join(' ')), [query,joinedQuery]);
   const ready=Boolean(snapshot.state.config);
   const showUsage=ready && !snapshot.state.query.trim() && ['all','app','web'].includes(snapshot.state.scope);
   if(ready && !snapshot.items.length && !showUsage)return <><div id="search-results" role="listbox" aria-label="搜索结果" aria-busy={snapshot.paging.loading || false}/><NoResults snapshot={snapshot} onClear={onClear} onSearchAll={onSearchAll}/></>;
