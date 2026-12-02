@@ -173,6 +173,13 @@ export function Clipboard({ store }: { store: SettingsStore }) {
   return <div className="settings-section-stack flex flex-col gap-7">
     <SettingsSection title="采集与隐私">
       <Toggle label="暂停采集" checked={config.capturePaused===true} onChange={value=>store.edit(config=>{config.plugins.clipboard.settings.capturePaused=value;})} help="暂停时仍可搜索和粘贴历史记录。恢复后不回补。" note={config.capturePaused===true && s.saved?.plugins.clipboard.settings.capturePaused!==true?'暂停尚未生效。复制敏感内容前请先保存。':undefined} />
+      <Choice
+        label="采集间隔"
+        value={String(clipboardIntervals.includes(config.pollIntervalMs) ? config.pollIntervalMs : 500)}
+        options={clipboardIntervalOptions}
+        onChange={value => store.edit(draft => { draft.plugins.clipboard.settings.pollIntervalMs = Number(value); })}
+        help="保存后生效。间隔越短，连续复制时越容易捕获中间内容，后台检查也越频繁。"
+      />
       <Toggle label="敏感标记保护" checked={config.protectSensitive!==false} onChange={value=>store.edit(config=>{config.plugins.clipboard.settings.protectSensitive=value;})} help="按 macOS 标记跳过隐藏、临时和自动生成的内容。" note="未标记的密码仍可能被记录，历史不会自动脱敏。" />
       {hasExclusions(s.config)||hasExclusions(s.saved)?<Row label="旧来源应用排除列表" note="旧列表会阻止新增采集。清空会一并保存其他草稿。"><Button onClick={()=>void store.run(async()=>{store.edit(config=>{config.plugins.clipboard.settings.excludedApps=[];config.plugins.clipboard.settings.excludedBundleIds=[];});await store.save();})}>清空旧列表并保存</Button></Row>:null}
     </SettingsSection>
@@ -183,3 +190,8 @@ export function Clipboard({ store }: { store: SettingsStore }) {
     <SettingsSection title="存储位置"><PathControl store={store} storage /></SettingsSection>
   </div>;
 }
+const clipboardIntervals = [100, 250, 500, 1000];
+const clipboardIntervalOptions = clipboardIntervals.map(ms => ({
+  value: String(ms),
+  label: ms === 500 ? '500 毫秒（默认）' : `${ms} 毫秒`,
+}));

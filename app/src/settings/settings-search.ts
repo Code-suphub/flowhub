@@ -38,6 +38,7 @@ export const settingsSearchEntries: readonly SettingsSearchEntry[] = [
   field('application-search','app','启用应用搜索','应用 扫描 启动 app application search'),
   entry('application-permission','app','辅助功能权限',{label:'辅助功能权限'},'定位系统设置入口，选中不会请求权限','应用 授权 系统 permission accessibility'),
   field('clipboard-pause','clipboard','暂停采集','暂停剪贴板 暂停复制 暂停记录 剪贴板 敏感 clipboard capture pause'),
+  field('clipboard-interval','clipboard','采集间隔','轮询 频率 毫秒 剪贴板 clipboard poll interval'),
   field('clipboard-protection','clipboard','敏感标记保护','剪贴板 隐私 密码 敏感 clipboard privacy sensitive'),
   field('clipboard-retention','clipboard','留存天数','保留天数 保留时间 剪贴板 历史 过期 清理 retention days history'),
   field('clipboard-records','clipboard','最多记录条数','记录上限 最大记录数 历史数量 剪贴板 上限 max records limit'),

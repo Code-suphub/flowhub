@@ -35,7 +35,7 @@ use tauri::{Emitter, Manager, State};
 
 pub struct ClipboardRuntime {
     privacy: Arc<Mutex<crate::clipboard::privacy::Gate>>,
-    shutdown: Mutex<Option<(WatcherShutdown, thread::JoinHandle<()>)>>,
+    shutdown: Mutex<Option<ClipboardMonitor>>,
     suppressed: Mutex<Option<(String, Instant)>>,
     writer: Mutex<Option<ClipboardWriter>>,
 }
@@ -78,21 +78,101 @@ impl ClipboardRuntime {
     }
 }
 
+struct ClipboardMonitor {
+    shutdown: WatcherShutdown,
+    worker: thread::JoinHandle<()>,
+    observation: Arc<Mutex<ClipboardObservation>>,
+}
+
+#[derive(Default)]
+struct ClipboardObservation {
+    stopped: bool,
+    revision: Option<isize>,
+}
+
+impl ClipboardObservation {
+    fn begin_capture(&mut self, revision: isize, retry: Option<CaptureRetry>) -> bool {
+        if self.stopped {
+            return false;
+        }
+        if let Some(retry) = retry {
+            return revision == retry.revision && self.revision == Some(revision);
+        }
+        if self.revision == Some(revision) {
+            return false;
+        }
+        self.revision = Some(revision);
+        true
+    }
+}
+
+const CAPTURE_RETRY_DELAY: Duration = Duration::from_millis(50);
+const CAPTURE_RETRY_LIMIT: u8 = 2;
+
+#[derive(Clone, Copy)]
+struct CaptureRetry {
+    revision: isize,
+    attempt: u8,
+}
+
+#[derive(Clone)]
 struct ClipboardChangeHandler {
     app: tauri::AppHandle,
+    observation: Arc<Mutex<ClipboardObservation>>,
 }
 
 impl ClipboardHandler for ClipboardChangeHandler {
     fn on_clipboard_change(&mut self) {
-        let app = self.app.clone();
-        if let Err(error) = run_on_main_thread(&self.app, move || capture_clipboard(&app)) {
-            eprintln!("[flowhub][clipboard] 读取剪贴板失败：{error}");
-            crate::diagnostics::record_event(
-                &self.app,
-                "clipboard_capture_failed",
-                json!({"stage": "read_or_store"}),
-            );
+        self.dispatch_capture(None);
+    }
+}
+
+impl ClipboardChangeHandler {
+    fn dispatch_capture(&self, retry: Option<CaptureRetry>) {
+        let handler = self.clone();
+        // The watcher must be able to stop even when the main thread is joining it.
+        if let Err(error) = self.app.run_on_main_thread(move || handler.capture(retry)) {
+            self.report_failure(&error.to_string());
         }
+    }
+
+    fn capture(self, retry: Option<CaptureRetry>) {
+        let mut observation = self
+            .observation
+            .lock()
+            .expect("clipboard observation lock poisoned");
+        let Some(revision) = clipboard_revision() else {
+            return;
+        };
+        if !observation.begin_capture(revision, retry) {
+            return;
+        }
+        let result = capture_clipboard(&self.app, revision);
+        drop(observation);
+
+        match result {
+            Ok(CaptureOutcome::Retry) => {
+                // A clear and its subsequent write can share one change count.
+                let attempt = retry.map_or(1, |retry| retry.attempt + 1);
+                if attempt <= CAPTURE_RETRY_LIMIT {
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(CAPTURE_RETRY_DELAY).await;
+                        self.dispatch_capture(Some(CaptureRetry { revision, attempt }));
+                    });
+                }
+            }
+            Ok(CaptureOutcome::Finished) => {}
+            Err(error) => self.report_failure(&error),
+        }
+    }
+
+    fn report_failure(&self, error: &str) {
+        eprintln!("[flowhub][clipboard] 读取剪贴板失败：{error}");
+        crate::diagnostics::record_event(
+            &self.app,
+            "clipboard_capture_failed",
+            json!({"stage": "read_or_store"}),
+        );
     }
 }
 
@@ -544,24 +624,29 @@ impl Drop for CaptureTiming<'_> {
     }
 }
 
-fn capture_clipboard(app: &tauri::AppHandle) -> Result<(), String> {
+enum CaptureOutcome {
+    Finished,
+    Retry,
+}
+
+fn capture_clipboard(app: &tauri::AppHandle, revision: isize) -> Result<CaptureOutcome, String> {
     let runtime = app.state::<ClipboardRuntime>();
     let authorization = runtime.privacy.lock().map_err(|e| e.to_string())?;
-    let revision = clipboard_revision();
-    if !authorization.permits_revision(revision) {
-        return Ok(());
+    if !authorization.permits_revision(Some(revision)) {
+        return Ok(CaptureOutcome::Finished);
     }
     let mut timing = CaptureTiming::new(app);
-    timing.revision = revision;
+    timing.revision = Some(revision);
     let context = timing
         .measure("context", ClipboardContext::new)
         .map_err(|error| error.to_string())?;
-    // Read advertised types before any payload. Failure is fail-closed.
-    let formats = context
-        .available_formats()
-        .map_err(|_| "clipboard metadata unavailable")?;
+    // Some writers have not declared types yet. Only read payloads after authorization.
+    let Ok(formats) = context.available_formats() else {
+        timing.outcome = "metadata_unavailable";
+        return Ok(CaptureOutcome::Retry);
+    };
     if !authorization.policy.permits_formats(&formats) {
-        return Ok(());
+        return Ok(CaptureOutcome::Finished);
     }
     let captured_at = Utc::now().to_rfc3339();
     let writer = runtime
@@ -664,10 +749,24 @@ fn capture_clipboard(app: &tauri::AppHandle) -> Result<(), String> {
     } else {
         "empty_or_unsupported"
     };
-    Ok(())
+    if captured {
+        Ok(CaptureOutcome::Finished)
+    } else {
+        Ok(CaptureOutcome::Retry)
+    }
 }
 
-fn start_monitor(app: &tauri::AppHandle, policy: CleanupPolicy) -> Result<(), String> {
+pub(crate) fn poll_interval_ms(config: &Value) -> u64 {
+    match config
+        .pointer("/plugins/clipboard/settings/pollIntervalMs")
+        .and_then(Value::as_u64)
+    {
+        Some(ms @ (100 | 250 | 500 | 1000)) => ms,
+        _ => 500,
+    }
+}
+
+fn start_monitor(app: &tauri::AppHandle, config: &Value) -> Result<(), String> {
     let runtime = app.state::<ClipboardRuntime>();
     let mut shutdown = runtime
         .shutdown
@@ -677,8 +776,10 @@ fn start_monitor(app: &tauri::AppHandle, policy: CleanupPolicy) -> Result<(), St
         return Ok(());
     }
     #[cfg(target_os = "macos")]
-    let mut watcher = ClipboardWatcherContext::new_with_interval(Duration::from_millis(100))
-        .map_err(|error| error.to_string())?;
+    let mut watcher = ClipboardWatcherContext::new_with_interval(Duration::from_millis(
+        poll_interval_ms(config),
+    ))
+    .map_err(|error| error.to_string())?;
     #[cfg(not(target_os = "macos"))]
     let mut watcher = ClipboardWatcherContext::new().map_err(|error| error.to_string())?;
     // Stop joins the watcher before closing and draining this writer.
@@ -687,14 +788,22 @@ fn start_monitor(app: &tauri::AppHandle, policy: CleanupPolicy) -> Result<(), St
         .lock()
         .expect("clipboard writer lock poisoned");
     if writer.is_none() {
-        *writer = Some(ClipboardWriter::start(app.clone(), policy)?);
+        *writer = Some(ClipboardWriter::start(app.clone(), CleanupPolicy::from_config(config))?);
     }
     drop(writer);
+    let observation = Arc::new(Mutex::new(ClipboardObservation::default()));
     let channel = watcher
-        .add_handler(ClipboardChangeHandler { app: app.clone() })
+        .add_handler(ClipboardChangeHandler {
+            app: app.clone(),
+            observation: observation.clone(),
+        })
         .get_shutdown_channel();
     let worker = thread::spawn(move || watcher.start_watch());
-    *shutdown = Some((channel, worker));
+    *shutdown = Some(ClipboardMonitor {
+        shutdown: channel,
+        worker,
+        observation,
+    });
     Ok(())
 }
 
@@ -705,9 +814,15 @@ pub fn stop_monitor(app: &tauri::AppHandle) -> Result<(), String> {
         .lock()
         .expect("clipboard monitor lock poisoned");
     // Hold the lifecycle lock through both joins to exclude a concurrent restart.
-    let watcher_result = if let Some((channel, worker)) = shutdown.take() {
-        channel.stop();
-        worker
+    let watcher_result = if let Some(monitor) = shutdown.take() {
+        monitor
+            .observation
+            .lock()
+            .expect("clipboard observation lock poisoned")
+            .stopped = true;
+        monitor.shutdown.stop();
+        monitor
+            .worker
             .join()
             .map_err(|_| "clipboard watcher panicked".to_string())
     } else {
@@ -739,9 +854,7 @@ pub fn apply_config(app: &tauri::AppHandle, config: &Value) -> Result<(), String
         .unwrap_or(true);
     stop_monitor(app)?;
     if enabled {
-        start_monitor(app, CleanupPolicy::from_config(config))?;
-    } else {
-        stop_monitor(app)?;
+        start_monitor(app, config)?;
     }
     Ok(())
 }
@@ -1685,6 +1798,45 @@ fn cleanup_at(
         }
     }
     Ok(ids.len())
+}
+
+#[cfg(test)]
+mod observation_tests {
+    use super::*;
+
+    #[test]
+    fn delayed_retry_applies_only_to_its_own_revision_and_active_monitor() {
+        let mut observation = ClipboardObservation::default();
+        let retry = CaptureRetry {
+            revision: 10,
+            attempt: 1,
+        };
+
+        assert!(observation.begin_capture(10, None));
+        assert!(!observation.begin_capture(10, None));
+        assert!(observation.begin_capture(10, Some(retry)));
+        assert!(!observation.begin_capture(11, Some(retry)));
+        assert!(observation.begin_capture(11, None));
+        assert!(!observation.begin_capture(11, Some(retry)));
+
+        observation.stopped = true;
+        assert!(!observation.begin_capture(12, None));
+        assert!(!observation.begin_capture(11, Some(CaptureRetry { revision: 11, ..retry })));
+    }
+
+    #[test]
+    fn clipboard_interval_uses_supported_presets_or_the_default() {
+        assert_eq!(poll_interval_ms(&json!({})), 500);
+        let mut config = json!({"plugins": {"clipboard": {"settings": {}}}});
+        for value in [100, 250, 500, 1000] {
+            config["plugins"]["clipboard"]["settings"]["pollIntervalMs"] = json!(value);
+            assert_eq!(poll_interval_ms(&config), value);
+        }
+        for value in [json!(0), json!(50), json!(1001), json!("250"), json!(250.5)] {
+            config["plugins"]["clipboard"]["settings"]["pollIntervalMs"] = value;
+            assert_eq!(poll_interval_ms(&config), 500);
+        }
+    }
 }
 
 #[cfg(test)]

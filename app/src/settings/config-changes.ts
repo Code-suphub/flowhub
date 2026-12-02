@@ -32,7 +32,7 @@ const labels: Record<string, string> = {
   notifications: '通知', menuBar: '菜单栏', enabled: '启用状态', updates: '更新通知',
   showOpenLauncher: '显示启动器入口', showOpenSettings: '显示设置入口', showVersion: '显示版本', showQuit: '显示退出入口',
   organizerEnabled: '菜单栏整理', collapseOnLaunch: '启动时收起菜单栏',
-  capturePaused: '暂停剪贴板采集', protectSensitive: '敏感标记保护', retentionDays: '留存天数', maxRecords: '最多记录条数', maxBytes: '逻辑内容容量（字节）',
+  capturePaused: '暂停剪贴板采集', pollIntervalMs: '采集间隔（毫秒）', protectSensitive: '敏感标记保护', retentionDays: '留存天数', maxRecords: '最多记录条数', maxBytes: '逻辑内容容量（字节）',
   proxyAdapter: '代理检测适配器', excludedApps: '旧来源应用排除列表', excludedBundleIds: '旧来源应用标识排除列表',
   catalogStorage: '目录存储方式', ...tools,
 };
@@ -58,6 +58,7 @@ const defaults: Record<string,string> = {
   'core.autoUpdateCheck':'开启（默认）', 'core.autoUpdateInstall':'关闭（默认）', 'core.searchResultOrder':'默认顺序',
   'core.configPath':'默认位置', 'plugins.clipboard.settings.storagePath':'默认位置',
   'plugins.clipboard.settings.capturePaused':'关闭（默认）', 'plugins.clipboard.settings.protectSensitive':'开启（默认）',
+  'plugins.clipboard.settings.pollIntervalMs':'500（默认）',
   'plugins.clipboard.settings.retentionDays':'30（默认）', 'plugins.clipboard.settings.maxRecords':'不限制（默认）', 'plugins.clipboard.settings.maxBytes':'不限制（默认）',
   'plugins.memo.settings.items':'内置命令库（默认）',
 };
