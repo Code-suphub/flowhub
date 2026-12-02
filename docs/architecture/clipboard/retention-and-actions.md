@@ -2,6 +2,12 @@
 
 记录落在当前存储目录的 `weborg.db`（表 `clipboard_records`，`UNIQUE(kind, hash)`），图片副本在 `images/<hash>.png`。同一内容再次复制只刷新 `last_seen_at` 并累加 `copy_count`。
 
+## 采集间隔
+
+macOS 下的「采集间隔」保存在 `plugins.clipboard.settings.pollIntervalMs`，可选 100、250、500 或 1000 毫秒。保存后立即生效。旧配置缺省或值无效时使用 500 毫秒。
+
+AppKit 的同一个变更计数可以先对应空剪贴板，随后才出现内容。遇到暂时读不到有效载荷的版本，采集器每隔 50 毫秒最多补读两次。补读前重新检查版本和隐私规则，新版本到来或采集停止时丢弃旧补读。两次采样之间已被覆盖的内容无法补回。
+
 ## 清理规则
 
 `plugins.clipboard.settings` 控制留存：

@@ -31,6 +31,7 @@
     "clipboard": {
       "enabled": true,
       "settings": {
+        "pollIntervalMs": 500,
         "retentionDays": 30,
         "storagePath": ""
       }

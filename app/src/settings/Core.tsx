@@ -3,7 +3,7 @@ import { Popover } from '@base-ui/react/popover';
 import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon } from 'lucide-react';
 import { Button, Dialog } from '../shared/ui';
 import { Help, Switch } from '../shared/controls';
-import { Row, Shortcut, TextField, Toggle } from './fields';
+import { Choice, Row, Shortcut, TextField, Toggle } from './fields';
 import { host, readonly, write } from './api';
 import { clipboardLimit, hasExclusions } from './model';
 import { SettingsStore, useSettings } from './store';
@@ -227,6 +227,13 @@ export function Clipboard({ store }: { store: SettingsStore }) {
           help="暂停时仍可搜索和粘贴历史记录。恢复后不回补。"
           note={pauseNote}
         />
+        <Choice
+          label="采集间隔"
+          value={String(clipboardIntervals.includes(config.pollIntervalMs) ? config.pollIntervalMs : 500)}
+          options={clipboardIntervalOptions}
+          onChange={value => store.edit(next => { next.plugins.clipboard.settings.pollIntervalMs = Number(value); })}
+          help="保存后生效。间隔越短，连续复制时越容易捕获中间内容，后台检查也越频繁。"
+        />
         <Toggle
           label="敏感标记保护"
           checked={config.protectSensitive !== false}
@@ -272,3 +279,8 @@ export function Clipboard({ store }: { store: SettingsStore }) {
     </div>
   </div>;
 }
+const clipboardIntervals = [100, 250, 500, 1000];
+const clipboardIntervalOptions = clipboardIntervals.map(ms => ({
+  value: String(ms),
+  label: ms === 500 ? '500 毫秒（默认）' : `${ms} 毫秒`,
+}));

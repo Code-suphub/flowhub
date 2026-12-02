@@ -409,6 +409,7 @@ impl IntegrationPlan {
                 || crate::clipboard::privacy::Policy::from_config(before)
                     != crate::clipboard::privacy::Policy::from_config(after)
                 || cleanup(before) != cleanup(after)
+                || crate::clipboard::poll_interval_ms(before) != crate::clipboard::poll_interval_ms(after)
                 || flag(before, "/plugins/clipboard/enabled", true)
                     != flag(after, "/plugins/clipboard/enabled", true),
             hotkey: hotkey(before) != hotkey(after),
@@ -772,6 +773,11 @@ mod tests {
                 vec!["clipboard", "broadcast"],
             ),
             (
+                "/plugins/clipboard/settings/pollIntervalMs",
+                json!(250),
+                vec!["clipboard", "broadcast"],
+            ),
+            (
                 "/plugins/web/settings/items",
                 json!([{ "id": "draft" }]),
                 vec!["broadcast"],
@@ -813,7 +819,7 @@ mod tests {
         defaults["core"] =
             json!({"hotkey": "Alt+Space", "launchAtLogin": false, "menuBar": {"enabled": true}});
         defaults["plugins"]["clipboard"] =
-            json!({"enabled": true, "settings": {"retentionDays": 30, "maxRecords": -1}});
+            json!({"enabled": true, "settings": {"retentionDays": 30, "maxRecords": -1, "pollIntervalMs": 500}});
         let plan = IntegrationPlan::between(&before, &defaults, false);
         assert!(names[..5].iter().all(|name| !plan.applies(name)));
     }
