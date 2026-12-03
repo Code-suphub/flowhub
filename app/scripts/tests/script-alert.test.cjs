@@ -43,6 +43,9 @@ test('an administrator source can arrive while the alert is visible',async t=>{
  active={...active,administratorName:'sfltool'};
  w.dispatchEvent(new w.Event('flowhub:script-alert'));
  await wait(()=>w.document.querySelector('[role="status"]')?.textContent==='管理员认证 · sfltool');
+ active={...active,administratorName:'osascript',launcherName:'FlClash'};
+ w.dispatchEvent(new w.Event('flowhub:script-alert'));
+ await wait(()=>w.document.querySelector('[role="status"]')?.textContent==='管理员认证 · FlClash → osascript');
  [...w.document.querySelectorAll('button')].find(b=>b.textContent.includes('查看来源')).click();
  await wait(()=>calls.includes('open'));
 });

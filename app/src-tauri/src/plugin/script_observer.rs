@@ -20,6 +20,10 @@ const RETAIN:u64=30*60*1000;
 const ALERT:&str="script-source-alert";
 const ALERT_DURATION_MS: u64 = 12_000;
 const REPLAY_DURATION_MS: u64 = 60_000;
+#[cfg(target_os = "macos")]
+const INSTALLER_BUNDLE: &str = "/System/Library/CoreServices/Installer.app";
+#[cfg(target_os = "macos")]
+const INSTALLER_EXECUTABLE: &str = "/System/Library/CoreServices/Installer.app/Contents/MacOS/Installer";
 fn now()->u64 {std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64}
 #[derive(Clone,Debug,PartialEq,Eq,Serialize)]
 pub(super) struct Identity {pub pid:i32,pub started:u64,pub executable:String,pub uid:u32}
@@ -36,6 +40,9 @@ pub(super) struct Script {
     pub responsible:Option<Node>,
     pub chain_note:String,pub first_seen:u64,pub last_seen:u64,pub running:bool,
 }
+fn is_script(executable: &str) -> bool {
+    matches!(executable, "/usr/bin/osascript" | "/usr/bin/automator")
+}
 #[derive(Clone,Debug,PartialEq)]
 pub(super) struct Window {pub id:u32,pub owner:Identity,pub center:Option<(f64,f64)>,pub request_app:Option<String>,pub administrator_label:Option<String>}
 impl Window {fn key(&self)->String {format!("{}:{}:{}",self.id,self.owner.pid,self.owner.started)}}
@@ -48,6 +55,13 @@ struct Administrator {
     at: u64,
     status: &'static str,
 }
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VerifiedLaunch {
+    record_id: String,
+    launcher_name: String,
+    chain: Vec<Node>,
+}
 #[derive(Clone,Serialize)]
 #[serde(rename_all="camelCase")]
 struct Observation {
@@ -57,6 +71,7 @@ struct Observation {
     request_app: Option<String>,
     administrator_label: Option<String>,
     administrator: Option<Administrator>,
+    verified_launch: Option<VerifiedLaunch>,
     #[serde(skip)]
     ended_at: Option<u64>,
     // Frozen evidence from the beginning of this window episode. Later scripts
@@ -67,9 +82,12 @@ impl Observation {
     fn administrator_name(&self) -> Option<&str> {
         self.administrator.as_ref().map(|record| record.name.as_str()).or(self.administrator_label.as_deref())
     }
+    fn launcher_name(&self) -> Option<&str> {
+        self.verified_launch.as_ref().map(|launch| launch.launcher_name.as_str())
+    }
 }
 #[derive(Default)]
-struct History {scripts:Vec<Script>,events:Vec<Observation>,active:HashMap<String,String>,serial:u64}
+struct History {processes:Vec<Script>,events:Vec<Observation>,active:HashMap<String,String>,serial:u64}
 impl History {
     #[cfg(target_os="macos")]
     fn skip_labels(&self, at: u64) -> HashSet<String> {
@@ -80,21 +98,26 @@ impl History {
         }).collect()
     }
     fn prune(&mut self,at:u64){
-        self.scripts.retain(|r|r.running||at.saturating_sub(r.last_seen)<=RETAIN);self.scripts.truncate(LIMIT);
+        self.processes.retain(|r|r.running||at.saturating_sub(r.last_seen)<=RETAIN);self.processes.truncate(LIMIT);
         self.events.retain(|r|r.visible||at.saturating_sub(r.last_seen)<=RETAIN);self.events.truncate(LIMIT);
         let retained:HashSet<_>=self.events.iter().map(|e|e.id.as_str()).collect();self.active.retain(|_,id|retained.contains(id.as_str()));
     }
-    fn pause(&mut self,at:u64){self.active.clear();for s in &mut self.scripts{s.running=false;}for e in &mut self.events{e.visible=false;}self.prune(at);}
-    fn observe(&mut self,mut scripts:Vec<Script>,windows:Option<Vec<Window>>,at:u64)->Vec<Observation>{
-        for record in &mut self.scripts {record.running=false;}
-        for mut record in scripts.drain(..).take(LIMIT){
-            if let Some(previous)=self.scripts.iter_mut().find(|s|s.id==record.id){
-                record.first_seen=previous.first_seen;
-                if record.source.is_none()&&previous.source.is_some(){record.source=previous.source.clone();record.chain=previous.chain.clone();record.chain_note="保留此前核验的启动链；当前父链已不完整。".into();}
-                *previous=record;
-            }else{self.scripts.push(record);}
+    fn pause(&mut self,at:u64){self.active.clear();for s in &mut self.processes{s.running=false;}for e in &mut self.events{e.visible=false;}self.prune(at);}
+    fn observe(&mut self, processes: Option<Vec<Script>>, windows:Option<Vec<Window>>,at:u64)->Vec<Observation>{
+        // A failed scan retains the last sample without moving its timestamp forward.
+        if let Some(processes) = processes {
+            for record in &mut self.processes {record.running=false;}
+            for mut record in processes.into_iter().take(LIMIT){
+                if let Some(previous)=self.processes.iter_mut().find(|s|s.id==record.id){
+                    record.first_seen=previous.first_seen;
+                    if record.source.is_none() && (previous.source.is_some() || previous.chain.len() > record.chain.len()) {
+                        record.source=previous.source.clone();record.chain=previous.chain.clone();record.chain_note="保留此前核验的启动链；当前父链已不完整。".into();
+                    }
+                    *previous=record;
+                }else{self.processes.push(record);}
+            }
+            self.processes.sort_by_key(|s|(std::cmp::Reverse(s.running),std::cmp::Reverse(s.last_seen),std::cmp::Reverse(s.process.identity.started)));
         }
-        self.scripts.sort_by_key(|s|(std::cmp::Reverse(s.running),std::cmp::Reverse(s.last_seen),std::cmp::Reverse(s.process.identity.started)));
         let mut fresh=vec![];
         if let Some(windows)=windows {
             let mut active=HashMap::new();
@@ -116,8 +139,8 @@ impl History {
                 }
                 self.serial+=1;
                 let id=format!("auth-{:x}",Sha256::digest(format!("{key}:{at}:{}",self.serial)));
-                let candidates:Vec<_>=self.scripts.iter().filter(|s|at.saturating_sub(s.last_seen)<=2000&&s.process.identity.started/1000<=at).cloned().collect();
-                let event=Observation{id:id.clone(),window_id:window.id,owner:window.owner,first_seen:at,last_seen:at,visible:true,center:window.center,request_app:window.request_app,administrator_label:window.administrator_label,administrator:None,ended_at:None,candidate_count:candidates.len(),candidates:candidates.into_iter().take(8).collect()};
+                let candidates:Vec<_>=self.processes.iter().filter(|s|is_script(&s.process.identity.executable)&&at.saturating_sub(s.last_seen)<=2000&&s.process.identity.started/1000<=at).cloned().collect();
+                let event=Observation{id:id.clone(),window_id:window.id,owner:window.owner,first_seen:at,last_seen:at,visible:true,center:window.center,request_app:window.request_app,administrator_label:window.administrator_label,administrator:None,verified_launch:None,ended_at:None,candidate_count:candidates.len(),candidates:candidates.into_iter().take(8).collect()};
                 self.events.insert(0,event.clone());fresh.push(event);active.insert(key,id);
             }
             self.active=active;
@@ -134,8 +157,10 @@ fn snapshot(state:&Observer)->Value {
         "candidateCount": event.candidate_count, "requestApp": event.request_app,
         "administratorName": event.administrator_name(),
         "administratorAt": event.administrator.as_ref().map(|record| record.at),
+        "launcherName": event.launcher_name(),
     })).collect::<Vec<_>>();
-    json!({"supported":cfg!(target_os="macos"),"enabled":state.enabled,"keychainNames":state.keychain_names,"available":state.available,"at":state.at,"revision":state.revision,"interval":1,"retentionMinutes":30,"limit":LIMIT,"records":state.history.scripts,"observations":observations,"error":state.error})
+    let scripts: Vec<_> = state.history.processes.iter().filter(|record| is_script(&record.process.identity.executable)).collect();
+    json!({"supported":cfg!(target_os="macos"),"enabled":state.enabled,"keychainNames":state.keychain_names,"available":state.available,"at":state.at,"revision":state.revision,"interval":1,"retentionMinutes":30,"limit":LIMIT,"records":scripts,"observations":observations,"error":state.error})
 }
 pub(crate) fn handles(method:&str)->bool {matches!(method,"script_observer_status"|"script_observer_config"|"script_observer_event"|"script_observer_replay")}
 pub(crate) async fn call(window: &tauri::WebviewWindow, method: &str, params: &Value) -> Result<Value, String> {
@@ -196,7 +221,7 @@ fn alert_content(event: &Observation, preview: bool) -> Value {
     names.sort_unstable();
     names.dedup();
     names.truncate(2);
-    json!({"id": event.id, "sourceNames": names.join("、"), "requestApp":event.request_app, "administratorName":event.administrator_name(), "preview": preview})
+    json!({"id": event.id, "sourceNames": names.join("、"), "requestApp":event.request_app, "administratorName":event.administrator_name(), "launcherName":event.launcher_name(), "preview": preview})
 }
 
 #[cfg(target_os = "macos")]
@@ -222,7 +247,7 @@ impl AdministratorLookup {
             let (started_generation, job) = self.job.take().unwrap();
             if let Ok(Some(records)) = tauri::async_runtime::block_on(job) {
                 if started_generation == generation {
-                    administrator::enrich(&mut history.events, &records);
+                    administrator::enrich(&mut history.events, &history.processes, &records);
                 }
             }
         }
@@ -281,7 +306,6 @@ pub(crate) fn start(app:&tauri::AppHandle,root:PathBuf){
             if s.enabled&&s.available&&s.generation==generation {
                 let (scripts,windows,error)=scan;
                         s.at=at;s.revision+=1;s.error=error;
-                        let scripts=scripts.unwrap_or_else(||s.history.scripts.clone());
                         let events=s.history.observe(scripts,windows,at);
                         #[cfg(target_os = "macos")]
                         administrator.update(&mut s.history, generation, at);
@@ -372,32 +396,32 @@ mod tests {
     fn script(pid:i32,at:u64)->Script{let identity=Identity{pid,started:at*1000,uid:501,executable:"/usr/bin/osascript".into()};Script{id:format!("{pid}-{at}"),process:Node{identity,name:"osascript".into(),app_path:None},chain:vec![],source:None,responsible:None,chain_note:String::new(),first_seen:at,last_seen:at,running:true}}
     #[test]
     fn windows_are_episodes_not_sampling_notifications_and_pid_reuse_is_distinct(){
-        let mut h=History::default();assert_eq!(h.observe(vec![script(3,100)],Some(vec![window(1,1)]),100).len(),1);
-        assert!(h.observe(vec![script(3,100)],Some(vec![window(1,1)]),200).is_empty());
-        assert!(h.observe(vec![],None,300).is_empty());assert!(h.events[0].visible,"unavailable window metadata is not proof of dismissal");
-        assert_eq!(h.observe(vec![],Some(vec![window(1,2)]),400).len(),1);
-        h.observe(vec![],Some(vec![]),500);assert_eq!(h.observe(vec![],Some(vec![window(1,2)]),600).len(),1);
+        let mut h=History::default();assert_eq!(h.observe(Some(vec![script(3,100)]),Some(vec![window(1,1)]),100).len(),1);
+        assert!(h.observe(Some(vec![script(3,100)]),Some(vec![window(1,1)]),200).is_empty());
+        assert!(h.observe(Some(vec![]),None,300).is_empty());assert!(h.events[0].visible,"unavailable window metadata is not proof of dismissal");
+        assert_eq!(h.observe(Some(vec![]),Some(vec![window(1,2)]),400).len(),1);
+        h.observe(Some(vec![]),Some(vec![]),500);assert_eq!(h.observe(Some(vec![]),Some(vec![window(1,2)]),600).len(),1);
     }
     #[test]
     fn evidence_is_frozen_bounded_and_expires_without_expanding_action_scope(){
-        let mut h=History::default();h.observe(vec![script(1,100)],Some(vec![window(1,1)]),100);
-        h.observe(vec![script(2,200)],Some(vec![window(1,1)]),200);assert_eq!(h.events[0].candidates[0].process.identity.pid,1);
+        let mut h=History::default();h.observe(Some(vec![script(1,100)]),Some(vec![window(1,1)]),100);
+        h.observe(Some(vec![script(2,200)]),Some(vec![window(1,1)]),200);assert_eq!(h.events[0].candidates[0].process.identity.pid,1);
         assert_eq!(alert_content(&h.events[0], false)["sourceNames"], "");
-        for i in 2..150{h.observe(vec![script(i,i as u64)],Some(vec![window(i as u32,1)]),i as u64);}
-        assert!(h.scripts.len()<=LIMIT&&h.events.len()<=LIMIT);
-        h.observe(vec![],Some(vec![]),RETAIN+1000);assert!(h.scripts.is_empty()&&h.events.is_empty());
+        for i in 2..150{h.observe(Some(vec![script(i,i as u64)]),Some(vec![window(i as u32,1)]),i as u64);}
+        assert!(h.processes.len()<=LIMIT&&h.events.len()<=LIMIT);
+        h.observe(Some(vec![]),Some(vec![]),RETAIN+1000);assert!(h.processes.is_empty()&&h.events.is_empty());
     }
     #[test]
     fn a_late_keychain_label_enriches_only_its_own_episode() {
         let mut history = History::default();
         let initial = window(1, 1);
-        history.observe(vec![script(1, 100)], Some(vec![initial.clone()]), 100);
+        history.observe(Some(vec![script(1, 100)]), Some(vec![initial.clone()]), 100);
         let mut identified = initial.clone();
         identified.request_app = Some("Arc".into());
-        assert!(history.observe(vec![], Some(vec![identified]), 1_100).is_empty());
+        assert!(history.observe(Some(vec![]), Some(vec![identified]), 1_100).is_empty());
         assert_eq!(alert_content(&history.events[0], false)["requestApp"], "Arc");
         assert_eq!(history.events[0].candidates.len(), 1);
-        history.observe(vec![], Some(vec![window(1, 2)]), 2_100);
+        history.observe(Some(vec![]), Some(vec![window(1, 2)]), 2_100);
         assert!(history.events[0].request_app.is_none());
     }
 }

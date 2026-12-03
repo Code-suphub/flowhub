@@ -62,7 +62,18 @@ fn administrator_name(label: &str) -> Option<&str> {
             return clean_name(name);
         }
     }
-    label.strip_suffix("想進行變更。").and_then(clean_name)
+    if let Some(name) = label.strip_suffix("想進行變更。") {
+        return clean_name(name);
+    }
+
+    // The installation prompt can include the instruction in the same static label.
+    let (name, instruction) = label
+        .strip_prefix('“')?
+        .split_once("”正在尝试安装新软件。")?;
+    match instruction.trim() {
+        "" | "输入密码允许此操作。" => clean_name(name),
+        _ => None,
+    }
 }
 
 #[derive(Default)]
@@ -184,6 +195,24 @@ mod tests {
         assert_eq!(administrator_name("sfltool wants to make changes."), Some("sfltool"));
         assert_eq!(administrator_name("“FlowHub”想要进行更改。"), Some("FlowHub"));
         assert_eq!(administrator_name("Arc wants to use your keychain."), None);
+    }
+
+    #[test]
+    fn identifies_the_reported_name_in_the_chinese_installation_prompt() {
+        for label in [
+            "“安装器”正在尝试安装新软件。",
+            "“安装器”正在尝试安装新软件。\n\n输入密码允许此操作。",
+        ] {
+            assert_eq!(administrator_name(label), Some("安装器"));
+        }
+        for label in [
+            "输入密码允许此操作。",
+            "安装器正在尝试安装新软件。",
+            "“”正在尝试安装新软件。",
+            "“安装器”正在尝试安装新软件。额外说明。",
+        ] {
+            assert_eq!(administrator_name(label), None);
+        }
     }
 
     #[test]

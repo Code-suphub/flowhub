@@ -1,4 +1,4 @@
-use super::{Identity,Node,Script,Source,Window};
+use super::{is_script, Identity, Node, Script, Source, Window, INSTALLER_EXECUTABLE};
 use core_foundation::{array::CFArray,base::{CFType,TCFType},dictionary::CFDictionary,number::CFNumber,string::{CFString,CFStringRef}};
 use core_graphics::geometry::{CGPoint, CGRect, CGSize};
 use core_graphics::window::{CGWindowListCopyWindowInfo,kCGNullWindowID,kCGWindowListOptionOnScreenOnly,kCGWindowListExcludeDesktopElements,kCGWindowOwnerPID,kCGWindowNumber,kCGWindowBounds,kCGWindowAlpha};
@@ -20,22 +20,22 @@ fn node(identity:Identity)->Node{
     let app_path=identity.executable.find(".app/").map(|end|identity.executable[..end+4].to_string());
     let name=identity.executable.rsplit('/').next().unwrap_or("进程").to_string();Node{identity,name,app_path}
 }
-fn script(identity:Identity,mut parent:i32,at:u64)->Option<Script>{
+fn process_chain(identity:Identity,mut parent:i32,at:u64)->Option<Script>{
     let mut chain=vec![node(identity.clone())];let mut visited=HashSet::from([identity.pid]);let mut note=String::new();
-    while parent>1&&chain.len()<16&&chain.last()?.app_path.is_none(){
+    while parent>1&&chain.len()<16&&(chain.len()==1||chain.last()?.app_path.is_none()){
         let Some((id,next))=process(parent) else{note="部分父进程不可读取，启动链不完整。".into();break;};
         let current=&chain.last()?.identity;
         if id.uid!=identity.uid||id.started==0||id.started>current.started||!visited.insert(id.pid)||process(current.pid)?.1!=id.pid{note="父链身份或用户边界无法核验，已停止追溯。".into();break;}
         chain.push(node(id));parent=next;
     }
     if chain.len()==16{note="启动链已达到 16 层上限。".into();}
-    if parent<=1&&chain.last()?.app_path.is_none(){note="父链到达 launchd，更早的来源不可追溯。".into();}
+    if parent<=1&&(chain.len()==1||chain.last()?.app_path.is_none()){note="父链到达 launchd，更早的来源不可追溯。".into();}
     if process(identity.pid)?.0!=identity||chain.iter().any(|n|process(n.identity.pid).as_ref().map(|p|&p.0)!=Some(&n.identity)){return None;}
-    let source=chain.iter().find_map(|n|n.app_path.as_ref()).map(|path|Source{name:path.rsplit('/').next().unwrap_or(path).trim_end_matches(".app").into(),app_path:path.clone(),evidence:"已核验脚本当前父进程链；与认证窗口的关系仅为同时段线索".into()});
+    let source=chain.iter().skip(1).find_map(|n|n.app_path.as_ref()).map(|path|Source{name:path.rsplit('/').next().unwrap_or(path).trim_end_matches(".app").into(),app_path:path.clone(),evidence:"已核验脚本当前父进程链；与认证窗口的关系仅为同时段线索".into()});
     chain.reverse();
     Some(Script{id:format!("script-{:x}",Sha256::digest(format!("{}:{}:{}:{}",identity.pid,identity.started,identity.uid,identity.executable))),process:node(identity),chain,source,responsible:None,chain_note:note,first_seen:at,last_seen:at,running:true})
 }
-fn scripts(at:u64)->Result<Vec<Script>,String>{
+fn processes(at:u64)->Result<Vec<Script>,String>{
     let count=unsafe{libc::proc_listallpids(std::ptr::null_mut(),0)};if count<=0{return Err("脚本进程枚举暂不可用。".into());}
     let mut pids=vec![0i32;(count as usize+256).min(65536)];let size=unsafe{libc::proc_listallpids(pids.as_mut_ptr().cast(),(pids.len()*size_of::<i32>()) as i32)};
     if size<=0{return Err("脚本进程枚举暂不可用。".into());}
@@ -43,8 +43,8 @@ fn scripts(at:u64)->Result<Vec<Script>,String>{
     for pid in pids {
         if Instant::now()>=deadline{return Err("脚本观察本轮超过时间预算，保留此前记录。".into());}
         let Some((id,parent))=process(pid)else{continue;};
-        if id.uid==uid&&matches!(id.executable.as_str(),"/usr/bin/osascript"|"/usr/bin/automator"){
-            if let Some(record)=script(id,parent,at){result.push(record);if result.len()==64{break;}}
+        if id.uid==uid&&(is_script(&id.executable)||id.executable==INSTALLER_EXECUTABLE){
+            if let Some(record)=process_chain(id,parent,at){result.push(record);if result.len()==64{break;}}
         }
     }
     Ok(result)
@@ -130,7 +130,7 @@ pub(super) fn present_alert(
     Ok(())
 }
 pub(super) fn scan(at:u64,skip_labels:&HashSet<String>,keychain_names:bool)->(Option<Vec<Script>>,Option<Vec<Window>>,Option<String>){
-    let scripts=scripts(at);let windows=windows(skip_labels,keychain_names);let error=if let Err(error)=&scripts {Some(error.clone())}else if windows.is_none(){Some("系统认证窗口元数据暂不可用；仍可查看脚本活动，未推断弹窗来源。".into())}else{None};(scripts.ok(),windows,error)
+    let processes=processes(at);let windows=windows(skip_labels,keychain_names);let error=if let Err(error)=&processes {Some(error.clone())}else if windows.is_none(){Some("系统认证窗口元数据暂不可用；仍可查看脚本活动，未推断弹窗来源。".into())}else{None};(processes.ok(),windows,error)
 }
 #[cfg(test)]
 mod tests {

@@ -1,4 +1,4 @@
-use super::{Administrator, Observation};
+use super::{Administrator, Observation, Script, VerifiedLaunch, INSTALLER_BUNDLE, INSTALLER_EXECUTABLE};
 use regex::Regex;
 use serde::Deserialize;
 use std::{collections::HashMap, process::Stdio, sync::LazyLock, time::Duration};
@@ -9,7 +9,9 @@ const PREDICATE: &str = r#"process == "authd" AND subsystem == "com.apple.Author
     (eventMessage BEGINSWITH "Validating session owner " OR
     (eventMessage BEGINSWITH "engine " AND eventMessage CONTAINS ": running mechanism builtin:authenticate (") OR
     eventMessage CONTAINS "authorizing right 'system.privilege.admin'" OR
-    eventMessage CONTAINS "to authorize right 'system.privilege.admin'")"#;
+    eventMessage CONTAINS "to authorize right 'system.privilege.admin'" OR
+    eventMessage CONTAINS "authorizing right 'system.install.software'" OR
+    eventMessage CONTAINS "to authorize right 'system.install.software'")"#;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,20 +25,20 @@ struct LogEntry {
 
 #[derive(Default)]
 pub(super) struct Transaction {
-    session: Option<(u32, u64)>,
+    session: Option<(u32, u64, String)>,
     prompt: Option<u64>,
-    result: Option<Administrator>,
+    results: HashMap<String, Administrator>,
 }
 
 static SESSION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^Validating session owner .+ \((\d+)\) for system\.privilege\.admin \(engine (\d+)\)$").unwrap()
+    Regex::new(r"^Validating session owner .+ \((\d+)\) for (system\.privilege\.admin|system\.install\.software) \(engine (\d+)\)$").unwrap()
 });
 static PROMPT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^engine (\d+): running mechanism builtin:authenticate \(\d+ of \d+\)$").unwrap()
 });
 static RESULT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r"^(Succeeded authorizing|Failed to authorize|Failed authorizing) right 'system\.privilege\.admin'",
+        r"^(Succeeded authorizing|Failed to authorize|Failed authorizing) right '(system\.privilege\.admin|system\.install\.software)'",
         r" by client '/[^'\r\n]+' \[\d+\] for authorization created by '(/[^'\r\n]+)' \[(\d+)\]",
         r" \(\d+,\d+\)(?: \((-?\d+)\))? \(engine (\d+)\)$"
     )).unwrap()
@@ -63,30 +65,30 @@ fn parse(bytes: &[u8]) -> Vec<Transaction> {
         let Ok(timestamp) = chrono::DateTime::parse_from_str(&entry.timestamp, "%Y-%m-%d %H:%M:%S%.f%z") else { continue };
         let Ok(at) = u64::try_from(timestamp.timestamp_millis()) else { continue };
         if let Some(fields) = SESSION.captures(&entry.event_message) {
-            if let (Ok(uid), Ok(engine)) = (fields[1].parse(), fields[2].parse()) {
-                transactions.entry((entry.process_id, engine)).or_default().session.get_or_insert((uid, at));
+            if let (Ok(uid), Ok(engine)) = (fields[1].parse(), fields[3].parse()) {
+                transactions.entry((entry.process_id, engine)).or_default().session.get_or_insert((uid, at, fields[2].into()));
             }
         } else if let Some(fields) = PROMPT.captures(&entry.event_message) {
             if let Ok(engine) = fields[1].parse() {
                 transactions.entry((entry.process_id, engine)).or_default().prompt.get_or_insert(at);
             }
         } else if let Some(fields) = RESULT.captures(&entry.event_message) {
-            let path = &fields[2];
+            let path = &fields[3];
             let process_name = name(path);
-            let (Ok(pid), Ok(engine)) = (fields[3].parse(), fields[5].parse()) else { continue };
+            let (Ok(pid), Ok(engine)) = (fields[4].parse(), fields[6].parse()) else { continue };
             if pid <= 1 || path.len() > 4096 || path.chars().any(char::is_control)
                 || process_name.is_empty() || process_name.len() > 240
             {
                 continue;
             }
-            let code = fields.get(4).and_then(|code| code.as_str().parse::<i32>().ok());
+            let code = fields.get(5).and_then(|code| code.as_str().parse::<i32>().ok());
             let status = match (&fields[1], code) {
                 ("Succeeded authorizing", None) => "granted",
                 ("Failed to authorize" | "Failed authorizing", Some(-60006)) => "canceled",
                 ("Failed to authorize" | "Failed authorizing", Some(code)) if code != 0 => "failed",
                 _ => continue,
             };
-            transactions.entry((entry.process_id, engine)).or_default().result.get_or_insert(
+            transactions.entry((entry.process_id, engine)).or_default().results.entry(fields[2].into()).or_insert(
                 Administrator { name: process_name.into(), pid, path: path.into(), at, status }
             );
         }
@@ -95,19 +97,40 @@ fn parse(bytes: &[u8]) -> Vec<Transaction> {
 }
 
 fn could_match(transaction: &Transaction, event: &Observation) -> bool {
-    let Some((uid, session_at)) = transaction.session else { return false };
+    let Some((uid, session_at, _)) = transaction.session.as_ref() else { return false };
     let Some(prompt) = transaction.prompt else { return false };
     let launched = event.owner.started / 1000;
     event.request_app.is_none()
-        && event.owner.uid == uid
+        && event.owner.uid == *uid
         && launched != 0
         && event.first_seen.abs_diff(launched) <= 3_000
-        && session_at <= prompt
+        && *session_at <= prompt
         && session_at.abs_diff(launched) <= 1_000
         && prompt.abs_diff(launched) <= 1_500
 }
 
-pub(super) fn enrich(events: &mut [Observation], transactions: &[Transaction]) {
+fn verified_launch(event: &Observation, records: &[Script], result: &Administrator, prompt: u64) -> Option<VerifiedLaunch> {
+    let executable = if result.path == INSTALLER_BUNDLE { INSTALLER_EXECUTABLE } else { &result.path };
+    // Use the newest sampled generation that could have existed at the result.
+    // A generation first launched after the prompt cannot explain that prompt.
+    let record = records.iter().chain(&event.candidates)
+        .filter(|record| {
+            let id = &record.process.identity;
+            id.uid == event.owner.uid && id.pid == result.pid && id.started / 1_000 <= result.at
+        })
+        .max_by_key(|record| (record.process.identity.started, record.last_seen))?;
+    let id = &record.process.identity;
+    if id.executable != executable || id.started == 0 || id.started / 1_000 > prompt
+        || record.first_seen > result.at || record.last_seen < result.at.saturating_sub(2_000)
+        || record.chain.len() < 2
+    {
+        return None;
+    }
+    let launcher = record.chain.first()?;
+    Some(VerifiedLaunch { record_id: record.id.clone(), launcher_name: name(&launcher.identity.executable).into(), chain: record.chain.clone() })
+}
+
+pub(super) fn enrich(events: &mut [Observation], records: &[Script], transactions: &[Transaction]) {
     let mut matches = Vec::new();
     for (index, event) in events.iter().enumerate() {
         let Some(ended_at) = event.ended_at else { continue };
@@ -121,16 +144,18 @@ pub(super) fn enrich(events: &mut [Observation], transactions: &[Transaction]) {
         {
             continue;
         }
-        let Some(result) = &transaction.result else { continue };
-        if result.at >= transaction.prompt.unwrap_or(u64::MAX)
+        let (Some((_, _, right)), Some(prompt)) = (&transaction.session, transaction.prompt) else { continue };
+        let Some(result) = transaction.results.get(right) else { continue };
+        if result.at >= prompt
             && result.at >= event.last_seen.saturating_sub(250)
             && result.at <= ended_at.saturating_add(1_000)
         {
-            matches.push((index, result.clone()));
+            matches.push((index, result.clone(), verified_launch(event, records, result, prompt)));
         }
     }
-    for (index, result) in matches {
+    for (index, result, launch) in matches {
         events[index].administrator = Some(result);
+        events[index].verified_launch = launch;
     }
 }
 
@@ -158,14 +183,19 @@ pub(super) async fn read(start: u64, end: u64) -> Option<Vec<Transaction>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plugin::script_observer::{History, Identity, Window};
+    use crate::plugin::script_observer::{History, Identity, Node, Window};
     use serde_json::json;
 
     const LAUNCHED: u64 = 1_795_004_572_227;
 
     fn logs(result: &str, extra: &[(&str, &str)]) -> Vec<Transaction> {
+        logs_for_right("system.privilege.admin", result, extra)
+    }
+
+    fn logs_for_right(right: &str, result: &str, extra: &[(&str, &str)]) -> Vec<Transaction> {
+        let session = format!("Validating session owner test (501) for {right} (engine 27776)");
         let rows = [
-            ("20:22:52.183612", "Validating session owner test (501) for system.privilege.admin (engine 27776)"),
+            ("20:22:52.183612", session.as_str()),
             ("20:22:52.365345", "engine 27776: running mechanism builtin:authenticate (1 of 3)"),
             ("20:22:57.295365", result),
             ("20:22:57.330000", "Succeeded authorizing right 'system.privilege.admin' by client '/System/Library/CoreServices/Example' [13120] for authorization created by '/usr/bin/sfltool' [25277] (2,0) (engine 27777)"),
@@ -196,16 +226,16 @@ mod tests {
             request_app: None,
             administrator_label: None,
         }).collect::<Vec<_>>();
-        history.observe(vec![], Some(windows.clone()), LAUNCHED + 400);
-        history.observe(vec![], Some(windows), LAUNCHED + 4_600);
-        history.observe(vec![], Some(vec![]), LAUNCHED + 5_600);
+        history.observe(Some(vec![]), Some(windows.clone()), LAUNCHED + 400);
+        history.observe(Some(vec![]), Some(windows), LAUNCHED + 4_600);
+        history.observe(Some(vec![]), Some(vec![]), LAUNCHED + 5_600);
         history
     }
 
     #[test]
     fn post_prompt_result_attributes_the_original_requester() {
         let mut history = history(1, 501);
-        enrich(&mut history.events, &logs(GRANTED, &[]));
+        enrich(&mut history.events, &[], &logs(GRANTED, &[]));
         let source = history.events[0].administrator.as_ref().unwrap();
         assert_eq!((source.name.as_str(), source.pid, source.status), ("sfltool", 25277, "granted"));
         assert_eq!(source.path, "/usr/bin/sfltool");
@@ -214,7 +244,7 @@ mod tests {
     #[test]
     fn a_canceled_prompt_keeps_the_requester_and_records_the_result() {
         let mut history = history(1, 501);
-        enrich(&mut history.events, &logs(CANCELED, &[]));
+        enrich(&mut history.events, &[], &logs(CANCELED, &[]));
         let source = history.events[0].administrator.as_ref().unwrap();
         assert_eq!((source.name.as_str(), source.pid, source.status), ("flowhub-auth-probe", 2903, "canceled"));
     }
@@ -230,8 +260,62 @@ mod tests {
             (history(2, 501), logs(GRANTED, &[])),
             (history(1, 502), logs(GRANTED, &[])),
         ] {
-            enrich(&mut history.events, &records);
+            enrich(&mut history.events, &[], &records);
             assert!(history.events.iter().all(|event| event.administrator.is_none()));
         }
+    }
+
+    fn captured_process(executable: &str) -> Script {
+        let process = Node {
+            identity: Identity { pid: 13719, uid: 501, started: (LAUNCHED - 50) * 1_000, executable: executable.into() },
+            name: name(executable).into(),
+            app_path: None,
+        };
+        let application = Node {
+            identity: Identity { pid: 9000, uid: 501, started: (LAUNCHED - 800) * 1_000, executable: "/Applications/FlClash.app/Contents/MacOS/FlClash".into() },
+            name: "FlClash".into(),
+            app_path: Some("/Applications/FlClash.app".into()),
+        };
+        Script { id: "captured".into(), chain: vec![application, process.clone()], process, source: None, responsible: None, chain_note: String::new(), first_seen: LAUNCHED + 400, last_seen: LAUNCHED + 4_600, running: false }
+    }
+
+    #[test]
+    fn links_the_verified_requester_to_its_captured_parents() {
+        let result = "Succeeded authorizing right 'system.privilege.admin' by client '/usr/bin/osascript' [13719] for authorization created by '/usr/bin/osascript' [13719] (3,0) (engine 27776)";
+        let records = [captured_process("/usr/bin/osascript")];
+        let mut history = history(1, 501);
+        enrich(&mut history.events, &records, &logs(result, &[]));
+        let event = &history.events[0];
+        assert_eq!(event.administrator_name(), Some("osascript"));
+        assert_eq!(event.launcher_name(), Some("FlClash"));
+        assert_eq!(event.verified_launch.as_ref().unwrap().chain[0].identity.pid, 9000);
+    }
+
+    #[test]
+    fn rejects_a_stale_path_or_pid_generation_without_losing_the_requester() {
+        let result = "Succeeded authorizing right 'system.privilege.admin' by client '/usr/bin/osascript' [13719] for authorization created by '/usr/bin/osascript' [13719] (3,0) (engine 27776)";
+        let verified = captured_process("/usr/bin/osascript");
+        let mut stale = verified.clone();
+        stale.last_seen = stale.first_seen;
+        let mut reused = verified.clone();
+        reused.process.identity.started = (LAUNCHED + 4_000) * 1_000;
+        for records in [vec![stale], vec![captured_process("/usr/bin/automator")], vec![verified, reused]] {
+            let mut history = history(1, 501);
+            enrich(&mut history.events, &records, &logs(result, &[]));
+            assert_eq!(history.events[0].administrator_name(), Some("osascript"));
+            assert!(history.events[0].verified_launch.is_none());
+        }
+    }
+
+    #[test]
+    fn recognizes_the_installer_right_and_matches_its_system_bundle_to_the_executable() {
+        let install = "Succeeded authorizing right 'system.install.software' by client '/System/Library/CoreServices/Installer.app' [13719] for authorization created by '/System/Library/CoreServices/Installer.app' [13719] (3,0) (engine 27776)";
+        let mut history = history(1, 501);
+        let records = [captured_process(INSTALLER_EXECUTABLE)];
+        enrich(&mut history.events, &records, &logs_for_right("system.install.software", GRANTED, &[]));
+        assert!(history.events[0].administrator.is_none());
+        enrich(&mut history.events, &records, &logs_for_right("system.install.software", install, &[("20:22:56.090000", GRANTED)]));
+        assert_eq!(history.events[0].administrator.as_ref().unwrap().path, INSTALLER_BUNDLE);
+        assert_eq!(history.events[0].launcher_name(), Some("FlClash"));
     }
 }

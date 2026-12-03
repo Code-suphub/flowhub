@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ShieldQuestion,X,ArrowUpRight} from 'lucide-react';
 import {Button} from '../shared/ui';
 import {invoke,nativeHost} from '../shared/native';
-type AlertContext = {sourceNames: string; requestApp?: string | null; administratorName?: string | null; preview: boolean};
+type AlertContext = {sourceNames: string; requestApp?: string | null; administratorName?: string | null; launcherName?: string | null; preview: boolean};
 export function ScriptAlert(){
   const [data,setData]=useState<AlertContext | null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const alive=useRef(true),pending=useRef(false);
@@ -19,8 +19,9 @@ export function ScriptAlert(){
     finally{pending.current=false;if(alive.current)setBusy(false);}
   }
   const isBrowser = !nativeHost();
+  const administrator = data?.launcherName && data.administratorName ? `${data.launcherName} → ${data.administratorName}` : data?.administratorName;
   const source = data?.requestApp ? ['钥匙串', data.requestApp]
-    : data?.administratorName ? ['管理员认证', data.administratorName]
+    : administrator ? ['管理员认证', administrator]
     : data?.sourceNames ? ['线索', data.sourceNames] : undefined;
   return <main className="fh-script-alert">
     <header>
