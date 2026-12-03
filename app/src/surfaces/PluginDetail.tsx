@@ -89,7 +89,11 @@ export function PluginDetail() {
     finally { actionPending.current = false; if (alive.current) setBusy(false); }
   }
   return <main className="fh-root fh-detail-page">
-    <header className="fh-detail-toolbar"><Button disabled={busy} onClick={() => void leave()}>返回画布</Button><h1>{title}</h1>{available ? <Button disabled={busy} onClick={() => void leave(true)}>关闭详情</Button> : <span className="fh-detail-preview">浏览器预览 · 只读</span>}</header>
+    {!available || notice ? <header className="fh-detail-toolbar">
+      <Button disabled={busy} onClick={() => void leave()}>返回画布</Button>
+      <h1>{title}</h1>
+      {available ? <Button disabled={busy} onClick={() => void leave(true)}>关闭详情</Button> : <span className="fh-detail-preview">浏览器预览 · 只读</span>}
+    </header> : null}
     {loading ? <p className="fh-detail-loading" role="status">正在加载详情…</p> : null}
     {notice ? <div className="fh-detail-error" role="alert"><p>{notice}</p><Button disabled={busy} onClick={() => { if (failureAction === 'load') setAttempt(value => value + 1); else void leave(failureAction === 'close'); }}>{failureAction === 'load' ? '重试加载' : failureAction === 'close' ? '重试关闭' : '重试返回'}</Button></div> : null}
     <iframe ref={frame} title={title} sandbox="allow-scripts" hidden={Boolean(notice) && failureAction === 'load'}/>
