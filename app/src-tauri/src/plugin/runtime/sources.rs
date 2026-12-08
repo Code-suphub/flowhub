@@ -282,20 +282,22 @@ mod tests{
     #[test]
     fn signed_bundle_extraction_preserves_only_declared_native_program_modes() {
         use std::os::unix::fs::PermissionsExt;
-        let directory = tempfile::tempdir().unwrap();
+        let directory = std::env::temp_dir().join(format!("plugin-modes-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+        std::fs::create_dir(&directory).unwrap();
         let bundle = json!({
             "schema": 2,
             "files": {"bin/run": "eA==", "bin/helper": "eA==", "bin/helper.jar": "eA=="},
             "executables": ["bin/run", "bin/helper"]
         });
-        unpack(bundle.to_string().as_bytes(), directory.path()).unwrap();
-        let mode = |name| std::fs::metadata(directory.path().join(name)).unwrap().permissions().mode() & 0o777;
+        unpack(bundle.to_string().as_bytes(), &directory).unwrap();
+        let mode = |name| std::fs::metadata(directory.join(name)).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode("bin/helper"), 0o700);
         assert_eq!(mode("bin/helper.jar"), 0o600);
 
         let outside_bin = json!({"schema":2,"files":{"ui/run":"eA=="},"executables":["ui/run"]});
-        assert!(unpack(outside_bin.to_string().as_bytes(), directory.path()).is_err());
-        assert!(!directory.path().join("ui/run").exists());
+        assert!(unpack(outside_bin.to_string().as_bytes(), &directory).is_err());
+        assert!(!directory.join("ui/run").exists());
+        std::fs::remove_dir_all(directory).unwrap();
     }
     #[test]
     fn updates_preserve_disabled_state_and_data_and_failed_commits_remove_staging(){
