@@ -159,13 +159,25 @@ fn unpack(bytes:&[u8],directory:&Path)->Result<(),String>{
     let bundle:Value=serde_json::from_slice(bytes).map_err(|_|"插件包不是有效 JSON")?;
     if bundle["schema"]!=2{return Err("插件包版本不支持".into());}
     let files=bundle["files"].as_object().ok_or("插件包缺少文件")?;if files.len()>2000{return Err("插件文件过多".into());}
+    let mut executables = std::collections::BTreeSet::new();
+    if let Some(value) = bundle.get("executables") {
+        let entries = value.as_array().ok_or("插件可执行文件列表格式无效")?;
+        for entry in entries {
+            let name = entry.as_str().ok_or("插件可执行文件路径无效")?;
+            if Path::new(name).parent() != Some(Path::new("bin")) || !files.contains_key(name) {
+                return Err("插件可执行文件须位于包内 bin 目录".into());
+            }
+            executables.insert(name);
+        }
+    }
     let mut total=0;
     for (name,encoded) in files{
         let relative=Path::new(name);if name.is_empty()||relative.components().any(|c|!matches!(c,std::path::Component::Normal(_))){return Err("插件包含有越界路径".into());}
         let bytes=base64::engine::general_purpose::STANDARD.decode(encoded.as_str().ok_or("插件文件编码无效")?).map_err(|_|"插件文件编码无效")?;
         total+=bytes.len();if total>128*1024*1024{return Err("插件解包超过 128 MiB".into());}
         let target=directory.join(relative);std::fs::create_dir_all(target.parent().unwrap()).map_err(|e|e.to_string())?;
-        let mut f=std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(target).map_err(|e|e.to_string())?;f.write_all(&bytes).map_err(|e|e.to_string())?;
+        let mode = if executables.contains(name.as_str()) { 0o700 } else { 0o600 };
+        let mut f=std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(target).map_err(|e|e.to_string())?;f.write_all(&bytes).map_err(|e|e.to_string())?;
     }Ok(())
 }
 pub(super) async fn api(rt:&Runtime,app:&tauri::AppHandle,action:&str,p:&Value,progress:Option<&tauri::ipc::Channel<Value>>)->Result<Value,String>{
@@ -267,6 +279,24 @@ pub(super) async fn api(rt:&Runtime,app:&tauri::AppHandle,action:&str,p:&Value,p
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn signed_bundle_extraction_preserves_only_declared_native_program_modes() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let bundle = json!({
+            "schema": 2,
+            "files": {"bin/run": "eA==", "bin/helper": "eA==", "bin/helper.jar": "eA=="},
+            "executables": ["bin/run", "bin/helper"]
+        });
+        unpack(bundle.to_string().as_bytes(), directory.path()).unwrap();
+        let mode = |name| std::fs::metadata(directory.path().join(name)).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode("bin/helper"), 0o700);
+        assert_eq!(mode("bin/helper.jar"), 0o600);
+
+        let outside_bin = json!({"schema":2,"files":{"ui/run":"eA=="},"executables":["ui/run"]});
+        assert!(unpack(outside_bin.to_string().as_bytes(), directory.path()).is_err());
+        assert!(!directory.path().join("ui/run").exists());
+    }
     #[test]
     fn updates_preserve_disabled_state_and_data_and_failed_commits_remove_staging(){
         let root=std::env::temp_dir().join(format!("plugin-update-test-{}",chrono::Utc::now().timestamp_nanos_opt().unwrap()));std::fs::create_dir_all(&root).unwrap();
