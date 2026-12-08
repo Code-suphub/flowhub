@@ -45,6 +45,29 @@ test('detail updates reuse the bridge and reject older reads and revisions',asyn
   s.w.dispatchEvent(new s.w.CustomEvent('flowhub:detail-context-changed'));await new Promise(resolve=>setTimeout(resolve,20));
   assert.equal(s.updates.length,1);assert.equal(frame.title,'最新详情');
 });
+test('a new detail target replaces the iframe while same-target updates preserve it',async t=>{
+  let current={...context(1),contentRevision:1};
+  const s=setup(t,{invoke:async()=>current});
+  await wait(()=>s.mounts.length===1);s.ready();await wait(()=>!s.w.document.querySelector('[role=status]'));
+  const oldFrame=s.mounts[0].frame,oldWindow=oldFrame.contentWindow;
+  current={...context(2,'第二个对象',{selection:{row:'b'}}),contentRevision:2};
+  s.w.dispatchEvent(new s.w.CustomEvent('flowhub:detail-context-changed'));
+  await wait(()=>s.mounts.length===2);
+  const nextFrame=s.mounts[1].frame;
+  assert.notEqual(nextFrame,oldFrame);
+  assert.equal(oldFrame.isConnected,false);
+  assert.equal(s.disposed.length,1);
+  assert.equal(s.mounts[1].context.config.selection.row,'b');
+  const nextToken=new URLSearchParams(new URL(nextFrame.src).hash.slice(1)).get('flowhubWidgetToken');
+  s.w.dispatchEvent(new s.w.MessageEvent('message',{source:oldWindow,data:{type:'flowhub:widget-ready',token:nextToken}}));
+  assert.ok(s.w.document.querySelector('[role=status]'));
+  s.ready();await wait(()=>!s.w.document.querySelector('[role=status]'));
+  current={...context(3,'第二个对象 · 更新',{selection:{row:'b'}}),contentRevision:2};
+  s.w.dispatchEvent(new s.w.CustomEvent('flowhub:detail-context-changed'));
+  await wait(()=>s.updates.length===1);
+  assert.equal(nextFrame,s.w.document.querySelector('iframe'));
+  assert.equal(s.mounts.length,2);
+});
 test('old readiness cannot clear a newer context failure, and retry disposes the previous bridge',async t=>{
   let reads=0;
   const s=setup(t,{invoke:async()=>{if(++reads===2)throw Error('context unavailable');return context(reads);}});await wait(()=>s.mounts.length===1);

@@ -338,7 +338,7 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         let id=&entry.request.plugin;
         let definition=app.state::<crate::plugin::runtime::Runtime>().widget(&id)?;
         let loaded=app.state::<crate::plugin::runtime::Runtime>().loaded_at(id).unwrap_or_default();
-        return Ok(json!({"plugin":id,"url":format!("flowhub-plugin://{}/{}?v={}",id,definition.detail,loaded),"context":entry.context,"revision":entry.revision,"source":{"boardId":entry.request.board_id,"cardId":entry.request.card_id}}));
+        return Ok(json!({"plugin":id,"url":format!("flowhub-plugin://{}/{}?v={}",id,definition.detail,loaded),"context":entry.context,"revision":entry.revision,"contentRevision":entry.content_revision,"source":{"boardId":entry.request.board_id,"cardId":entry.request.card_id}}));
     }
     if action=="detailReturn" || action=="detailClose" {
         let state=app.state::<State>();
@@ -658,7 +658,9 @@ async fn open_detail(app:tauri::AppHandle,request:detail::Request)->Result<(),St
                 })?;
                 w.set_title(&format!("{} · 详情",entry.request.title)).map_err(|e|e.to_string())?;
                 w.eval("window.dispatchEvent(new CustomEvent('flowhub:detail-context-changed'))").map_err(|e|e.to_string())?;
-                w.show().map_err(|e|e.to_string())?;w.set_focus().map_err(|e|e.to_string())?;
+                w.show().map_err(|e|e.to_string())?;
+                if w.is_minimized().unwrap_or(false) {w.unminimize().map_err(|e|e.to_string())?;}
+                w.set_focus().map_err(|e|e.to_string())?;
                 Ok(())
             })();
             let _=tx.send(result);

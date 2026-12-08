@@ -23,21 +23,9 @@ impl Request {
         validate_source(layout, &self.board_id, &self.card_id, &self.plugin)
     }
 
-    fn identity(&self) -> String {
-        // Missing selection and explicit null represent distinct targets. Canonicalize
-        // recursively rather than relying on serde_json's map implementation.
-        fn canonical(value: &Value) -> Value {
-            match value {
-                Value::Object(map) => {
-                    let sorted: std::collections::BTreeMap<_, _> = map.iter().map(|(k,v)| (k.clone(), canonical(v))).collect();
-                    json!(sorted)
-                }
-                Value::Array(items) => Value::Array(items.iter().map(canonical).collect()),
-                value => value.clone(),
-            }
-        }
-        json!([self.native_observer,self.board_id, self.card_id, self.plugin, self.config.get("selection").map(canonical)]).to_string()
-            + if self.config.get("selection").is_some() { ":selected" } else { ":card" }
+    fn same_content_target(&self, next: &Self) -> bool {
+        self.board_id == next.board_id && self.card_id == next.card_id
+            && self.config.get("selection") == next.config.get("selection")
     }
 }
 
@@ -48,10 +36,10 @@ pub(super) fn validate_source(layout: &super::Layout, board: &str, card: &str, p
 
 #[derive(Clone)]
 pub(super) struct Entry {
-    identity: String,
     pub request: Request,
     pub context: Value,
     pub revision: u64,
+    pub content_revision: u64,
     ready: tokio::sync::watch::Sender<bool>,
 }
 
@@ -73,7 +61,7 @@ pub(super) enum Reservation {
 #[derive(Default)]
 pub(super) struct Registry {
     entries: HashMap<String, Entry>,
-    identities: HashMap<String, String>,
+    windows: HashMap<(bool, String), String>,
     serial: u64,
 }
 
@@ -92,10 +80,14 @@ impl Registry {
     }
 
     pub fn reserve(&mut self, request: Request, snapshot: Value) -> Reservation {
-        let identity = request.identity();
+        // The script observer has its own return behavior and window lifecycle.
+        let key = (request.native_observer, request.plugin.clone());
         let context = json!({"config":request.config,"title":request.title,"snapshot":snapshot});
-        if let Some(label) = self.identities.get(&identity) {
-            let entry = self.entries.get_mut(label).expect("registered identity");
+        if let Some(label) = self.windows.get(&key) {
+            let entry = self.entries.get_mut(label).expect("registered detail window");
+            if !entry.request.same_content_target(&request) {
+                entry.content_revision += 1;
+            }
             entry.request = request;
             entry.context = context;
             entry.revision += 1;
@@ -104,8 +96,8 @@ impl Registry {
         self.serial += 1;
         let label = format!("widget-detail-{}", self.serial);
         let (ready, _) = tokio::sync::watch::channel(false);
-        self.entries.insert(label.clone(), Entry { identity: identity.clone(), request, context, revision: 1, ready });
-        self.identities.insert(identity, label.clone());
+        self.entries.insert(label.clone(), Entry { request, context, revision: 1, content_revision: 1, ready });
+        self.windows.insert(key, label.clone());
         Reservation::Create(label)
     }
 
@@ -116,7 +108,7 @@ impl Registry {
 
     pub fn remove(&mut self, label: &str) {
         if let Some(entry) = self.entries.remove(label) {
-            self.identities.remove(&entry.identity);
+            self.windows.remove(&(entry.request.native_observer, entry.request.plugin));
             // Wake all concurrent callers, which then observe the missing entry.
             entry.ready.send_replace(true);
         }
@@ -134,18 +126,19 @@ mod tests {
         let input=json!({"plugin":"resource-monitor","boardId":"","cardId":"","config":{},"title":"test","nativeObserver":true});
         assert!(serde_json::from_value::<Request>(input).is_err());
         let mut ordinary=request(json!({}));ordinary.plugin="resource-monitor".into();let mut native=ordinary.clone();native.native_observer=true;
-        assert_ne!(ordinary.identity(),native.identity());
+        let mut registry=Registry::default();
+        assert!(matches!(registry.reserve(ordinary, Value::Null), Reservation::Create(_)));
+        assert!(matches!(registry.reserve(native, Value::Null), Reservation::Create(_)));
     }
     #[test]
-    fn identity_uses_source_and_canonical_selection_only() {
+    fn source_and_selection_determine_when_to_reload_content() {
         let a = request(json!({"selection":{"z":1,"a":{"b":2,"a":3}},"metrics":["cpu"]}));
         let mut b = request(serde_json::from_str(r#"{"selection":{"a":{"a":3,"b":2},"z":1},"metrics":["ram"]}"#).unwrap());
-        assert_eq!(a.identity(), b.identity());
-        b.card_id="other".into(); assert_ne!(a.identity(), b.identity());
-        b=a.clone(); b.board_id="other".into(); assert_ne!(a.identity(), b.identity());
-        b=a.clone(); b.plugin="other".into(); assert_ne!(a.identity(), b.identity());
-        assert_ne!(request(json!({})).identity(), request(json!({"selection":null})).identity());
-        assert_ne!(request(json!({"selection":[1,2]})).identity(), request(json!({"selection":[2,1]})).identity());
+        assert!(a.same_content_target(&b));
+        b.card_id="other".into(); assert!(!a.same_content_target(&b));
+        b=a.clone(); b.board_id="other".into(); assert!(!a.same_content_target(&b));
+        assert!(!request(json!({})).same_content_target(&request(json!({"selection":null}))));
+        assert!(!request(json!({"selection":[1,2]})).same_content_target(&request(json!({"selection":[2,1]}))));
     }
     #[tokio::test]
     async fn pending_reservations_share_latest_context_and_cleanup_wakes_waiters() {
@@ -156,10 +149,26 @@ mod tests {
         assert_eq!(label,same); assert!(!*ready.borrow());
         registry.complete(&label).unwrap(); ready.changed().await.unwrap();
         assert_eq!(registry.get(&label).unwrap().revision,2);
+        assert_eq!(registry.get(&label).unwrap().content_revision,1);
         assert_eq!(registry.get(&label).unwrap().context["snapshot"]["cpu"],2);
         assert_eq!(registry.get(&label).unwrap().request.title,"RAM");
         assert!(registry.owns(&label,"machines")); assert!(!registry.owns(&label,"other"));
+        let mut selected=request(json!({"selection":{"row":"host-b"}}));
+        selected.card_id="other-card".into();
+        selected.board_id="other-board".into();
+        let Reservation::Existing(reused, ready)=registry.reserve(selected, Value::Null) else { panic!() };
+        assert_eq!(reused,label); assert!(*ready.borrow());
+        let entry=registry.get(&label).unwrap();
+        assert_eq!(entry.content_revision,2);
+        assert_eq!(entry.context["config"]["selection"]["row"],"host-b");
+        assert_eq!(entry.request.card_id,"other-card");
+        assert_eq!(entry.request.board_id,"other-board");
+        let mut another_plugin=request(json!({}));
+        another_plugin.plugin="docker".into();
+        let Reservation::Create(other)=registry.reserve(another_plugin,Value::Null) else { panic!() };
+        assert!(registry.owns(&other,"docker"));
         registry.remove(&label); assert!(registry.get(&label).is_err());
+        assert!(registry.owns(&other,"docker"));
         let Reservation::Create(next)=registry.reserve(request(json!({})), Value::Null) else { panic!() };
         assert_ne!(label,next);
         let Reservation::Existing(_,mut pending)=registry.reserve(request(json!({})),Value::Null) else { panic!() };
@@ -176,7 +185,8 @@ mod tests {
             let registry=registry.clone();let barrier=barrier.clone();
             std::thread::spawn(move||{
                 barrier.wait();
-                let mut req=request(json!({"selection":{"host":"a"},"metric":index}));
+                let mut req=request(json!({"selection":{"host":index},"metric":index}));
+                req.card_id=format!("card-{index}");
                 req.title=format!("CPU {index}");
                 registry.lock().unwrap().reserve(req,json!({"index":index}))
             })
@@ -190,6 +200,7 @@ mod tests {
             assert_eq!(label,other);
         }
         let entry=registry.get(label).unwrap();assert_eq!(entry.revision,8);
+        assert_eq!(entry.content_revision,8);
         assert_eq!(entry.context["config"]["metric"],entry.context["snapshot"]["index"]);
         assert!(registry.owns(label,"machines"));assert!(!registry.owns(label,"other"));
         for external in ["settings","plugin-canvas","unknown-detail"] {

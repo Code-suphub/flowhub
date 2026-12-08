@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '../shared/ui';
 import { invoke, nativeHost } from '../shared/native';
 import { canvasReturnUrl, previewDetailUrl, previewDirectory } from '../canvas/detail-navigation';
 
-type Context = { plugin: string; url: string; context: Record<string, unknown>; revision?: number };
+type Context = { plugin: string; url: string; context: Record<string, unknown>; revision?: number; contentRevision?: number };
 type FrameHandle = { dispose(): void; updateContext(context: Record<string, unknown>): void };
 interface FrameBridge { mount(frame: HTMLIFrameElement, options: { url: string; context: Record<string, unknown>; rpc: ((params: unknown) => Promise<unknown>) | null }): FrameHandle }
 
@@ -11,6 +12,7 @@ export function PluginDetail() {
   const frame = useRef<HTMLIFrameElement>(null), alive = useRef(true), actionPending = useRef(false);
   const [notice, setNotice] = useState(''), [title, setTitle] = useState('插件详情'), [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0), [busy, setBusy] = useState(false);
+  const [frameVersion, setFrameVersion] = useState(0);
   const [failureAction, setFailureAction] = useState<'load' | 'return' | 'close'>('load'), noticeKind = useRef<'load' | 'return' | 'close'>('load');
   const available = Boolean(nativeHost()?.core?.invoke);
   const back = canvasReturnUrl(new URLSearchParams(location.search).get('returnTo'), location.href);
@@ -54,11 +56,15 @@ export function PluginDetail() {
         acceptedRevision = revision;
         const host = (window as Window & { FlowHubWidgetFrame?: FrameBridge }).FlowHubWidgetFrame;
         if (!host) throw Error('插件安全桥未加载，请重试。');
-        const key = `${data.plugin}\n${data.url}`;
+        const key = JSON.stringify([data.plugin, data.url, data.contentRevision ?? 0]);
         if (bridge && mountedKey === key) bridge.updateContext(data.context);
         else {
-          bridge?.dispose(); ready = false; clearTimeout(timer); setLoading(true);
-          bridge = host.mount(frame.current, { url: data.url, context: data.context, rpc: available ? params => invoke('plugin_widget_rpc', { id: data.plugin, params }) : null });
+          bridge?.dispose(); bridge = undefined; ready = false; clearTimeout(timer);
+          // A new token alone only changes the URL fragment and can leave the old plugin document alive.
+          flushSync(() => { setFrameVersion(version => version + 1); setLoading(true); });
+          const node = frame.current;
+          if (!node) return;
+          bridge = host.mount(node, { url: data.url, context: data.context, rpc: available ? params => invoke('plugin_widget_rpc', { id: data.plugin, params }) : null });
           mountedKey = key;
           timer = window.setTimeout(() => {
             if (active && !ready) { noticeKind.current = 'load'; setFailureAction('load'); setLoading(false); setNotice('插件详情未就绪，请重试或返回画布。'); }
@@ -96,6 +102,6 @@ export function PluginDetail() {
     </header> : null}
     {loading ? <p className="fh-detail-loading" role="status">正在加载详情…</p> : null}
     {notice ? <div className="fh-detail-error" role="alert"><p>{notice}</p><Button disabled={busy} onClick={() => { if (failureAction === 'load') setAttempt(value => value + 1); else void leave(failureAction === 'close'); }}>{failureAction === 'load' ? '重试加载' : failureAction === 'close' ? '重试关闭' : '重试返回'}</Button></div> : null}
-    <iframe ref={frame} title={title} sandbox="allow-scripts" hidden={Boolean(notice) && failureAction === 'load'}/>
+    <iframe key={frameVersion} ref={frame} title={title} sandbox="allow-scripts" hidden={Boolean(notice) && failureAction === 'load'}/>
   </main>;
 }
