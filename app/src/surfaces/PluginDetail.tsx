@@ -6,7 +6,7 @@ import { canvasReturnUrl, previewDetailUrl, previewDirectory } from '../canvas/d
 
 type Context = { plugin: string; url: string; context: Record<string, unknown>; revision?: number; contentRevision?: number; returnToOverview?: boolean };
 type FrameHandle = { dispose(): void; updateContext(context: Record<string, unknown>): void };
-interface FrameBridge { mount(frame: HTMLIFrameElement, options: { url: string; context: Record<string, unknown>; rpc: ((params: unknown) => Promise<unknown>) | null }): FrameHandle }
+interface FrameBridge { mount(frame: HTMLIFrameElement, options: { url: string; context: Record<string, unknown>; rpc: ((params: unknown) => Promise<unknown>) | null; closeDetail?: () => void }): FrameHandle }
 
 export function PluginDetail() {
   const frame = useRef<HTMLIFrameElement>(null), alive = useRef(true), actionPending = useRef(false);
@@ -59,14 +59,16 @@ export function PluginDetail() {
         const host = (window as Window & { FlowHubWidgetFrame?: FrameBridge }).FlowHubWidgetFrame;
         if (!host) throw Error('插件安全桥未加载，请重试。');
         const key = JSON.stringify([data.plugin, data.url, data.contentRevision ?? 0]);
-        if (bridge && mountedKey === key) bridge.updateContext(data.context);
+        const frameContext=available?{...data.context,canCloseDetail:true}:data.context;
+        if (bridge && mountedKey === key) bridge.updateContext(frameContext);
         else {
           bridge?.dispose(); bridge = undefined; ready = false; clearTimeout(timer);
           // A new token alone only changes the URL fragment and can leave the old plugin document alive.
           flushSync(() => { setFrameVersion(version => version + 1); setLoading(true); });
           const node = frame.current;
           if (!node) return;
-          bridge = host.mount(node, { url: data.url, context: data.context, rpc: available ? params => invoke('plugin_widget_rpc', { id: data.plugin, params }) : null });
+          bridge = host.mount(node, { url: data.url, context:frameContext, rpc: available ? params => invoke('plugin_widget_rpc', { id: data.plugin, params }) : null,
+            closeDetail:available?()=>void leave(true):undefined });
           mountedKey = key;
           timer = window.setTimeout(() => {
             if (active && !ready) { noticeKind.current = 'load'; setFailureAction('load'); setLoading(false); setNotice('插件详情未就绪，请重试或返回。'); }

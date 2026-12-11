@@ -1,6 +1,6 @@
 (() => {
   // The frame identity binds RPC to its installed plugin, never to a child-supplied ID.
-  window.FlowHubWidgetFrame={mount(frame,{url,context,rpc,navigate,resize,active=true,persistent=false}){
+  window.FlowHubWidgetFrame={mount(frame,{url,context,rpc,navigate,resize,closeDetail,active=true,persistent=false}){
     let disposed=false,sequence=0;const pending=new Map();
     const token=crypto.randomUUID(),target=new URL(url,location.href);target.hash=new URLSearchParams({flowhubWidgetToken:token,...(persistent?{flowhubWidgetLifecycle:'1',flowhubWidgetActive:active?'1':'0'}:{})});
     const send=data=>frame.contentWindow?.postMessage({...data,token},'*');
@@ -9,6 +9,7 @@
       if(disposed||!frame.isConnected||event.source!==frame.contentWindow)return;
       const d=event.data;if(!d||typeof d!=='object'||d.token!==token)return;
       if(d.type==='flowhub:widget-ready')initialize();
+      if(active&&d.type==='flowhub:widget-detail-close')closeDetail?.();
       if(d.type==='flowhub:widget-size'&&typeof d.height==='number'&&Number.isFinite(d.height)&&d.height>0&&d.height<=2000)resize?.(Math.ceil(d.height));
       if(active&&d.type==='flowhub:widget-navigate'&&(d.action==='detail'||d.action==='editor')){
         const selection=d.selection;

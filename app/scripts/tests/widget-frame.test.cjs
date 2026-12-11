@@ -31,6 +31,19 @@ test('navigation only accepts the bound frame and allowed destinations',async()=
   await s.emit({type:'flowhub:widget-navigate',token,action:'editor'});
   assert.deepEqual(actions,['detail','editor']);h.dispose();
 });
+test('closing a detail requires the active bound frame and capability',async()=>{
+  const s=setup();let closes=0;
+  const h=s.mount({closeDetail:()=>closes++}),token=s.token();
+  await s.emit({type:'flowhub:widget-detail-close',token},{});
+  await s.emit({type:'flowhub:widget-detail-close',token:'wrong'});
+  assert.equal(closes,0);
+  await s.emit({type:'flowhub:widget-detail-close',token});
+  assert.equal(closes,1);
+  h.setActive(false);
+  await s.emit({type:'flowhub:widget-detail-close',token});
+  assert.equal(closes,1);
+  h.dispose();
+});
 test('disposed frames cannot receive late backend results',async()=>{
   const s=setup();let finish;const h=s.mount({rpc:()=>new Promise(r=>finish=r)});
   const pending=s.emit({type:'flowhub:widget-rpc',token:s.token(),id:'1'});

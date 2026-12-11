@@ -27,6 +27,18 @@ test('native detail uses the full content area once ready',async t=>{
   assert.deepEqual([...page.children].map(node=>node.tagName),['IFRAME']);
   assert.equal(page.querySelector('iframe').hidden,false);
 });
+test('the detail frame closes its own native window through the detail host',async t=>{
+  let closed=false;
+  const s=setup(t,{realBridge:true,invoke:async(command,args)=>{
+    if(args.action==='detailContext')return context(1);
+    if(args.action==='detailClose'){assert.equal(command,'plugin_canvas_api');closed=true;}
+  }});
+  await wait(()=>s.w.document.querySelector('iframe')?.src.startsWith('flowhub-plugin:'));
+  const frame=s.w.document.querySelector('iframe'),token=new URLSearchParams(new URL(frame.src).hash.slice(1)).get('flowhubWidgetToken');
+  const close=source=>s.w.dispatchEvent(new s.w.MessageEvent('message',{source,data:{type:'flowhub:widget-detail-close',token}}));
+  close(s.w);assert.equal(closed,false);
+  close(frame.contentWindow);await wait(()=>closed);
+});
 test('detail updates reuse the bridge and reject older reads and revisions',async t=>{
   let reads=0,second,third;
   const s=setup(t,{invoke:async(command,args)=>{
