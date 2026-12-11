@@ -2,6 +2,24 @@ const { test } = require('node:test'), assert = require('node:assert/strict');
 const h = require('./settings-harness.test.cjs');
 const { Settings } = require('../../src/settings/index.tsx');
 const { Core } = require('../../src/settings/Core.tsx');
+test('category search mode defaults to filtering and saves the selected priority mode',async()=>{
+  const {store,writes}=await h.loaded(),view=await h.mount(Settings,{store});
+  await h.click(view.container.querySelector('[data-page="search"]'));
+  const choice=()=>view.container.querySelector('[aria-label="分类搜索方式"]');
+  assert.match(choice().textContent,/仅当前分类/);
+  assert.equal(store.dirty,false);
+  await h.click(choice());
+  const option=[...document.querySelectorAll('[role="option"]')].find(item=>item.textContent==='当前分类优先');
+  assert.ok(option);
+  await h.click(option);
+  assert.equal(store.snapshot().config.core.searchScopeMode,'priority');
+  const {changeGroup,changeValue}=require('../../src/settings/config-changes.ts');
+  assert.equal(changeGroup(['core','searchScopeMode']).page,'search');
+  assert.equal(changeValue('priority',['core','searchScopeMode']),'当前分类优先');
+  await h.act(async()=>store.save());
+  assert.equal(writes[0].core.searchScopeMode,'priority');
+  await view.unmount();store.dispose();
+});
 test('search history defaults on and participates in drafts, saved settings, review and readonly boundaries',async()=>{
   const {store,writes}=await h.loaded(),view=await h.mount(Settings,{store});await h.click(view.container.querySelector('[data-page="search"]'));
   const toggle=view.container.querySelector('[aria-label="记录搜索历史"]');assert.equal(toggle.getAttribute('aria-checked'),'true');assert.equal(store.dirty,false);

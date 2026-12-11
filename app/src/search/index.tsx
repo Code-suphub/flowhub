@@ -214,7 +214,8 @@ function Search() {
   useEffect(()=>{if(actionKey && !actionItem)closeActions();},[actionKey,actionItem,closeActions]);
   const version=String(snapshot?.updateState?.currentVersion || ''), hasUpdate=['available','downloaded'].includes(snapshot?.updateState?.status || '');
   const placeholders:Record<string,string>={app:'搜索已安装的应用…',web:'搜索网页与书签…',clipboard:'搜索剪贴板历史…',memo:'搜索命令备忘…',twofa:'搜索验证码账户…'};
-  const placeholder=placeholders[state?.scope || ''] || '搜索应用、网页、剪贴板…';
+  const scopeName=state?.plugins?.find((plugin:{id:string;name:string})=>plugin.id===state.scope)?.name;
+  const placeholder=state?.scopePriorityEnabled && scopeName ? `搜索全部来源 · ${scopeName}优先` : placeholders[state?.scope || ''] || '搜索应用、网页、剪贴板…';
   useLayoutEffect(()=>{
     if(previewVisible || !previewFocused.current)return;
     cancelPreviewFocus();

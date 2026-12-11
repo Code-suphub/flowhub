@@ -21,7 +21,7 @@ export function Toggle({ label, checked, onChange, disabled, help, note }: { lab
     <Switch label={label} checked={checked} onChange={onChange} disabled={disabled} aria-describedby={noteId} />
   </Row>;
 }
-export function Choice({ label, value, options, onChange, help }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; help?: string }) { return <Row label={label} help={help}><Select label={label} value={value} options={options} onChange={onChange} /></Row>; }
+export function Choice({ label, value, options, onChange, help, disabled }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; help?: string; disabled?: boolean }) { return <Row label={label} help={help}><Select label={label} value={value} options={options} onChange={onChange} disabled={disabled} /></Row>; }
 export function Shortcut({ label, value, taken, onChange, allowBare = false, inline = false, disabled = false }: { label: string; value: string; taken: string[]; onChange: (value: string) => void; allowBare?: boolean; inline?: boolean; disabled?: boolean }) {
   const [capturing, setCapturing] = useState(false), [error, setError] = useState('');
   function key(event: KeyboardEvent) {

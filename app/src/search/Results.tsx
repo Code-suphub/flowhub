@@ -65,7 +65,7 @@ const Row = memo(function Row({item,index,snapshot,onPreview,pattern}: {item: Se
   return <div id={`search-result-${index}`} role="option" aria-selected={selected} aria-setsize={snapshot.items.length} aria-posinset={index + 1} className={`result ${item.type}-result ${usage ? 'usage-tile' : ''} ${selected ? 'active' : ''}`} data-i={index}>
     {!isTool && !editing ? <ResultIcon item={item} snapshot={snapshot}/> : null}
     <div className="search-row-content min-w-0 flex-1">{editing ? <ClipboardEditor item={item} snapshot={snapshot}/> : isTool ? <ToolContent item={item} snapshot={snapshot}/> : <><h3 className={usage ? 'search-tile-title' : item.type === 'clipboard' ? 'clipboard-title' : undefined}><Highlight text={String(title)} pattern={pattern}/></h3>{!usage ? <p className="search-meta"><Highlight text={excerpt(itemMeta(item), 180)} pattern={pattern}/></p> : null}</>}</div>
-    {!usage && !isTool && !editing && snapshot.state.scope==='all' ? <Badge variant="outline" className="result-kind shrink-0">{resultKind(item)}</Badge> : null}
+    {!usage && !isTool && !editing && (snapshot.state.scope==='all' || snapshot.state.scopePriorityEnabled && snapshot.state.query.trim()) ? <Badge variant="outline" className="result-kind shrink-0">{resultKind(item)}</Badge> : null}
     {!usage && !isTool && !editing ? <Button variant="ghost" size="icon-sm" className="result-preview-button tool-action" aria-label="预览此结果" onMouseDown={event => event.stopPropagation()} onClick={event => {event.stopPropagation(); onPreview(index);}}><PanelRight aria-hidden="true"/></Button> : null}
   </div>;
 }, (before,after) => {
@@ -74,7 +74,7 @@ const Row = memo(function Row({item,index,snapshot,onPreview,pattern}: {item: Se
   const a=before.item,b=after.item;
   if (Object.keys(a).length !== Object.keys(b).length || Object.keys(a).some(key => a[key] !== b[key])) return false;
   const previous=before.snapshot,next=after.snapshot;
-  if (previous.state.query !== next.state.query || previous.state.scope !== next.state.scope) return false;
+  if (previous.state.query !== next.state.query || previous.state.scope !== next.state.scope || previous.state.scopePriorityEnabled !== next.state.scopePriorityEnabled) return false;
   if (previous.items.length !== next.items.length || previous.showUncachedWebIcons !== next.showUncachedWebIcons || previous.state.config !== next.state.config) return false;
   if (a.type === 'clipboard') return previous.state.editingClipboard === next.state.editingClipboard;
   if (a.type === 'dns') return previous.state.dnsResult === next.state.dnsResult && previous.state.dnsIpResults === next.state.dnsIpResults;
@@ -93,7 +93,7 @@ export function Results({snapshot,onPreview,onClear,onSearchAll,onRetryStartup}:
   const showUsage=ready && !snapshot.state.query.trim() && ['all','app','web'].includes(scope);
   const sourceNames: Record<string,string> = {plugins:'搜索来源', registration:'搜索插件状态'};
   for (const plugin of plugins) {
-    if (scope === 'all' || scope === plugin.id) sourceNames[plugin.id] = plugin.name;
+    if (scope === 'all' || scope === plugin.id || (snapshot.state.scopePriorityEnabled && snapshot.state.query.trim())) sourceNames[plugin.id] = plugin.name;
   }
   const failures=Object.entries(snapshot.sourceErrors).filter(([id])=>Object.hasOwn(sourceNames,id));
   const sourceStatus=failures.length ? <ul className="px-3 py-2 text-xs text-[var(--fh-muted)] [overflow-wrap:anywhere]" role="status">

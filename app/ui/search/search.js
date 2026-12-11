@@ -402,11 +402,14 @@ function deferUncachedWebIcons(delay = 260) {
   }, delay);
 }
 function setConfig(config) {
-  if (configuredSearchOrder(state.config).join() !== configuredSearchOrder(config).join()) {
+  const scopeModeChanged = state.scope !== "all"
+    && (state.config?.core?.searchScopeMode === "priority") !== (config?.core?.searchScopeMode === "priority");
+  if (scopeModeChanged || configuredSearchOrder(state.config).join() !== configuredSearchOrder(config).join()) {
     allResultKeys = null;
     allInitialResults = [];
     state.index = 0;
   }
+  if (scopeModeChanged) allScopeRefreshToken += 1;
   state.config = config;
 }
 
@@ -578,6 +581,19 @@ let allPagingOwner = null;
 const resultKey = (item) => `${item.type || item.kind}:${item.id || item.path || item.url || item.title}`;
 const resultSlotKey = (item) => item.usageSection ? `usage:${item.usageSection}:${resultKey(item)}` : resultKey(item);
 const resultObjectKey = (slot) => slot.replace(/^usage:(?:frequent|recent):/, "");
+const combinedSources = ["clipboard", "app", "web", "memo", "twofa"];
+function scopePriorityEnabled() {
+  return combinedSources.includes(state.scope) && state.config?.core?.searchScopeMode === "priority";
+}
+function prioritizesScope() {
+  return scopePriorityEnabled() && Boolean(state.query.trim());
+}
+function combinedResults() {
+  return state.scope === "all" || prioritizesScope();
+}
+function awaitingSource(id) {
+  return state[id + "LoadedQuery"] !== state.query && (!prioritizesScope() || !sourceErrors[id]);
+}
 function configuredSearchOrder(config) {
   const hasTwofa = Boolean(config?.plugins?.twofa)
     || (Array.isArray(state.plugins) && state.plugins.some((plugin) => plugin.id === "twofa"));
@@ -595,33 +611,51 @@ function orderedAllSources(groups) {
   const order = ["clipboard", "app", "web", "memo", "twofa"];
   return order.flatMap(id => groups[id] || []);
 }
-function allCandidates() {
-  const groups = {
+function sourceMatches() {
+  return {
     app: pluginEnabled("app") ? appMatches() : [],
     web: pluginEnabled("web") ? pageMatches().map(page => ({ ...page, type: "page" })) : [],
     clipboard: pluginEnabled("clipboard") ? clipboardMatches() : [],
     memo: pluginEnabled("memo") ? memoMatches() : [],
     twofa: pluginEnabled("twofa") && typeof twofaMatches === "function" ? twofaMatches() : []
   };
+}
+function priorityMatches() {
+  const groups = sourceMatches();
+  for (const id of combinedSources) {
+    if (state[id + "LoadedQuery"] !== state.query) groups[id] = [];
+  }
+  if (twofaLoadedAsAccounts !== (state.scope === "twofa")) groups.twofa = [];
+  if (state.scope === "web" && pluginEnabled("web")) {
+    const url = window.FlowHubUrl?.webLink(state.query);
+    const open = url ? [{type:"web", title:"打开网页", url}] : [];
+    const add = url ? webAddSuggestion(groups.web, url) : null;
+    groups.web = [...open, ...toolSuggestions(), ...(add ? [add] : []), ...groups.web];
+  }
+  if (state.scope === "app") groups.app = [...groups.app, ...toolSuggestions()];
+  return {
+    primary: groups[state.scope] || [],
+    secondary: awaitingSource(state.scope) ? []
+      : configuredSearchOrder(state.config).filter(id => id !== state.scope).map(id => groups[id])
+  };
+}
+function allCandidates() {
+  if (prioritizesScope()) {
+    const {primary, secondary} = priorityMatches();
+    return [...primary, ...secondary.flat()];
+  }
+  const groups = sourceMatches();
   return state.query.trim() ? orderedSources(groups) : orderedAllSources(groups);
 }
 function allHasMore() {
   const shown = new Set(allResultKeys ? allResultKeys.map(resultObjectKey) : matches().map(resultKey));
   return allCandidates().some(item => !shown.has(resultKey(item)))
-    || (pluginEnabled("clipboard") && state.clipboardHasMore)
-    || (pluginEnabled("app") && state.appHasMore)
-    || (pluginEnabled("web") && state.webHasMore)
-    || (pluginEnabled("memo") && state.memoHasMore)
-    || (pluginEnabled("twofa") && state.twofaHasMore);
+    || combinedSources.some(id => pluginEnabled(id) && state[id + "HasMore"]);
 }
 async function loadMoreAll() {
-  if (allPaging || state.scope !== "all") return;
+  if (allPaging || !combinedResults()) return;
   // Do not page old-query data while the debounced first page is pending.
-  if ((pluginEnabled("clipboard") && state.clipboardLoadedQuery !== state.query)
-    || (pluginEnabled("app") && state.appLoadedQuery !== state.query)
-    || (pluginEnabled("web") && state.webLoadedQuery !== state.query)
-    || (pluginEnabled("memo") && state.memoLoadedQuery !== state.query)
-    || (pluginEnabled("twofa") && state.twofaLoadedQuery !== state.query)) return;
+  if (combinedSources.some(id => pluginEnabled(id) && awaitingSource(id))) return;
   if (!allResultKeys) { allInitialResults = matches(); allResultKeys = allInitialResults.map(resultSlotKey); }
   const token = allScopeRefreshToken;
   const owner = {};
@@ -629,32 +663,49 @@ async function loadMoreAll() {
   const shown = new Set(allResultKeys.map(resultObjectKey));
   allPaging = true;
   try {
-    let next = allCandidates().filter(item => !shown.has(resultKey(item)));
+    let candidates = allCandidates();
+    let next = candidates.filter(item => !shown.has(resultKey(item)));
     if (!next.length) {
+      const hasNext = id => pluginEnabled(id) && state[id + "HasMore"];
       await Promise.allSettled([
-        state.clipboardHasMore ? refreshClipboard({ append: true, deferRender: true }) : null,
-        state.appHasMore ? refreshApps({ append: true, deferRender: true }) : null,
-        state.webHasMore ? refreshWeb({ append: true, deferRender: true }) : null,
-        state.memoHasMore ? refreshMemos({ append: true, deferRender: true }) : null,
-        state.twofaHasMore ? refreshTwofa({ append: true, deferRender: true }) : null
+        hasNext("clipboard") ? refreshClipboard({ append: true, deferRender: true }) : null,
+        hasNext("app") ? refreshApps({ append: true, deferRender: true }) : null,
+        hasNext("web") ? refreshWeb({ append: true, deferRender: true }) : null,
+        hasNext("memo") ? refreshMemos({ append: true, deferRender: true }) : null,
+        hasNext("twofa") ? refreshTwofa({ append: true, deferRender: true }) : null
       ]);
-      if (token !== allScopeRefreshToken || state.scope !== "all") return;
-      next = allCandidates().filter(item => !shown.has(resultKey(item)));
+      if (token !== allScopeRefreshToken || !combinedResults()) return;
+      candidates = allCandidates();
+      next = candidates.filter(item => !shown.has(resultKey(item)));
     }
     for (const item of next.slice(0, 12)) {
       const key = resultKey(item);
       if (!shown.has(key)) { allResultKeys.push(key); shown.add(key); }
     }
+    if (prioritizesScope()) {
+      const selected = allResultKeys[state.index];
+      allResultKeys = [...new Set(candidates.map(resultKey).filter(key => shown.has(key)))];
+      const selectedIndex = allResultKeys.indexOf(selected);
+      if (selectedIndex >= 0) state.index = selectedIndex;
+    }
   } finally {
     if (allPagingOwner === owner) { allPaging = false; allPagingOwner = null; }
-    if (token === allScopeRefreshToken && state.scope === "all") render({ preserveScroll: true });
+    if (token === allScopeRefreshToken && combinedResults()) render({ preserveScroll: true });
   }
 }
 
 function matches() {
-  if (state.scope === "all" && allResultKeys) {
-    const pool = new Map([...allInitialResults, ...usageMatches(), ...toolSuggestions(), ...allCandidates()].map(item => [resultSlotKey(item), item]));
+  if (combinedResults() && allResultKeys) {
+    const candidates = allCandidates();
+    const items = prioritizesScope() ? candidates : [...allInitialResults, ...usageMatches(), ...toolSuggestions(), ...candidates];
+    const pool = new Map(items.map(item => [resultSlotKey(item), item]));
     return allResultKeys.map(key => pool.get(key)).filter(Boolean);
+  }
+  if (prioritizesScope()) {
+    const {primary, secondary} = priorityMatches();
+    const primaryRows = primary.slice(0, secondary.some(items => items.length) ? 6 : 12);
+    const otherRows = secondary.flatMap(items => items.slice(0, primaryRows.length ? 3 : 6));
+    return [...primaryRows, ...otherRows].slice(0, 12);
   }
   if (state.scope === "clipboard") return pluginEnabled("clipboard") ? clipboardMatches() : [];
   if (state.scope === "memo") return pluginEnabled("memo") ? memoMatches() : [];
@@ -878,7 +929,7 @@ const searchSources = {
   twofa: { refresh: refreshTwofa, invalidate: () => { twofaSearchToken++; } }
 };
 const pageSources = Object.keys(searchSources);
-const pageIntentKey = () => JSON.stringify([activationSession,state.scope,state.query,state.clipboardKind,state.clipboardSource,state.clipboardPinnedOnly]);
+const pageIntentKey = () => JSON.stringify([activationSession,state.scope,state.query,state.clipboardKind,state.clipboardSource,state.clipboardPinnedOnly,prioritizesScope()]);
 function nearResultsEnd() {
   return resultsEl.scrollHeight-resultsEl.scrollTop-resultsEl.clientHeight<160;
 }
@@ -888,17 +939,18 @@ function resumeResultsPage() {
   if (disposed || externalActivation || document.hidden || pageIntent!==key || !nearResultsEnd()) {pageIntent=null;return;}
   if (pageScrollOwner?.key===key || allPaging) return;
   const source=state.scope;
-  const hasMore=source==='all'?allHasMore():state[source+'HasMore'];
+  const combined=combinedResults();
+  const hasMore=combined?allHasMore():state[source+'HasMore'];
   if (!hasMore) {pageIntent=null;return;}
   // Keep one scroll intent while a fresh first page is pending. The React
   // commit that publishes it retries against the new list geometry.
-  const pending=source==='all'
-    ? pageSources.some(id=>pluginEnabled(id) && (state[id+'Loading'] || state[id+'LoadedQuery']!==state.query))
+  const pending=combined
+    ? combinedSources.some(id=>pluginEnabled(id) && (state[id+'Loading'] || awaitingSource(id)))
     : state[source+'Loading'] || state[source+'LoadedQuery']!==state.query;
   if (pending) return;
   pageIntent=null;
   const owner={key};pageScrollOwner=owner;
-  const task=source==='all'?loadMoreAll():searchSources[source]?.refresh({append:true});
+  const task=combined?loadMoreAll():searchSources[source]?.refresh({append:true});
   void Promise.resolve(task).finally(()=>{if(pageScrollOwner===owner)pageScrollOwner=null;});
 }
 function requestResultsPage() {
@@ -925,8 +977,8 @@ function renderSnapshot(options = {}) {
   state.index = Math.max(0, Math.min(state.index, items.length - 1));
   windowedResults = items.length > 80;
   const plan = windowedResults ? resultWindow.plan(items, resultKey, resultsEl.scrollTop, resultsEl.clientHeight, options.targetIndex) : null;
-  const paging = state.scope === 'all' ? {loading:allPaging,hasMore:state.config && allHasMore()} : {loading:state[state.scope+'Loading'],hasMore:state[state.scope+'HasMore']};
-  publish({state:{...state,joinedQuery:joinedSearchQuery(state.query)},items,plan,paging,statusText,startupError,sourceErrors,updateState,launcherPinned,showUncachedWebIcons,loadedWebIcons,failedWebIcons,timing});
+  const paging = combinedResults() ? {loading:allPaging,hasMore:state.config && allHasMore()} : {loading:state[state.scope+'Loading'],hasMore:state[state.scope+'HasMore']};
+  publish({state:{...state,scopePriorityEnabled:scopePriorityEnabled(),joinedQuery:joinedSearchQuery(state.query)},items,plan,paging,statusText,startupError,sourceErrors,updateState,launcherPinned,showUncachedWebIcons,loadedWebIcons,failedWebIcons,timing});
   if (options.targetIndex != null) requestAnimationFrame(() => {
     if (disposed || externalActivation) return;
     if (plan) resultsEl.scrollTop = plan.targetTop;
@@ -1392,7 +1444,8 @@ function setScope(scope) {
   invalidatePluginPaging({ resetPaging: false });
   if(state.scope!==scope && (state.scope==='clipboard' || scope==='clipboard')){state.clipboardResults=[];state.clipboardLoadedQuery=null;}
   state.scope = scope;
-  if (["all", "twofa"].includes(scope) && twofaLoadedAsAccounts !== (scope === "twofa")) {
+  const priority = prioritizesScope();
+  if ((combinedResults() || scope === "twofa") && twofaLoadedAsAccounts !== (scope === "twofa")) {
     if (state.query.trim()) {
       state.twofaResults = [];
       state.twofaHasMore = false;
@@ -1407,7 +1460,9 @@ function setScope(scope) {
   // Scope switches should be instant when the current query is already cached.
   // Only refresh the active scope when its data is stale; this avoids spawning
   // several IPC calls (and native icon scans) for every Tab press.
-  if (scope === "all") {
+  if (priority) {
+    refreshPrioritySources();
+  } else if (scope === "all") {
     const stale = (pluginEnabled("clipboard") && state.clipboardLoadedQuery !== state.query)
       || (pluginEnabled("app") && state.appLoadedQuery !== state.query)
       || (pluginEnabled("web") && state.webLoadedQuery !== state.query)
@@ -1417,17 +1472,17 @@ function setScope(scope) {
   } else if (scope === "clipboard") {
     if (state.clipboardLoadedQuery !== state.query && !state.clipboardLoading) void refreshClipboard();
   }
-  if (scope === "app") {
+  if (scope === "app" && !priority) {
     if (!state.appLoading && (state.appLoadedQuery !== state.query || (scope === "app" && state.appLoadedLimit < APP_PAGE_SIZE))) void refreshApps();
     else if (state.appResults.some(item => !item.iconUrl)) void hydrateAppIcons(state.appResults, appIconSearchToken);
   }
-  if (scope === "web") {
+  if (scope === "web" && !priority) {
     if (state.webLoadedQuery !== state.query) void refreshWeb();
   }
-  if (scope === "memo") {
+  if (scope === "memo" && !priority) {
     if (state.memoLoadedQuery !== state.query) void refreshMemos();
   }
-  if (scope === "twofa") {
+  if (scope === "twofa" && !priority) {
     if (state.twofaLoadedQuery !== state.query) void refreshTwofa();
   }
   q?.focus({ preventScroll: true });
@@ -1455,6 +1510,7 @@ function setClipboardFilters(filters) {
   if('pinnedOnly' in filters)state.clipboardPinnedOnly=filters.pinnedOnly===true;
   state.clipboardResults=[];state.clipboardLoadedQuery=null;
   allResultKeys=null;allInitialResults=[];
+  allScopeRefreshToken += 1;
   state.index = 0;
   render();
   void refreshClipboard();
@@ -1476,7 +1532,9 @@ subscribe("onConfig", async (cfg) => {
   if (!await reloadPluginScopes()) return;
   renderKeyboardHint();
   // Refresh stale scopes without discarding the cached first pages.
-  if (state.scope === "all") {
+  if (prioritizesScope()) {
+    refreshPrioritySources();
+  } else if (state.scope === "all") {
     const stale = ["clipboard", "app", "web", "memo"].some(id =>
       pluginEnabled(id) && !state[id + "Loading"] &&
       (state[id + "LoadedQuery"] !== state.query || sourceErrors[id]));
@@ -1662,8 +1720,8 @@ bind(window, "blur", () => {
 });
 
 async function refreshClipboard({ append = false, deferRender = false, preserveSelection = false } = {}) {
-  if (!pluginEnabled("clipboard") || !["all", "clipboard"].includes(state.scope)) return;
-  if (append && (!["all", "clipboard"].includes(state.scope) || state.clipboardLoading || !state.clipboardHasMore)) return;
+  if (!pluginEnabled("clipboard") || (!["all", "clipboard"].includes(state.scope) && !prioritizesScope())) return;
+  if (append && (state.clipboardLoading || !state.clipboardHasMore)) return;
   const token = ++clipboardSearchToken;
   const offset = append ? state.clipboardResults.length : 0;
   state.clipboardLoading = true;
@@ -1732,7 +1790,7 @@ async function hydrateClipboardAssets(records, token) {
 }
 
 async function refreshApps({ append = false, deferRender = false, background = false, prefetch = false } = {}) {
-  if (!pluginEnabled("app") || !["all", "app"].includes(state.scope)) return;
+  if (!pluginEnabled("app") || (!["all", "app"].includes(state.scope) && !prioritizesScope())) return;
   if (append && (state.appLoading || !state.appHasMore)) return;
   const token = ++appSearchToken;
   if (!append) appIconSearchToken += 1;
@@ -1813,7 +1871,7 @@ async function refreshApplicationCatalog() {
       // Keep the existing rows visible until this replacement is ready.
       state.emptyResults.app = (applications || []).slice(0, APP_PAGE_SIZE);
       state.appLoadedQuery = null;
-      if (!["all", "app"].includes(state.scope)) continue;
+      if (!["all", "app"].includes(state.scope) && !prioritizesScope()) continue;
       const query = state.query, scope = state.scope;
       const selected = matches()[state.index];
       const selectedKey = selected && resultSlotKey(selected);
@@ -1861,8 +1919,8 @@ async function hydrateAppIcons(applications, token) {
 }
 
 async function refreshWeb({ append = false, deferRender = false } = {}) {
-  if (!pluginEnabled("web") || !["all", "web"].includes(state.scope)) return;
-  if (append && (!["all", "web"].includes(state.scope) || state.webLoading || !state.webHasMore)) return;
+  if (!pluginEnabled("web") || (!["all", "web"].includes(state.scope) && !prioritizesScope())) return;
+  if (append && (state.webLoading || !state.webHasMore)) return;
   const token = ++webSearchToken;
   const limit = state.scope === "web" ? PLUGIN_PAGE_SIZE : 12;
   const offset = append ? state.webResults.length : 0;
@@ -1896,8 +1954,8 @@ async function refreshWeb({ append = false, deferRender = false } = {}) {
 }
 
 async function refreshMemos({ append = false, deferRender = false } = {}) {
-  if (!pluginEnabled("memo") || !["all", "memo"].includes(state.scope)) return;
-  if (append && (!["all", "memo"].includes(state.scope) || state.memoLoading || !state.memoHasMore)) return;
+  if (!pluginEnabled("memo") || (!["all", "memo"].includes(state.scope) && !prioritizesScope())) return;
+  if (append && (state.memoLoading || !state.memoHasMore)) return;
   const token = ++memoSearchToken;
   const limit = state.scope === "memo" ? PLUGIN_PAGE_SIZE : 12;
   const offset = append ? state.memoResults.length : 0;
@@ -1931,8 +1989,8 @@ async function refreshMemos({ append = false, deferRender = false } = {}) {
 }
 
 async function refreshTwofa({ append = false, deferRender = false, live = false } = {}) {
-  if (!pluginEnabled("twofa") || !["all", "twofa"].includes(state.scope)) return;
-  if (append && (!['all', 'twofa'].includes(state.scope) || state.twofaLoading || !state.twofaHasMore)) return;
+  if (!pluginEnabled("twofa") || (!["all", "twofa"].includes(state.scope) && !prioritizesScope())) return;
+  if (append && (state.twofaLoading || !state.twofaHasMore)) return;
   const includeMailAccounts = state.scope === "twofa";
   if (live && (state.twofaLoading || (!includeMailAccounts && state.twofaResults.length > PLUGIN_PAGE_SIZE))) return;
   const token = ++twofaSearchToken;
@@ -2032,6 +2090,16 @@ async function refreshAllScopes({ prefetchApps = false } = {}) {
   render({ preserveScroll: true });
 }
 
+function refreshPrioritySources() {
+  for (const id of combinedSources) {
+    const stale = state[id + "LoadedQuery"] !== state.query || sourceErrors[id]
+      || (id === "twofa" && twofaLoadedAsAccounts !== (state.scope === "twofa"));
+    if (pluginEnabled(id) && !state[id + "Loading"] && stale) {
+      void searchSources[id].refresh();
+    }
+  }
+}
+
 function queueClipboardRefresh(delay = 180, refreshEmpty = false) {
   clearTimeout(clipboardSearchTimer);
   const timingRun = window.flowhubSearchTiming?.capture();
@@ -2048,6 +2116,7 @@ function queueClipboardRefresh(delay = 180, refreshEmpty = false) {
       return;
     }
     if (state.scope === "all") void refreshAllScopes();
+    else if (prioritizesScope()) refreshPrioritySources();
     else {
       void refreshClipboard();
       void refreshApps();
@@ -2091,7 +2160,7 @@ bind(q, "input", () => {
   queueProxyLookup();
   if (!state.query.trim()) restoreEmptySearchResults();
   state.index = 0;
-  const dedicatedWebSearch = state.scope === "web";
+  const dedicatedWebSearch = state.scope === "web" && !prioritizesScope();
   if ((!dedicatedWebSearch || !state.query.trim()) && !inputRenderFrame) {
     inputRenderFrame = requestAnimationFrame(() => {
       inputRenderFrame = null;
@@ -2428,7 +2497,7 @@ if (fixture) {
     },
     reopen: prepareForShow,
     async loadMore() {
-      if (state.scope === 'all') await loadMoreAll();
+      if (combinedResults()) await loadMoreAll();
       else await refreshers[state.scope]?.({append:true});
     },
     inspect() {
@@ -2436,7 +2505,7 @@ if (fixture) {
       return {initialized:initialized && !disposed,scope:state.scope,
         loading:Object.keys(refreshers).some(id=>state[id+'Loading']) || allPaging,
         loaded:items.length,unique:new Set(items.map(resultKey)).size,
-        hasMore:state.scope==='all'?allHasMore():Boolean(state[state.scope+'HasMore'])};
+        hasMore:combinedResults()?allHasMore():Boolean(state[state.scope+'HasMore'])};
     }
   });
   fixture.connect(fixtureBridge);

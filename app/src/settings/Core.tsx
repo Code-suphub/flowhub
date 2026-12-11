@@ -5,7 +5,7 @@ import { Button, Dialog } from '../shared/ui';
 import { Help, Switch } from '../shared/controls';
 import { Choice, Row, Shortcut, TextField, Toggle } from './fields';
 import { host, readonly, write } from './api';
-import { clipboardLimit, hasExclusions } from './model';
+import { clipboardLimit, hasExclusions, searchScopeModes } from './model';
 import { SettingsStore, useSettings } from './store';
 import { useCatalogDragMotion } from './useCatalogDragMotion';
 import { MenuBar } from './MenuBar';
@@ -180,6 +180,8 @@ export function Core({ store, section, onLocateStorage }: { store: SettingsStore
       </section>
       <section className="settings-search-behavior" aria-labelledby="search-behavior-heading">
         <h2 id="search-behavior-heading">搜索行为</h2>
+        <Choice label="分类搜索方式" value={core.searchScopeMode === 'priority' ? 'priority' : 'only'} options={searchScopeModes} disabled={readonly()}
+          onChange={value => setCore('searchScopeMode', value)} help="输入关键词时，当前分类优先会先显示所选分类的结果，再显示其他已启用分类的匹配项。" />
         <Toggle label="优先复用浏览器标签页" checked={core.reuseBrowserTabs === true} disabled={readonly()} onChange={v => setCore('reuseBrowserTabs', v)} help="默认浏览器为 Arc 时复用完整链接相同的普通标签页；未找到则新建。" />
         <Toggle label="长内容自动预览" checked={core.autoPreviewLongContent !== false} disabled={readonly()} onChange={v => setCore('autoPreviewLongContent', v)} help="宽窗口中，选中超过 80 个字符或至少 3 行的剪贴板文本或命令备忘时自动展开。" />
         <Toggle label="记录搜索历史" checked={core.searchHistoryEnabled !== false} disabled={readonly()} onChange={v => setCore('searchHistoryEnabled', v)} help="执行或复制搜索结果时记录查询。疑似凭据、过长查询和 JWT／验证码／JSON 正文不记录。" note="本机最多保留 100 条。关闭后停止新增，可在搜索历史中清理。" />

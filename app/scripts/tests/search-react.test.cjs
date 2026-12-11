@@ -3,6 +3,72 @@ const assert=require('node:assert/strict');
 const {setup,wait,delay}=require('./search-react-harness.cjs');
 const fs=require('node:fs'),path=require('node:path');
 const app=path.resolve(__dirname,'../..');
+test('each launcher category can filter or prioritize its own results',async t=>{
+ const scopes=['clipboard','app','web','memo','twofa'];
+ const types={clipboard:'clipboard',app:'app',web:'page',memo:'memo',twofa:'twofa'};
+ const {w,q,input,scope,calls,events}=await setup(t,{search:(id,args,fixtures)=>
+  args.offset||args.query==='web only'&&id!=='web'?[]:fixtures[id]||[]
+ });
+ const rows=()=>[...w.document.querySelectorAll('.result')];
+ const resultTypes=()=>rows().map(row=>scopes.find(id=>row.classList.contains(types[id]+'-result')));
+ await scope('memo');
+ await input('relay');
+ await wait(()=>rows().length===1);
+ assert.deepEqual(resultTypes(),['memo']);
+ assert.deepEqual(calls.filter(call=>call[0]==='search'&&call[2].query==='relay').map(call=>call[1]),['memo']);
+ for(const id of scopes){
+  await scope(id);
+  await wait(()=>rows().length===1&&resultTypes()[0]===id);
+ }
+
+ await events.onConfig({core:{searchScopeMode:'priority',searchResultOrder:['app','web','clipboard','memo','twofa']},plugins:{tools:{settings:{}}}});
+ await wait(()=>rows().length===5);
+ for(const id of scopes){
+  await scope(id);
+  await wait(()=>rows().length===5&&resultTypes()[0]===id);
+  assert.deepEqual(resultTypes(),[id,...['app','web','clipboard','memo','twofa'].filter(source=>source!==id)]);
+  assert.equal(w.document.querySelector('[data-scope="'+id+'"]').getAttribute('aria-pressed'),'true');
+  assert.match(q.placeholder,/优先/);
+ }
+ assert.ok(calls.some(call=>call[0]==='search'&&call[1]==='twofa'&&call[2].query==='relay'&&call[2].includeMailAccounts));
+ await scope('all');
+ await wait(()=>rows().length===5&&resultTypes()[0]==='app');
+ await scope('clipboard');
+ w.document.querySelector('[data-clipboard-kind="text"]').click();
+ await wait(()=>rows().length===5);
+ assert.ok(calls.some(call=>call[0]==='search'&&call[1]==='clipboard'&&call[2].kind==='text'));
+ await scope('memo');
+ await input('web only');
+ await wait(()=>rows().length===1&&resultTypes()[0]==='web');
+ await events.onConfig({core:{searchScopeMode:'only'},plugins:{tools:{settings:{}}}});
+ await wait(()=>rows().length===0);
+ assert.equal(w.document.querySelector('[data-scope="memo"]').getAttribute('aria-pressed'),'true');
+});
+test('priority search pages both the selected source and supplemental sources without duplicates',async t=>{
+ const memos=Array.from({length:35},(_,i)=>({id:'memo-'+i,title:'Memo '+i,content:'fixture'}));
+ const pages=Array.from({length:15},(_,i)=>({id:'page-'+i,title:'Page '+i,url:'https://example.test/'+i}));
+ const {w,input,scope,calls}=await setup(t,{
+  getConfig:async()=>({core:{searchScopeMode:'priority'},plugins:{tools:{settings:{}}}}),
+  search:(id,{query,offset=0,limit})=>query?(id==='memo'?memos:id==='web'?pages:[]).slice(offset,offset+limit):[]
+ });
+ await scope('memo');
+ await input('shared');
+ const result=()=>[...w.document.querySelectorAll('#results .result')];
+ await wait(()=>result().length===9);
+ assert.equal(result()[0].classList.contains('memo-result'),true);
+ const list=w.document.querySelector('#results');
+ for(let i=0;i<5&&result().length<50;i++){
+  const before=result().length;
+  list.dispatchEvent(new w.WheelEvent('wheel',{bubbles:true,deltaY:200}));
+  await wait(()=>result().length>before);
+ }
+ assert.equal(result().length,50);
+ assert.ok(result().slice(0,35).every(row=>row.classList.contains('memo-result')));
+ assert.ok(result().slice(35).every(row=>row.classList.contains('page-result')));
+ assert.equal(new Set(result().map(row=>row.querySelector('h3').textContent)).size,50);
+ assert.ok(calls.some(call=>call[0]==='search'&&call[1]==='memo'&&call[2].offset>0));
+ assert.ok(calls.some(call=>call[0]==='search'&&call[1]==='web'&&call[2].offset>0));
+});
 test('clearing a keyword restores scroll pagination in the all-results launcher',async t=>{
  const records=Array.from({length:45},(_,i)=>({id:i+1,kind:'text',content:'clipboard fixture '+(i+1)}));
  const usage={frequent:[{type:'app',id:'shortcut',title:'Fixture application',path:'/Applications/Fixture.app'}],recent:[]};

@@ -24,6 +24,7 @@ export const settingsSearchEntries: readonly SettingsSearchEntry[] = [
   field('theme','core','外观主题','浅色 深色 跟随系统 夜间 颜色 theme dark light system'),
   field('all-scope-key','search','全部结果范围键','搜索 全部 快捷键 范围键 scope shortcut'),
   field('source-order','search','搜索来源与顺序','排序 优先 拖拽 调整 source order ranking'),
+  field('search-scope-mode','search','分类搜索方式','范围 剪贴板 应用 网页 备忘录 验证码 优先 仅当前分类 scope priority'),
   ...(['app','web','clipboard','memo'] as const).map((id,index)=>{
     const label=['应用','网页目录','剪贴板','备忘录'][index];
     return field(`scope-key:${id}`,'search',`${label}范围键`,`搜索 快捷键 ${id} scope shortcut`,{label:`${label}搜索来源`,control:`${label}范围键`});
