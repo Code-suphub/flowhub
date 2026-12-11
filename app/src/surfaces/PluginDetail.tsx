@@ -4,7 +4,7 @@ import { Button } from '../shared/ui';
 import { invoke, nativeHost } from '../shared/native';
 import { canvasReturnUrl, previewDetailUrl, previewDirectory } from '../canvas/detail-navigation';
 
-type Context = { plugin: string; url: string; context: Record<string, unknown>; revision?: number; contentRevision?: number };
+type Context = { plugin: string; url: string; context: Record<string, unknown>; revision?: number; contentRevision?: number; returnToOverview?: boolean };
 type FrameHandle = { dispose(): void; updateContext(context: Record<string, unknown>): void };
 interface FrameBridge { mount(frame: HTMLIFrameElement, options: { url: string; context: Record<string, unknown>; rpc: ((params: unknown) => Promise<unknown>) | null }): FrameHandle }
 
@@ -13,6 +13,7 @@ export function PluginDetail() {
   const [notice, setNotice] = useState(''), [title, setTitle] = useState('插件详情'), [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0), [busy, setBusy] = useState(false);
   const [frameVersion, setFrameVersion] = useState(0);
+  const [returnToOverview, setReturnToOverview] = useState(false);
   const [failureAction, setFailureAction] = useState<'load' | 'return' | 'close'>('load'), noticeKind = useRef<'load' | 'return' | 'close'>('load');
   const available = Boolean(nativeHost()?.core?.invoke);
   const back = canvasReturnUrl(new URLSearchParams(location.search).get('returnTo'), location.href);
@@ -54,6 +55,7 @@ export function PluginDetail() {
         const revision = data.revision ?? 0;
         if (!Number.isFinite(revision) || revision < acceptedRevision) return;
         acceptedRevision = revision;
+        setReturnToOverview(data.returnToOverview === true);
         const host = (window as Window & { FlowHubWidgetFrame?: FrameBridge }).FlowHubWidgetFrame;
         if (!host) throw Error('插件安全桥未加载，请重试。');
         const key = JSON.stringify([data.plugin, data.url, data.contentRevision ?? 0]);
@@ -67,7 +69,7 @@ export function PluginDetail() {
           bridge = host.mount(node, { url: data.url, context: data.context, rpc: available ? params => invoke('plugin_widget_rpc', { id: data.plugin, params }) : null });
           mountedKey = key;
           timer = window.setTimeout(() => {
-            if (active && !ready) { noticeKind.current = 'load'; setFailureAction('load'); setLoading(false); setNotice('插件详情未就绪，请重试或返回画布。'); }
+            if (active && !ready) { noticeKind.current = 'load'; setFailureAction('load'); setLoading(false); setNotice('插件详情未就绪，请重试或返回。'); }
           }, 10000);
         }
         setTitle(typeof data.context.title === 'string' && data.context.title ? data.context.title : '插件详情');
@@ -91,12 +93,12 @@ export function PluginDetail() {
     if (!available) { location.href = back; return; }
     actionPending.current = true; setBusy(true);
     try { await invoke('plugin_canvas_api', { action: close ? 'detailClose' : 'detailReturn', payload: {} }); }
-    catch (error) { if (alive.current) { noticeKind.current = close ? 'close' : 'return'; setFailureAction(noticeKind.current); setNotice(`无法${close ? '关闭详情' : '返回画布'}：${error instanceof Error ? error.message : String(error)}`); } }
+    catch (error) { if (alive.current) { noticeKind.current = close ? 'close' : 'return'; setFailureAction(noticeKind.current); setNotice(`无法${close ? '关闭详情' : returnToOverview ? '返回本机概览' : '返回画布'}：${error instanceof Error ? error.message : String(error)}`); } }
     finally { actionPending.current = false; if (alive.current) setBusy(false); }
   }
   return <main className="fh-root fh-detail-page">
     {!available || notice ? <header className="fh-detail-toolbar">
-      <Button disabled={busy} onClick={() => void leave()}>返回画布</Button>
+      <Button disabled={busy} onClick={() => void leave()}>{returnToOverview ? '返回本机概览' : '返回画布'}</Button>
       <h1>{title}</h1>
       {available ? <Button disabled={busy} onClick={() => void leave(true)}>关闭详情</Button> : <span className="fh-detail-preview">浏览器预览 · 只读</span>}
     </header> : null}

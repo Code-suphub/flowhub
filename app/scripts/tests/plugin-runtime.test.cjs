@@ -17,7 +17,7 @@ test('React ref attach enables sandboxed plugins; RPC identity is frame-bound an
  const listeners={},calls=[],responses=[];let gate;
  const frame={src:'',contentWindow:{postMessage:value=>responses.push(value)},setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];}};
  const window={addEventListener(k,fn){listeners[k]=fn;},__TAURI__:{core:{invoke:async(method,args)=>{
-  if(method==='plugin_api')return [{enabled:true,manifest:{id:'example',name:'Example',ui:'ui/index.html'}}];
+  if(method==='plugin_api')return [{enabled:true,manifest:{id:'example',name:'Example',ui:'ui/index.html'}},{enabled:true,manifest:{id:'resource-monitor',ui:'ui/index.html'}}];
   calls.push({method,args});if(args.method==='slow')await new Promise(r=>{gate=r;});return {ok:true};
  }}}};
  vm.runInNewContext(source,{window,console});const bridge=window.FlowHubPluginIntegration;await bridge.refresh();
@@ -33,6 +33,10 @@ test('React ref attach enables sandboxed plugins; RPC identity is frame-bound an
  const slow=listeners.message({source:frame.contentWindow,data:{type:'flowhub:request',id:'slow',method:'slow'}});
  bridge.show('extensions');assert.equal(frame.sandbox,undefined);assert.equal(frame.src,'plugin-market.html');gate();await slow;assert.equal(responses.length,2,'no reply delivered after navigation');
  detach();await listeners.message({source:frame.contentWindow,data:{type:'flowhub:request',id:'detached',method:'run'}});assert.equal(calls.length,3);
+ bridge.attach(frame);bridge.show('plugin:resource-monitor');
+ await listeners.message({source:frame.contentWindow,data:{type:'flowhub:request',id:'overview',method:'flowhub_status',params:{action:'setDock',position:'left'}}});
+ assert.equal(calls.at(-1).method,'local_overview_api');
+ assert.equal(JSON.stringify(calls.at(-1).args),JSON.stringify({action:'open'}),'plugin input cannot choose a native overview action');
 });
 test('browser settings use the inline read-only market without a dock or native plugin frame',async()=>{
  const {store}=await h.loaded({},true),calls=[];

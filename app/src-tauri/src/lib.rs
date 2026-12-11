@@ -46,6 +46,7 @@ mod clipboard;
 #[cfg(all(test, feature = "custom-protocol"))]
 mod desktop_security;
 mod diagnostics;
+mod local_overview;
 mod network;
 mod plugin;
 mod plugin_workspace;
@@ -1562,6 +1563,7 @@ pub fn run() {
             crate::plugin::runtime::plugin_search_call,
             crate::plugin::runtime::plugin_rpc,
             crate::plugin::status::plugin_status_api,
+            local_overview::local_overview_api,
             crate::plugin::canvas::plugin_canvas_api,
             crate::plugin::canvas::plugin_widget_rpc,
             close_settings,

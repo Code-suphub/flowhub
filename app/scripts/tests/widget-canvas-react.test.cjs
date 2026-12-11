@@ -75,13 +75,80 @@ test('empty canvas explains how to add a component and opens the editor', async 
   assert.equal(s.w.document.getElementById('add').textContent, '添加');
   assert.ok(s.w.document.querySelector('.canvas-blank[data-slot="empty"]'));
   assert.equal(s.w.document.querySelector('.canvas-blank [data-slot="empty-title"]').textContent, '还没有组件');
-  assert.match(s.w.document.querySelector('.canvas-blank').textContent, /从已安装的插件中添加组件/);
+  assert.match(s.w.document.querySelector('.canvas-blank').textContent, /添加内置组件或已安装插件提供的组件/);
   s.button('添加第一个组件').click();
   await wait(() => s.w.document.getElementById('widgetForm'));
   assert.ok(s.w.document.querySelector('.fh-dialog.canvas-editor-dialog'));
   const css = fs.readFileSync(path.join(app, 'src/canvas/canvas.css'), 'utf8');
   assert.match(css, /\.fh-dialog\.canvas-editor-dialog\s*\{[^}]*height:\s*min\(/);
   assert.match(css, /\.canvas-editor-dialog #widgetForm\s*\{[^}]*overflow-y:\s*auto/);
+});
+
+test('built-in local overview saves as a desktop card and keeps actions available when only the layout is locked', async t => {
+  const builtin = { id: 'builtin:local-overview', title: '本机概览', builtin: 'local-overview' };
+  let position = 'bottom', separateSpaces = false, dockDisplay = 0;
+  const displays = [
+    { id: 1, name: 'DELL P2419H', dockReachable: true },
+    { id: 2, name: '内建显示器', dockReachable: true },
+  ];
+  const s = setup(t, { sources: [builtin, source], invoke: (command, args) => {
+    if (command !== 'local_overview_api') return;
+    if (args.action === 'desktop') return { displays, separateSpaces, dock: { position }, dockDisplay };
+    if (args.action === 'resources') return { history: true, system: { cpuUsage: 12.5 } };
+    if (args.action === 'moveDock') { dockDisplay = displays.findIndex(display => display.id === args.displayId); return null; }
+    if (args.action === 'setDock') { position = args.position; return {}; }
+  } });
+  await ready(s);
+  s.w.document.getElementById('add').click();
+  await wait(() => s.w.document.getElementById('source'));
+  s.w.document.getElementById('source').click();
+  const option = label => [...s.w.document.querySelectorAll('[role="option"]')].find(node => node.textContent === label);
+  await wait(() => option('本机概览'));
+  option('本机概览').click();
+  await wait(() => s.button('添加到画布') && !s.button('添加到画布').disabled);
+  assert.equal(s.w.document.getElementById('widgetEditor'), null);
+  s.submit('widgetForm');
+  const overview = () => s.w.document.querySelector('[data-builtin="local-overview"]');
+  await wait(() => overview()?.textContent.includes('12.5%') && overview()?.textContent.includes('DELL P2419H'));
+  const save = s.calls.find(call => call.action === 'save');
+  const savedCard = save.payload.boards[0].cards.find(item => item.plugin === builtin.id);
+  assert.equal(savedCard.id, overview().dataset.id);
+  assert.equal(savedCard.height, 320);
+  assert.equal(overview().querySelector('iframe'), null);
+
+  s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-layout-locked', { detail: true }));
+  await wait(() => s.w.document.getElementById('add').disabled);
+  const dockTrigger = () => overview().querySelector('button[aria-label="停靠位置"]');
+  dockTrigger().click();
+  await wait(() => option('左侧'));
+  option('左侧').click();
+  await wait(() => dockTrigger()?.textContent.includes('左侧') && !dockTrigger().disabled).catch(error => {
+    assert.fail(`${error.message}: ${dockTrigger()?.outerHTML}; ${JSON.stringify(s.calls.filter(call => call.command === 'local_overview_api'))}`);
+  });
+  assert.deepEqual(s.calls.find(call => call.action === 'setDock'), {
+    command: 'local_overview_api', action: 'setDock', position: 'left', boardId: 'default', cardId: savedCard.id,
+  });
+  assert.ok(s.button('切换屏幕').disabled);
+  s.button('切换屏幕').click();
+  assert.equal(s.calls.some(call => call.action === 'moveDock'), false);
+  assert.match(overview().textContent, /需开启「显示器具有单独的空间」并重新登录/);
+  separateSpaces = true;
+  s.w.dispatchEvent(new s.w.Event('focus'));
+  await wait(() => s.button('切换屏幕')?.getAttribute('aria-label') === '切换屏幕到 内建显示器' && !s.button('切换屏幕').disabled);
+  s.button('切换屏幕').click();
+  await wait(() => overview().querySelector('.local-dock-location')?.textContent === '内建显示器');
+  assert.deepEqual(s.calls.find(call => call.action === 'moveDock'), {
+    command: 'local_overview_api', action: 'moveDock', displayId: 2, boardId: 'default', cardId: savedCard.id,
+  });
+  const history = () => overview().querySelector('button[aria-label="查看整机 CPU历史曲线"]');
+  history().click();
+  await wait(() => s.calls.some(call => call.action === 'history'));
+  assert.deepEqual(s.calls.find(call => call.action === 'history'), {
+    command: 'local_overview_api', action: 'history', metric: 'cpu', boardId: 'default', cardId: savedCard.id,
+  });
+  s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-view-only', { detail: true }));
+  await wait(() => dockTrigger().disabled && s.button('切换屏幕').disabled && history().disabled);
+  assert.equal(overview().querySelector('.local-dock-location')?.textContent, '内建显示器');
 });
 
 test('layout dropdown stays outside the isolated widget iframe layer', async t => {

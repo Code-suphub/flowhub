@@ -1012,7 +1012,8 @@ pub(crate) fn apply_menu_bar(app: &tauri::AppHandle, config: &Value) -> Result<V
     if show_launcher || show_settings {
         menu = menu.separator();
     }
-    menu = menu.text("flowhub-desktop-widgets", "打开桌面组件…");
+    menu = menu.text("flowhub-local-overview", "本机概览…")
+        .text("flowhub-desktop-widgets", "打开桌面组件…");
     let plugins = app.state::<crate::plugin::runtime::Runtime>().status_plugins();
     if !plugins.is_empty() {
         let mut monitors = SubmenuBuilder::new(app, "插件监控");
@@ -1092,6 +1093,11 @@ pub(crate) fn apply_menu_bar(app: &tauri::AppHandle, config: &Value) -> Result<V
             "flowhub-open" => toggle_main(app),
             "flowhub-settings" => {
                 let _ = open_settings(app.clone(), None, None);
+            }
+            "flowhub-local-overview" => {
+                if let Err(error) = crate::local_overview::open(app) {
+                    eprintln!("[flowhub-tauri] 无法打开本机概览：{error}");
+                }
             }
             "flowhub-desktop-widgets" => {
                 if let Err(error) = crate::plugin::canvas::open(app, "") {

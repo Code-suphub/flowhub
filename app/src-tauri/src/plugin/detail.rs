@@ -7,7 +7,7 @@ use std::collections::HashMap;
 pub(super) struct Request {
     pub plugin: String,
     #[serde(skip)]
-    pub native_observer: bool,
+    pub native_source: Option<NativeSource>,
     pub board_id: String,
     pub card_id: String,
     pub config: Value,
@@ -15,11 +15,22 @@ pub(super) struct Request {
 }
 
 impl Request {
+    pub fn canvas_plugin(&self) -> &str {
+        match self.native_source {
+            Some(NativeSource::LocalOverview) if !self.card_id.is_empty() => crate::local_overview::CARD_ID,
+            _ => &self.plugin,
+        }
+    }
+
+    pub fn returns_to_overview(&self) -> bool {
+        self.native_source == Some(NativeSource::LocalOverview) && self.card_id.is_empty()
+    }
+
     pub fn validate(&self, layout: &super::Layout) -> Result<(), String> {
         if !self.config.is_object() || self.config.to_string().len() > 65536 || self.title.len() > 120 {
             return Err("详情配置或标题无效".into());
         }
-        if self.native_observer {return if self.plugin=="resource-monitor" {Ok(())} else {Err("观察来源无效".into())};}
+        if self.native_source.is_some() {return if self.plugin=="resource-monitor" {Ok(())} else {Err("原生详情来源无效".into())};}
         validate_source(layout, &self.board_id, &self.card_id, &self.plugin)
     }
 
@@ -27,6 +38,12 @@ impl Request {
         self.board_id == next.board_id && self.card_id == next.card_id
             && self.config.get("selection") == next.config.get("selection")
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum NativeSource {
+    ScriptObserver,
+    LocalOverview,
 }
 
 pub(super) fn validate_source(layout: &super::Layout, board: &str, card: &str, plugin: &str) -> Result<(), String> {
@@ -61,14 +78,14 @@ pub(super) enum Reservation {
 #[derive(Default)]
 pub(super) struct Registry {
     entries: HashMap<String, Entry>,
-    windows: HashMap<(bool, String), String>,
+    windows: HashMap<(Option<NativeSource>, String), String>,
     serial: u64,
 }
 
 impl Registry {
     pub fn return_target(&mut self, request: &Request, invalid: bool) -> ReturnTarget {
         self.serial += 1;
-        ReturnTarget { board_id: request.board_id.clone(), card_id: request.card_id.clone(), plugin: request.plugin.clone(), request_id: format!("return-{}", self.serial), invalid }
+        ReturnTarget { board_id: request.board_id.clone(), card_id: request.card_id.clone(), plugin: request.canvas_plugin().into(), request_id: format!("return-{}", self.serial), invalid }
     }
 
     pub fn get(&self, label: &str) -> Result<&Entry, String> {
@@ -80,8 +97,8 @@ impl Registry {
     }
 
     pub fn reserve(&mut self, request: Request, snapshot: Value) -> Reservation {
-        // The script observer has its own return behavior and window lifecycle.
-        let key = (request.native_observer, request.plugin.clone());
+        // Native details return to their own surface and reuse that window.
+        let key = (request.native_source, request.plugin.clone());
         let context = json!({"config":request.config,"title":request.title,"snapshot":snapshot});
         if let Some(label) = self.windows.get(&key) {
             let entry = self.entries.get_mut(label).expect("registered detail window");
@@ -108,7 +125,7 @@ impl Registry {
 
     pub fn remove(&mut self, label: &str) {
         if let Some(entry) = self.entries.remove(label) {
-            self.windows.remove(&(entry.request.native_observer, entry.request.plugin));
+            self.windows.remove(&(entry.request.native_source, entry.request.plugin));
             // Wake all concurrent callers, which then observe the missing entry.
             entry.ready.send_replace(true);
         }
@@ -119,16 +136,21 @@ impl Registry {
 mod tests {
     use super::*;
     fn request(config: Value) -> Request {
-        Request { native_observer:false,plugin:"machines".into(), board_id:"board".into(), card_id:"card".into(), config, title:"CPU".into() }
+        Request { native_source:None,plugin:"machines".into(), board_id:"board".into(), card_id:"card".into(), config, title:"CPU".into() }
     }
     #[test]
     fn plugin_callers_cannot_forge_the_native_observer_origin(){
         let input=json!({"plugin":"resource-monitor","boardId":"","cardId":"","config":{},"title":"test","nativeObserver":true});
         assert!(serde_json::from_value::<Request>(input).is_err());
-        let mut ordinary=request(json!({}));ordinary.plugin="resource-monitor".into();let mut native=ordinary.clone();native.native_observer=true;
+        let input=json!({"plugin":"resource-monitor","boardId":"","cardId":"","config":{},"title":"test","nativeSource":"LocalOverview"});
+        assert!(serde_json::from_value::<Request>(input).is_err());
+        let mut ordinary=request(json!({}));ordinary.plugin="resource-monitor".into();let mut native=ordinary.clone();native.native_source=Some(NativeSource::ScriptObserver);
+        let mut overview=ordinary.clone();overview.native_source=Some(NativeSource::LocalOverview);
         let mut registry=Registry::default();
         assert!(matches!(registry.reserve(ordinary, Value::Null), Reservation::Create(_)));
         assert!(matches!(registry.reserve(native, Value::Null), Reservation::Create(_)));
+        assert!(matches!(registry.reserve(overview.clone(), Value::Null), Reservation::Create(_)));
+        assert!(matches!(registry.reserve(overview, Value::Null), Reservation::Existing(_, _)));
     }
     #[test]
     fn source_and_selection_determine_when_to_reload_content() {

@@ -2,7 +2,7 @@ export type Config = Record<string, unknown>;
 export type Card = { id: string; plugin: string; title?: string; config?: Config; view?: string; row?: unknown; metrics?: unknown; size?: 'small' | 'medium' | 'large'; width?: number; height?: number; x?: number; y?: number; break_before?: boolean };
 export type Board = { id: string; title: string; cards: Card[] };
 export type Layout = { boards: Board[]; active: string; pinned: boolean; viewOnly?: boolean; layoutLocked?: boolean };
-export type Source = { id: string; title: string; snapshot?: unknown; lastLoadedAt?: unknown; widget?: { card: string; editor: string; detail?: string; interactive?: boolean; minWidth?: number; minHeight?: number } };
+export type Source = { id: string; title: string; snapshot?: unknown; lastLoadedAt?: unknown; builtin?: 'local-overview'; widget?: { card: string; editor: string; detail?: string; interactive?: boolean; minWidth?: number; minHeight?: number } };
 export type Point = { x: number; y: number };
 export type Position = Point & { id: string; w: number; h: number };
 export type FrameContext = { config: Config; title: string; snapshot?: unknown; preview: boolean; canSaveConfig?: boolean };
@@ -17,8 +17,11 @@ export type CanvasHost = Window & {
 export const host = () => window as unknown as CanvasHost;
 export const initialLayout = (): Layout => ({ boards: [{ id: 'default', title: '默认布局', cards: [] }], active: 'default', pinned: false, viewOnly: false, layoutLocked: false });
 export const cardConfig = (card?: Card): Config => card?.config || { view: card?.view, row: card?.row, metrics: card?.metrics };
+export const hasCardSurface = (source: Source) => Boolean(source.builtin || source.widget);
 export function minimum(card: Card, sources: Source[]) {
-  const widget = sources.find(source => source.id === card.plugin)?.widget;
+  const source = sources.find(source => source.id === card.plugin);
+  if (source?.builtin === 'local-overview') return { width: 320, height: 320 };
+  const widget = source?.widget;
   return { width: Math.max(widget?.interactive ? 320 : 160, Math.min(1600, Number(widget?.minWidth) || 0)), height: Math.max(widget?.interactive ? 280 : 120, Math.min(1200, Number(widget?.minHeight) || 0)) };
 }
 export function normalize(layout: Layout, sources: Source[], moving?: string, wanted?: Point, target?: string | null): Layout {

@@ -6,11 +6,12 @@ import { Field, FieldGroup, FieldLabel, FieldTitle } from '../components/ui/fiel
 import { EmptyState, Select, Switch } from '../shared/controls';
 import { nativeHost } from '../shared/native';
 import { WidgetSurface } from './WidgetSurface';
+import { LocalOverview } from '../surfaces/LocalOverview';
 import { useCanvasActivity, type CanvasLifecycle } from './useCanvasActivity';
 import { CompactBar, CompactSettings } from './CompactBar';
 import { compactDemo, compactStatus, initialPresentation, presentationValue, type Favorite, type Presentation } from './compact-model';
 import { browserDetailUrl } from './detail-navigation';
-import { host, initialLayout, isLayout, minimum, normalize, cardConfig, type Card, type Config, type FrameHandle, type Invoke, type Layout, type Point, type Source } from './model';
+import { host, initialLayout, isLayout, minimum, normalize, cardConfig, hasCardSurface, type Card, type Config, type FrameHandle, type Invoke, type Layout, type Point, type Source } from './model';
 
 type Editor = { boardId: string; card?: Card };
 type ReturnTarget = { boardId: string; cardId: string; invalid?: boolean; plugin?: string; requestId?: string };
@@ -25,15 +26,18 @@ function EditorDialog({ editor, sources, invoke, preview, onClose, onSave }: {
   const [plugin, setPlugin] = useState(editor.card?.plugin || ''), [title, setTitle] = useState(editor.card?.title || '');
   const [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const handle = useRef<FrameHandle | null>(null), saving = useRef(false), alive = useRef(true);
-  const frozenSource = useRef<{ plugin: string; source?: Source }>({ plugin, source: sources.find(source => source.id === plugin && source.widget) });
+  const frozenSource = useRef<{ plugin: string; source?: Source }>({ plugin, source: sources.find(source => source.id === plugin && hasCardSurface(source)) });
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  if (frozenSource.current.plugin !== plugin) frozenSource.current = { plugin, source: sources.find(source => source.id === plugin && source.widget) };
-  const source = frozenSource.current.source, availableSource = sources.find(source => source.id === plugin && source.widget);
+  if (frozenSource.current.plugin !== plugin) frozenSource.current = { plugin, source: sources.find(source => source.id === plugin && hasCardSurface(source)) };
+  const source = frozenSource.current.source, availableSource = sources.find(source => source.id === plugin && hasCardSurface(source));
+  const canSave = Boolean(source?.builtin) || ready;
   const sourceChanged = source && (!availableSource || JSON.stringify(source.lastLoadedAt) !== JSON.stringify(availableSource.lastLoadedAt));
   return <Dialog title={editor.card ? '编辑组件' : '添加组件'} onClose={onClose} busy={busy} notice={error} className="canvas-editor-dialog">
     <form id="widgetForm" className="grid gap-3" onSubmit={async event => {
       event.preventDefault(); const current = handle.current;
-      if (!current || !ready || saving.current) return;
+      if (saving.current || !canSave) return;
+      if (source?.builtin) { onSave(plugin, title.trim(), {}); return; }
+      if (!current) return;
       saving.current = true; setBusy(true); setError('');
       try {
         const config = await current.save();
@@ -44,17 +48,17 @@ function EditorDialog({ editor, sources, invoke, preview, onClose, onSave }: {
     }}>
       {sourceChanged ? <p role="status">插件已变更，当前编辑草稿仍保留；如需新版编辑器，请先取消并重新打开。</p> : null}
       <FieldGroup className="canvas-editor-fields gap-3">
-        <Field data-disabled={busy}><FieldTitle id="sourceLabel">插件</FieldTitle><Select id="source" label="插件" labelledBy="sourceLabel" popupClassName="canvas-editor-select-popup" value={plugin} disabled={busy} options={[{ value: '', label: '请选择插件', disabled: true }, ...sources.filter(source => source.widget).map(source => ({ value: source.id, label: source.title }))]}
+        <Field data-disabled={busy}><FieldTitle id="sourceLabel">组件来源</FieldTitle><Select id="source" label="组件来源" labelledBy="sourceLabel" popupClassName="canvas-editor-select-popup" value={plugin} disabled={busy} options={[{ value: '', label: '请选择组件', disabled: true }, ...sources.filter(hasCardSurface).map(source => ({ value: source.id, label: source.title, group: source.builtin ? '内置组件' : '插件组件' }))]}
           onChange={value => { handle.current = null; setReady(false); setError(''); setPlugin(value); }} /></Field>
-        {source ? <Field data-disabled={busy}><FieldLabel htmlFor="cardTitle">卡片名称</FieldLabel><Input id="cardTitle" value={title} maxLength={60} disabled={busy} placeholder="默认使用插件名称" onChange={event => setTitle(event.target.value)} /></Field> : null}
+        {source ? <Field data-disabled={busy}><FieldLabel htmlFor="cardTitle">卡片名称</FieldLabel><Input id="cardTitle" value={title} maxLength={60} disabled={busy} placeholder={source.title} onChange={event => setTitle(event.target.value)} /></Field> : null}
       </FieldGroup>
-      {source ? <>
+      {source?.widget ? <>
         <WidgetSurface key={plugin} kind="editor" source={source} card={editor.card?.plugin === plugin ? editor.card : undefined} invoke={invoke} preview={preview}
           onEditor={(value, isReady) => { handle.current = value; setReady(isReady); }} />
         {!ready ? <p role="status">等待插件编辑器就绪…</p> : null}
       </> : null}
     </form>
-    {source ? <div className="canvas-editor-actions"><Button type="submit" form="widgetForm" className="primary w-full" disabled={!ready || busy}>{busy ? '保存中…' : editor.card ? '保存修改' : '添加到画布'}</Button></div> : null}
+    {source ? <div className="canvas-editor-actions"><Button type="submit" form="widgetForm" className="primary w-full" disabled={!canSave || busy}>{busy ? '保存中…' : editor.card ? '保存修改' : '添加到画布'}</Button></div> : null}
   </Dialog>;
 }
 
@@ -200,7 +204,7 @@ export function Canvas() {
   const changePresentation = (change: (draft: Layout) => void) => commit(change, undefined, undefined, undefined, true);
   function add(card?: Card) {
     if (!loaded || modePending.current || compactPending.current || demo || layoutRef.current.viewOnly || layoutRef.current.layoutLocked) return;
-    if (!sourcesRef.current.some(source => source.widget)) { setNotice('请先安装或升级提供组件页面的插件'); return; }
+    if (!sourcesRef.current.some(hasCardSurface)) { setNotice('当前没有可添加的组件'); return; }
     const active = layoutRef.current.boards.find(board => board.id === layoutRef.current.active)!;
     if (!card && active.cards.length >= 32) { setNotice('每个布局最多 32 个组件'); return; }
     setMenu(null); setEditor({ boardId: active.id, card });
@@ -456,6 +460,7 @@ export function Canvas() {
     if (modePending.current || layoutRef.current.viewOnly || layoutRef.current.layoutLocked || event.button !== 0) return;
     const target = event.target as Element, resize = !!target.closest('[data-resize]');
     if (!resize && target.closest('button,input,select')) return;
+    if (!resize && event.currentTarget.dataset.builtin && !target.closest('.widget-hit')) return;
     const node = event.currentTarget;
     gesture.current = { id: card.id, pointer: event.pointerId, node, resize, origin: { x: event.clientX, y: event.clientY }, left: card.x || 0, top: card.y || 0, width: card.width!, height: card.height!, moved: false, target: null, grown: 0 };
     node.setPointerCapture(event.pointerId); event.preventDefault();
@@ -535,8 +540,8 @@ export function Canvas() {
       if (viewOnly && !(event.target as Element).closest('[data-id]')) { event.preventDefault(); context(undefined, event.clientX, event.clientY); }
     }}>
       {board.cards.map(card => {
-        const source = sources.find(source => source.id === card.plugin), title = card.title || source?.title || card.plugin, interactive = source?.widget?.interactive === true, hasDetail = Boolean(source?.widget?.detail);
-        return <article key={`${board.id}:${card.id}`} data-id={card.id} data-selected={selected?.boardId === board.id && selected.cardId === card.id} tabIndex={0} className={`canvas-card absolute overflow-hidden ${interactive ? 'interactive' : ''} ${hasDetail ? 'has-detail' : ''}`} aria-label={`${title}，${viewOnly ? '仅查看，右键可退出' : hasDetail ? layoutLocked ? '布局已锁定，点击打开详情' : interactive ? '顶部拖动或右键编辑，列表可操作' : '点击打开详情，右键编辑' : '右键编辑组件'}`}
+        const source = sources.find(source => source.id === card.plugin), title = card.title || source?.title || card.plugin, interactive = Boolean(source?.builtin || source?.widget?.interactive), hasDetail = Boolean(source?.widget?.detail);
+        return <article key={`${board.id}:${card.id}`} data-id={card.id} data-builtin={source?.builtin} data-selected={selected?.boardId === board.id && selected.cardId === card.id} tabIndex={0} className={`canvas-card absolute overflow-hidden ${interactive ? 'interactive' : ''} ${hasDetail ? 'has-detail' : ''}`} aria-label={`${title}，${viewOnly ? '仅查看，右键可退出' : hasDetail ? layoutLocked ? '布局已锁定，点击打开详情' : interactive ? '顶部拖动或右键编辑，列表可操作' : '点击打开详情，右键编辑' : source?.builtin ? layoutLocked ? '布局已锁定' : '顶部拖动或右键编辑' : '右键编辑组件'}`}
           style={{ left: card.x, top: card.y, width: card.width, height: card.height }}
           onPointerDown={event => start(event, card)} onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)}
           onClick={event => { if (viewOnly || Date.now() < suppressClick.current || (event.target as Element).closest('button')) return; openCard(card); }}
@@ -546,7 +551,9 @@ export function Canvas() {
             if (!viewOnly && event.key === 'Enter') { event.preventDefault(); openCard(card); }
             if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); context(card, rect.left + 20, rect.top + 20, false); }
           }}>
-          {demo ? <div className="canvas-demo-card"><strong>{compactStatus(card, source).label}</strong><span>{compactStatus(card, source).metric}</span><span>只读演示</span></div> : source?.widget ? framesReady ? <WidgetSurface source={source} card={card} kind="card" invoke={invoke} preview={preview} inactive={viewOnly} activity={activity}
+          {demo ? <div className="canvas-demo-card"><strong>{compactStatus(card, source).label}</strong><span>{compactStatus(card, source).metric}</span><span>只读演示</span></div> : source?.builtin === 'local-overview'
+            ? <LocalOverview active={activity.active && framesReady} readOnly={viewOnly || viewOnlyBusy} canvas={{ boardId: board.id, cardId: card.id, title, waitForSave: () => saveTail.current }} />
+            : source?.widget ? framesReady ? <WidgetSurface source={source} card={card} kind="card" invoke={invoke} preview={preview} inactive={viewOnly} activity={activity}
             onConfigure={editingDisabled ? undefined : patch => configureCard(board.id, card, patch)}
             onNavigate={(action, selection) => { if (layoutRef.current.viewOnly) return; const current = layoutRef.current.boards.find(board => board.id === layoutRef.current.active)?.cards.find(item => item.id === card.id); if (current) { if (action === 'detail') actions.current.openCard(current, selection); else if (action === 'editor') actions.current.add(current); } }} /> : <div className="canvas-suspended-card" role="status">{activity.active ? refreshError ? '等待重试更新组件' : '正在恢复最新状态…' : '窗口未显示，组件已暂停'}</div> : <EmptyState>插件未启用或尚未提供组件页面 · 布局已保留</EmptyState>}
           <div className="widget-hit absolute" aria-hidden="true">{interactive ? '⠿' : ''}</div>
@@ -559,7 +566,7 @@ export function Canvas() {
         </article>;
       })}
       {loaded && !board.cards.length ? <Empty className="canvas-blank">
-        <EmptyHeader><EmptyTitle>还没有组件</EmptyTitle><EmptyDescription>从已安装的插件中添加组件。</EmptyDescription></EmptyHeader>
+        <EmptyHeader><EmptyTitle>还没有组件</EmptyTitle><EmptyDescription>添加内置组件或已安装插件提供的组件。</EmptyDescription></EmptyHeader>
         <EmptyContent><Button className="primary w-full" disabled={editingDisabled} onClick={() => add()}>添加第一个组件</Button></EmptyContent>
       </Empty> : null}
     </main>

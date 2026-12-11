@@ -40,7 +40,9 @@
     if (request?.type !== 'flowhub:request' || typeof request.id !== 'string' || typeof request.method !== 'string') return;
     const version = generation, id = currentModule.slice(7), target = frame.contentWindow;
     try {
-      const result = request.method === 'flowhub_status'
+      const result = request.method === 'flowhub_status' && id === 'resource-monitor'
+        ? await invoke('local_overview_api', { action: 'open' })
+        : request.method === 'flowhub_status'
         ? await invoke('plugin_status_api', { id, action: 'open', payload: {} })
         : await invoke('plugin_rpc', { id, method: request.method, params: request.params || {} });
       if (version === generation && frame?.contentWindow === target) target.postMessage({ type: 'flowhub:response', id: request.id, result }, '*');

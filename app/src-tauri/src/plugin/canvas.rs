@@ -141,7 +141,7 @@ impl State {
     }
     fn return_to_source(&self,request:&detail::Request)->Result<(),String>{
         self.try_update(|layout|{
-            detail::validate_source(layout,&request.board_id,&request.card_id,&request.plugin)?;
+            detail::validate_source(layout,&request.board_id,&request.card_id,request.canvas_plugin())?;
             layout.active=request.board_id.clone();
             Ok(())
         })
@@ -269,6 +269,9 @@ fn present(window:&tauri::WebviewWindow,focus:bool)->Result<(),String>{
     window.show().map_err(|e|e.to_string())
 }
 fn open_on_main(app:&tauri::AppHandle,plugin:&str,source:Option<detail::ReturnTarget>,focus:bool)->Result<(),String>{
+    // During login a screen can be temporarily absent. Retry before creating
+    // and destroying a hidden webview or changing the stored canvas layout.
+    compact::ensure_display_available(app)?;
     let state=app.state::<State>();let added=state.prepare_open(plugin)?;
     if source.is_some() && state.compact.presentation(&state.layout.lock().unwrap()).collapsed {
         compact::action(app,"plugin-canvas","setCompact",json!({"collapsed":false}))?;
@@ -338,17 +341,24 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         let id=&entry.request.plugin;
         let definition=app.state::<crate::plugin::runtime::Runtime>().widget(&id)?;
         let loaded=app.state::<crate::plugin::runtime::Runtime>().loaded_at(id).unwrap_or_default();
-        return Ok(json!({"plugin":id,"url":format!("flowhub-plugin://{}/{}?v={}",id,definition.detail,loaded),"context":entry.context,"revision":entry.revision,"contentRevision":entry.content_revision,"source":{"boardId":entry.request.board_id,"cardId":entry.request.card_id}}));
+        let mut result=json!({"plugin":id,"url":format!("flowhub-plugin://{}/{}?v={}",id,definition.detail,loaded),"context":entry.context,"revision":entry.revision,"contentRevision":entry.content_revision,"source":{"boardId":entry.request.board_id,"cardId":entry.request.card_id}});
+        if entry.request.returns_to_overview(){result["returnToOverview"]=json!(true);}
+        return Ok(result);
     }
     if action=="detailReturn" || action=="detailClose" {
         let state=app.state::<State>();
         let entry=state.details.lock().unwrap().get(window.label())?.clone();
-        if action=="detailReturn"&&entry.request.native_observer {open(&app,"")?;}
-        else if action=="detailReturn" {
-            let valid=detail::validate_source(&state.layout.lock().unwrap(),&entry.request.board_id,&entry.request.card_id,&entry.request.plugin).is_ok();
-            if valid {state.return_to_source(&entry.request)?;}
-            let target=state.details.lock().unwrap().return_target(&entry.request,!valid);
-            open_with_source(&app,"",Some(target))?;
+        if action=="detailReturn" {
+            match entry.request.native_source {
+                Some(detail::NativeSource::LocalOverview) if entry.request.returns_to_overview() => crate::local_overview::show(&app).await?,
+                Some(detail::NativeSource::ScriptObserver) => open(&app,"")?,
+                _ => {
+                    let valid=detail::validate_source(&state.layout.lock().unwrap(),&entry.request.board_id,&entry.request.card_id,entry.request.canvas_plugin()).is_ok();
+                    if valid {state.return_to_source(&entry.request)?;}
+                    let target=state.details.lock().unwrap().return_target(&entry.request,!valid);
+                    open_with_source(&app,"",Some(target))?;
+                }
+            }
         }
         window.close().map_err(|e|e.to_string())?;
         return Ok(Value::Null);
@@ -408,7 +418,8 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
     else if action=="drag" {let target=window.clone();compact::on_main(&app,move|app|{if target.label()=="plugin-canvas"{compact::prepare_drag(app,&target)?;}target.start_dragging().map_err(|e|e.to_string())})?;}
     else if action=="close" {state.startup.cancel();window.close().map_err(|e|e.to_string())?;}
     else if action!="get" {return Err("未知画布操作".into());}
-    let sources:Vec<_>=app.state::<crate::plugin::runtime::Runtime>().widget_plugins().into_iter().map(|(id,title)|json!({"lastLoadedAt":app.state::<crate::plugin::runtime::Runtime>().loaded_at(&id),"snapshot":app.state::<crate::plugin::status::State>().snapshot(&id),"widget":app.state::<crate::plugin::runtime::Runtime>().widget(&id).ok(),"id":id,"title":title})).collect();
+    let mut sources:Vec<_>=app.state::<crate::plugin::runtime::Runtime>().widget_plugins().into_iter().map(|(id,title)|json!({"lastLoadedAt":app.state::<crate::plugin::runtime::Runtime>().loaded_at(&id),"snapshot":app.state::<crate::plugin::status::State>().snapshot(&id),"widget":app.state::<crate::plugin::runtime::Runtime>().widget(&id).ok(),"id":id,"title":title})).collect();
+    sources.insert(0,json!({"id":crate::local_overview::CARD_ID,"title":"本机概览","builtin":"local-overview"}));
     let return_target=if action=="get" && window.label()=="plugin-canvas" {state.return_target.lock().unwrap().take()}else{None};
     let layout=state.layout.lock().unwrap().clone();let presentation=state.compact.presentation(&layout);
     let mut result=json!({"layout":layout,"sources":sources,"returnTarget":return_target,"presentation":presentation,"windowGeometryRestored":state.compact.window_geometry_restored()});
@@ -669,7 +680,34 @@ async fn open_detail(app:tauri::AppHandle,request:detail::Request)->Result<(),St
     Ok(())
 }
 pub(crate) async fn open_script_sources(app:tauri::AppHandle,event:String)->Result<(),String>{
-    let request=detail::Request{plugin:"resource-monitor".into(),native_observer:true,board_id:String::new(),card_id:String::new(),config:json!({"sourceView":"scripts","scriptEventId":event}),title:"脚本来源".into()};
+    let request=detail::Request{plugin:"resource-monitor".into(),native_source:Some(detail::NativeSource::ScriptObserver),board_id:String::new(),card_id:String::new(),config:json!({"sourceView":"scripts","scriptEventId":event}),title:"脚本来源".into()};
     app.state::<crate::plugin::runtime::Runtime>().widget(&request.plugin)?;
     open_detail(app,request).await
+}
+
+pub(crate) fn validate_overview_action(app: &tauri::AppHandle, board: &str, card: &str) -> Result<(), String> {
+    let state = app.state::<State>();
+    let layout = state.layout.lock().unwrap();
+    if layout.view_only { return Err("桌面组件处于仅查看模式".into()); }
+    detail::validate_source(&layout, board, card, crate::local_overview::CARD_ID)
+}
+
+pub(crate) async fn open_system_history(
+    app: tauri::AppHandle,
+    metric: &str,
+    canvas_source: Option<(String, String)>,
+) -> Result<(), String> {
+    let (group,title)=match metric {
+        "cpu"=>("system:cpu","整机 CPU"),
+        "memory"=>("system:memory","物理内存"),
+        "swap"=>("system:swap","交换空间"),
+        "disk"=>("system:startup-disk","启动盘"),
+        _=>return Err("整机历史指标无效".into()),
+    };
+    let (board_id, card_id) = canvas_source.unwrap_or_default();
+    open_detail(app,detail::Request{
+        plugin:"resource-monitor".into(),native_source:Some(detail::NativeSource::LocalOverview),
+        board_id,card_id,
+        config:json!({"selection":{"groupId":group}}),title:title.into(),
+    }).await
 }

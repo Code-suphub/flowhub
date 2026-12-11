@@ -84,24 +84,50 @@ pub(super) fn on_main<T:Send+'static>(app:&tauri::AppHandle,work:impl FnOnce(&ta
 }
 
 #[cfg(target_os="macos")]
-fn display_uuid(m:&tauri::Monitor)->Option<String> {
+fn display_uuid(id:u32)->Option<String> {
     use core_foundation::{base::TCFType,string::CFString,uuid::{CFUUID,CFUUIDCreateString,CFUUIDRef}};
     extern "C" {fn CGDisplayCreateUUIDFromDisplayID(display:u32)->CFUUIDRef;}
-    // Tao exposes CG bounds scaled by the monitor's own scale. Match these
-    // current coordinates only to identify the UUID; coordinates never enter key.
-    let scale=m.scale_factor();
-    let matches:Vec<_>=core_graphics::display::CGDisplay::active_displays().ok()?.into_iter().filter(|id|{
-        let b=core_graphics::display::CGDisplay::new(*id).bounds();
-        (b.origin.x*scale-m.position().x as f64).abs()<2. && (b.origin.y*scale-m.position().y as f64).abs()<2.
-    }).collect();
-    if matches.len()!=1 {return None;}
     unsafe {
-        let uuid=CGDisplayCreateUUIDFromDisplayID(matches[0]);if uuid.is_null(){return None;}
+        let uuid=CGDisplayCreateUUIDFromDisplayID(id);if uuid.is_null(){return None;}
         let uuid=CFUUID::wrap_under_create_rule(uuid);
         let text=CFUUIDCreateString(std::ptr::null(),uuid.as_concrete_TypeRef());if text.is_null(){return None;}
         Some(format!("cg:{}",CFString::wrap_under_create_rule(text)))
     }
 }
+#[cfg(any(target_os="macos",test))]
+fn appkit_work_area(key:String, visible:(f64,f64,f64,f64), primary_top:f64, scale:f64)->Option<Display> {
+    let (x,y,width,height)=visible;
+    if width<=0. || height<=0. || !scale.is_finite() || scale<=0. {return None;}
+    // AppKit frames use a bottom-left origin. Canvas geometry uses top-left
+    // physical coordinates scaled separately for each display, as Tao does.
+    Some(Display{key,x:(x*scale).round() as i32,y:((primary_top-y-height)*scale).round() as i32,
+        width:(width*scale).round() as u32,height:(height*scale).round() as u32,scale})
+}
+#[cfg(target_os="macos")]
+fn displays(_app:&tauri::AppHandle)->Result<Vec<Display>,String> {
+    use objc2_app_kit::NSScreen;
+    use objc2_foundation::{NSNumber, NSString};
+    let mtm=objc2::MainThreadMarker::new().ok_or("显示器只能在主线程读取")?;
+    let screens=NSScreen::screens(mtm);
+    let primary=screens.firstObject().ok_or("当前没有可用显示器")?.frame();
+    let primary_top=primary.origin.y+primary.size.height;
+    let number=NSString::from_str("NSScreenNumber");
+    let mut names:HashMap<String,usize>=HashMap::new();
+    let output:Vec<_>=screens.iter().filter_map(|screen|{
+        let name=screen.localizedName().to_string();
+        let ordinal=names.entry(name.clone()).or_default();
+        let fallback=format!("monitor:{name}:{}",*ordinal);
+        *ordinal+=1;
+        let key=screen.deviceDescription().objectForKey(&number)
+            .and_then(|value|value.downcast::<NSNumber>().ok())
+            .and_then(|id|display_uuid(id.unsignedIntValue())).unwrap_or(fallback);
+        let frame=screen.visibleFrame();
+        appkit_work_area(key,(frame.origin.x,frame.origin.y,frame.size.width,frame.size.height),
+            primary_top,screen.backingScaleFactor())
+    }).collect();
+    if output.is_empty(){return Err("当前没有可用显示器".into());}Ok(output)
+}
+#[cfg(not(target_os="macos"))]
 fn displays(app:&tauri::AppHandle)->Result<Vec<Display>,String> {
     let monitors=app.available_monitors().map_err(|e|e.to_string())?;let mut names:HashMap<String,usize>=HashMap::new();
     let mut output=vec![];
@@ -110,9 +136,6 @@ fn displays(app:&tauri::AppHandle)->Result<Vec<Display>,String> {
         // Fallback on platforms without stable IDs: same-name enumeration ordinal.
         // Identical displays can exchange that ordinal after reconnection.
         let fallback=format!("monitor:{name}:{}",*ordinal);*ordinal+=1;
-        #[cfg(target_os="macos")]
-        let key=display_uuid(&m).unwrap_or(fallback);
-        #[cfg(not(target_os="macos"))]
         let key=fallback;
         let area=m.work_area();let scale=m.scale_factor();
         if area.size.width>0 && area.size.height>0 && scale.is_finite() && scale>0. {
@@ -120,6 +143,9 @@ fn displays(app:&tauri::AppHandle)->Result<Vec<Display>,String> {
         }
     }
     if output.is_empty(){return Err("当前没有可用显示器".into());}Ok(output)
+}
+pub(super) fn ensure_display_available(app:&tauri::AppHandle)->Result<(),String> {
+    displays(app).map(|_|())
 }
 fn sampled(window:&tauri::WebviewWindow,displays:&[Display])->Result<(Display,Geometry),String> {
     let p=window.outer_position().map_err(|e|e.to_string())?;let s=window.inner_size().map_err(|e|e.to_string())?;
@@ -639,6 +665,17 @@ mod tests {
         next.geometries.insert(slot(&d.key,true),compact);store.finish(generation,Some(next)).unwrap();
         assert_eq!(store.inner.lock().unwrap().saved.geometries.get(&slot(&d.key,true)).unwrap().height,64);
         std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn appkit_work_area_preserves_mixed_scale_and_external_screen_above_primary() {
+        let primary=appkit_work_area("internal".into(),(0.,0.,1512.,944.),982.,2.).unwrap();
+        let external=appkit_work_area("external".into(),(-202.,1069.,1920.,993.),982.,1.).unwrap();
+        assert_eq!((primary.x,primary.y,primary.width,primary.height),(0,76,3024,1888));
+        assert_eq!((external.x,external.y,external.width,external.height),(-202,-1080,1920,993));
+        let previous=geometry(&external,-134,-999,812,845,None);
+        let restored=restore(Some(&previous),&external,false);
+        assert_eq!(appkit_rect(&restored,982.),(-134.,1136.,812.,845.));
+        assert!(appkit_work_area("offline".into(),(0.,0.,0.,0.),982.,2.).is_none());
     }
     #[test]
     fn appkit_conversion_and_free_drag_release_snap_without_reusing_full_geometry() {
