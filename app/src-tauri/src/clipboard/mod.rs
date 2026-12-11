@@ -14,7 +14,7 @@ use clipboard_rs::{
 };
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use image::ImageFormat;
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{functions::FunctionFlags, params, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -876,6 +876,13 @@ fn parse_string_array(value: Option<String>) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn clipboard_file_name(path: &str) -> &str {
+    Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(path)
+}
+
 fn image_data_url(storage_dir: &Path, file_name: &str) -> String {
     if file_name.is_empty()
         || Path::new(file_name)
@@ -1000,6 +1007,22 @@ fn search_clipboard_records(
 fn search_clipboard_filtered(state:&AppState,query:&str,kind:&str,limit:usize,offset:usize,source:Option<&str>,pinned_only:bool)->Result<Vec<Value>,String> {
     if source.is_some_and(|value|value.chars().count()>512){return Err("来源名称过长".into());}
     let connection = database(state)?;
+    connection
+        .create_scalar_function(
+            "clipboard_file_matches",
+            2,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            |args| {
+                let paths = parse_string_array(args.get(0)?);
+                let keyword: String = args.get(1)?;
+                let search_path = keyword.contains('/');
+                Ok(paths.iter().any(|path| {
+                    let target = if search_path { path } else { clipboard_file_name(path) };
+                    target.to_lowercase().contains(&keyword)
+                }))
+            },
+        )
+        .map_err(|error| error.to_string())?;
     let policy = CleanupPolicy::from_config(
         &crate::storage::read_json(&state.paths().config_path).unwrap_or_default(),
     );
@@ -1024,9 +1047,9 @@ fn search_clipboard_filtered(state:&AppState,query:&str,kind:&str,limit:usize,of
              )
              AND (
                ?2 = '' OR instr(lower(
-                 COALESCE(content, '') || ' ' || COALESCE(source_name, '') || ' '
-                 || COALESCE(file_paths, '') || ' ' || hash || ' ' || COALESCE(note, '')
+                 COALESCE(content, '') || ' ' || COALESCE(source_name, '') || ' ' || COALESCE(note, '')
                ), ?2) > 0
+               OR (kind = 'file' AND clipboard_file_matches(file_paths, ?2))
              )
              AND (?5 = 0 OR pinned_at IS NOT NULL OR julianday(last_seen_at) >= julianday(?6))
              AND (?7 IS NULL OR trim(COALESCE(source_name, '')) = ?7)
@@ -1093,16 +1116,7 @@ fn search_clipboard_filtered(state:&AppState,query:&str,kind:&str,limit:usize,of
         ) = row.map_err(|error| error.to_string())?;
         let paths = parse_string_array(file_paths);
         let types = parse_string_array(file_types);
-        let file_names: Vec<String> = paths
-            .iter()
-            .map(|path| {
-                Path::new(path)
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or(path)
-                    .to_string()
-            })
-            .collect();
+        let file_names: Vec<String> = paths.iter().map(|path| clipboard_file_name(path).to_owned()).collect();
         let file_type = if !types.is_empty() && types.iter().all(|value| value == &types[0]) {
             types[0].clone()
         } else {
@@ -2299,6 +2313,31 @@ mod record_tests {
             .iter()
             .map(|record| record["id"].as_i64().unwrap())
             .collect()
+    }
+
+    #[test]
+    fn file_search_uses_names_unless_the_query_contains_a_path() {
+        let f = fixture();
+        let connection = database(&f.state).unwrap();
+        for (hash, paths, at) in [
+            ("screenshot", json!(["/Users/fixtureuser/CleanShot.png"]), "2026-09-02T00:00:00Z"),
+            ("multi-file", json!(["/tmp/readme.md", "/tmp/FixtureUser-report.pdf"]), "2026-09-01T00:00:00Z"),
+        ] {
+            connection.execute(
+                "INSERT INTO clipboard_records(kind,hash,file_paths,file_types,size,created_at,last_seen_at)
+                 VALUES ('file',?1,?2,'[]',1,?3,?3)",
+                params![hash, paths.to_string(), at],
+            ).unwrap();
+        }
+        let text = insert_text(&f, "mention", "fixtureuser", "2026-09-03T00:00:00Z");
+        let records = search_clipboard_records(&f.state, "fixtureuser", "all", 1, 0).unwrap();
+        assert_eq!(records[0]["id"], text);
+        let next = search_clipboard_records(&f.state, "fixtureuser", "all", 1, 1).unwrap();
+        assert_eq!(next[0]["hash"], "multi-file");
+        assert!(search_clipboard_records(&f.state, "fixtureuser", "all", 1, 2).unwrap().is_empty());
+        assert_eq!(search_clipboard_records(&f.state, "cleanshot", "all", 10, 0).unwrap()[0]["hash"], "screenshot");
+        assert_eq!(search_clipboard_records(&f.state, "/Users/fixtureuser", "all", 10, 0).unwrap()[0]["hash"], "screenshot");
+        assert!(search_clipboard_records(&f.state, "multi-file", "all", 10, 0).unwrap().is_empty());
     }
 
     #[test]

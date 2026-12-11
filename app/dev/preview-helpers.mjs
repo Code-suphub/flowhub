@@ -353,8 +353,14 @@ async function searchClipboardRecords(query = "", limit = 30, kind = "all", offs
     const parameters = [];
     if (keyword) {
       const imageKeyword = ["图片", "图像", "image"].includes(normalizedKeyword) ? keyword : "";
-      conditions.push(`(instr(lower(COALESCE(content,'') || ' ' || COALESCE(source_name,'') || ' ' || hash || ' ' || COALESCE(file_paths,'')${columns.includes('note')?" || ' ' || COALESCE(note,'')":""}),?)>0 OR (kind='image' AND ?<>''))`);
-      parameters.push(normalizedKeyword,imageKeyword);
+      database.create_function("clipboard_file_matches", (paths, phrase) => {
+        const matchPath = phrase.includes("/");
+        return Number(parseJsonArray(paths).some(path =>
+          typeof path === "string" && (matchPath ? path : basename(path)).toLowerCase().includes(phrase)));
+      });
+      conditions.push(`(instr(lower(COALESCE(content,'') || ' ' || COALESCE(source_name,'')${columns.includes('note')?" || ' ' || COALESCE(note,'')":""}),?)>0
+        OR (kind='file' AND clipboard_file_matches(file_paths, ?)) OR (kind='image' AND ?<>''))`);
+      parameters.push(normalizedKeyword,normalizedKeyword,imageKeyword);
     }
     if(source!==null){conditions.push("trim(COALESCE(source_name,''))=?");parameters.push(String(source).trim());}
     if(pinnedOnly)conditions.push(columns.includes('pinned_at')?'pinned_at IS NOT NULL':'0');

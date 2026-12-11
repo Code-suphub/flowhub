@@ -40,6 +40,7 @@ test('each launcher category can filter or prioritize its own results',async t=>
  await scope('memo');
  await input('web only');
  await wait(()=>rows().length===1&&resultTypes()[0]==='web');
+ assert.match(w.document.querySelector('#results').textContent,/当前分类无匹配/);
  await events.onConfig({core:{searchScopeMode:'only'},plugins:{tools:{settings:{}}}});
  await wait(()=>rows().length===0);
  assert.equal(w.document.querySelector('[data-scope="memo"]').getAttribute('aria-pressed'),'true');

@@ -103,6 +103,10 @@ export function Results({snapshot,onPreview,onClear,onSearchAll,onRetryStartup}:
   const hasFrequent=snapshot.items.some(item => item.usageSection === 'frequent'), hasRecent=snapshot.items.some(item => item.usageSection === 'recent');
   const emptyUsage=(section:string) => <div className="search-usage-group" role="group" aria-label={section === 'frequent' ? '常用入口' : '最近使用'}><h2 className="search-usage-label">{section === 'frequent' ? '常用' : '最近'}</h2><p className="search-usage-empty">{section === 'frequent' ? '暂无常用入口' : '暂无最近使用'}</p></div>;
   const {items,plan}=snapshot, rows: React.ReactNode[]=[];
+  const fallback = ready && snapshot.state.scopePriorityEnabled && snapshot.state.query.trim() && !snapshot.sourceErrors[scope]
+    && items.length > 0 && items.every(item =>
+      item.type !== scope && !(scope === 'web' && ['page','web-add'].includes(item.type))
+      && !(['app','web'].includes(scope) && item.toolId));
   let message='';
   if (!ready) message='配置加载中…';
   else if (!items.length) {
@@ -134,5 +138,5 @@ export function Results({snapshot,onPreview,onClear,onSearchAll,onRetryStartup}:
     }
     message=snapshot.paging.loading ? '正在加载更多…' : '';
   }
-  return <>{sourceStatus}<div id="search-results" role="listbox" aria-label="搜索结果" aria-busy={snapshot.paging.loading || false}>{plan ? <div aria-hidden="true" style={{height:plan.before}}/> : null}{rows}{plan ? <div aria-hidden="true" style={{height:plan.after}}/> : null}</div>{message ? <p className="search-empty" role="status">{message}</p> : null}</>;
+  return <>{sourceStatus}{fallback?<p className="px-3 py-2 text-xs text-[var(--fh-muted)]" role="status">当前分类无匹配，以下是其他分类的结果。</p>:null}<div id="search-results" role="listbox" aria-label="搜索结果" aria-busy={snapshot.paging.loading || false}>{plan ? <div aria-hidden="true" style={{height:plan.before}}/> : null}{rows}{plan ? <div aria-hidden="true" style={{height:plan.after}}/> : null}</div>{message ? <p className="search-empty" role="status">{message}</p> : null}</>;
 }

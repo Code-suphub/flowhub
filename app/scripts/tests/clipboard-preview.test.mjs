@@ -28,6 +28,11 @@ test('readonly clipboard organization supports old schemas, exact source filters
   for(const route of routes.keys())for(const method of ['POST','PUT','PATCH','DELETE'])assert.equal((await invoke(route,method)).statusCode,405);
   assert.deepEqual(await readFile(databasePath),before);
 });
+test('file search uses the displayed names for ordinary queries and accepts explicit paths',async()=>{
+  assert.equal((await searchClipboardRecords('fixture')).records.length,0);
+  assert.equal((await searchClipboardRecords('a.png')).records[0].id,2);
+  assert.equal((await searchClipboardRecords('/fixture')).records[0].id,2);
+});
 test('readonly notes and pin/source predicates apply before pagination, and sources endpoint only returns metadata',async()=>{
   const updated=new SQL.Database(await readFile(databasePath));updated.run("ALTER TABLE clipboard_records ADD COLUMN note TEXT DEFAULT ''");updated.run('ALTER TABLE clipboard_records ADD COLUMN pinned_at TEXT');updated.run("UPDATE clipboard_records SET note='release 100% ready',pinned_at='pinned' WHERE id=1");await writeFile(databasePath,updated.export());updated.close();
   const before=await readFile(databasePath);
