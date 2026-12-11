@@ -118,6 +118,10 @@ pub(super) fn desktop() -> Result<Value, String> {
     );
     let screens = NSScreen::screens(mtm);
     let separate_spaces = NSScreen::screensHaveSeparateSpaces(mtm);
+    let primary_top = screens.firstObject().map_or(0., |screen| {
+        let frame = screen.frame();
+        frame.origin.y + frame.size.height
+    });
     let bounds = if dock.is_ok() {
         dock_screen::active_bounds()
     } else {
@@ -128,7 +132,16 @@ pub(super) fn desktop() -> Result<Value, String> {
         let reachable = separate_spaces && id.zip(dock.as_ref().ok()).is_some_and(|(id, dock)| {
             dock_screen::trigger(&bounds, id, dock.position).is_some()
         });
-        json!({"id": id, "name": screen.localizedName().to_string(), "primary": index == 0, "dockReachable": reachable})
+        let built_in = id.is_some_and(|id| core_graphics::display::CGDisplay::new(id).is_builtin());
+        let frame = screen.frame();
+        json!({
+            "id": id, "name": screen.localizedName().to_string(), "primary": index == 0,
+            "builtIn": built_in, "dockReachable": reachable,
+            "frame": {
+                "x": frame.origin.x, "y": primary_top - frame.origin.y - frame.size.height,
+                "width": frame.size.width, "height": frame.size.height
+            }
+        })
     }).collect();
     // macOS can leave the former screen's work area inset in place after
     // moving the Dock. Its own accessibility list tracks the displayed Dock.

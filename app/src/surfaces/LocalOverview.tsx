@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRightIcon, ChartLineIcon, MonitorIcon } from 'lucide-react';
+import { Toggle } from '@base-ui/react/toggle';
+import { ToggleGroup } from '@base-ui/react/toggle-group';
 import { Button } from '../shared/ui';
 import { Select } from '../shared/controls';
 import { invoke, nativeHost } from '../shared/native';
+import { DockDisplayMap, type DockPosition, type OverviewDisplay } from './DockDisplayMap';
 
 const positions = [
   { value: 'left', label: '左侧' },
@@ -11,9 +14,9 @@ const positions = [
 ] as const;
 
 interface Desktop {
-  displays: {id: number | null; name: string; primary: boolean; dockReachable: boolean}[];
+  displays: OverviewDisplay[];
   separateSpaces: boolean;
-  dock: {position: typeof positions[number]['value']; managed: boolean; autoHide: boolean} | null;
+  dock: {position: DockPosition; managed: boolean; autoHide: boolean} | null;
   dockDisplay: number | null;
   error: string | null;
 }
@@ -36,12 +39,16 @@ function bytes(value?: number) {
   if (!known(value)) return '—';
   return value < 2 ** 30 ? `${(value / 2 ** 20).toFixed(0)} MiB` : `${(value / 2 ** 30).toFixed(2)} GiB`;
 }
-function diskCapacity(disk: NonNullable<Resources['system']>['startupDisk']) {
+function diskSummary(disk: NonNullable<Resources['system']>['startupDisk']) {
   if (!disk || !known(disk.totalBytes) || !known(disk.availableBytes) ||
-      disk.totalBytes === 0 || disk.availableBytes > disk.totalBytes) return '—';
+      disk.totalBytes === 0 || disk.availableBytes > disk.totalBytes) return { capacity: '—', percent: '—' };
+  const used = disk.totalBytes - disk.availableBytes;
   const factor = disk.totalBytes >= 1e12 ? 1e12 : 1e9;
   const precision = factor === 1e12 ? 2 : 1;
-  return `${((disk.totalBytes - disk.availableBytes) / factor).toFixed(precision)} / ${(disk.totalBytes / factor).toFixed(precision)} ${factor === 1e12 ? 'TB' : 'GB'}`;
+  return {
+    capacity: `${(used / factor).toFixed(precision)} / ${(disk.totalBytes / factor).toFixed(precision)} ${factor === 1e12 ? 'TB' : 'GB'}`,
+    percent: `${Math.round(used / disk.totalBytes * 100)}%`,
+  };
 }
 
 type CanvasCard = { boardId: string; cardId: string; title: string; waitForSave: () => Promise<void> };
@@ -142,26 +149,52 @@ export function LocalOverview({ canvas, active = true, readOnly = false }: {
   const dock = desktop?.dock;
   const dockScreen = desktop?.dockDisplay == null ? undefined : desktop.displays[desktop.dockDisplay];
   const destinations = desktop?.separateSpaces ? desktop.displays.filter(display => display.id != null && display.dockReachable && display !== dockScreen) : [];
-  const showSwitch = canvas && desktop && desktop.displays.length > 1;
-  const switchHint = !desktop?.separateSpaces ? '需开启「显示器具有单独的空间」并重新登录' :
-    !destinations.length && dock && !desktopError ? '其他屏幕没有可用的 Dock 停靠边缘' : '';
+  const switchHint = desktop && desktop.displays.length > 1 && dock && !desktopError
+    ? !desktop.separateSpaces ? '需开启「显示器具有单独的空间」并重新登录' :
+      !destinations.length ? '其他屏幕没有可用的 Dock 停靠边缘' : ''
+    : '';
   const switchDisabled = !native || controlsDisabled || !!dockAction || !!desktopError || !dock || !!switchHint;
+  const positionDisabled = !native || controlsDisabled || !dock || dock.managed || !!dockAction || !!desktopError;
+  const historyDisabled = !native || controlsDisabled || !resources?.history || !!resourcesError;
+  function setPosition(position: string) {
+    if (!positionDisabled && position !== dock?.position) void changeDock('setDock', {position});
+  }
+  function moveDock(display: OverviewDisplay) {
+    if (!switchDisabled && display.id != null && destinations.includes(display)) {
+      void changeDock('moveDock', {displayId: display.id});
+    }
+  }
   const pressureLabels: Record<string, string> = {normal: '正常', warning: '偏高', critical: '高'};
   const system = resources?.system;
-  const metrics = [
-    { id: 'cpu', name: '整机 CPU', value: known(system?.cpuUsage) ? `${system.cpuUsage.toFixed(1)}%` : '—' },
-    { id: 'memory', name: '物理内存', hint: '已用 / 总容量', value: `${bytes(system?.usedMemory)} / ${bytes(system?.totalMemory)}` },
-    { id: 'pressure', name: '内存压力', value: pressureLabels[system?.pressure ?? ''] ?? '—',
-      tone: system?.pressure === 'critical' ? 'local-pressure-critical' : system?.pressure === 'warning' ? 'local-pressure-warning' : undefined },
-    { id: 'swap', name: '已用交换空间', value: bytes(system?.swapUsed) },
-    { id: 'disk', name: '启动盘', hint: '已用 / 总容量', value: diskCapacity(system?.startupDisk),
+  const cpu = known(system?.cpuUsage) ? `${system.cpuUsage.toFixed(1)}%` : '—';
+  const memoryUsed = bytes(system?.usedMemory);
+  const [memoryAmount, memoryUnit] = memoryUsed.split(' ');
+  const memoryTotal = bytes(system?.totalMemory);
+  const pressure = pressureLabels[system?.pressure ?? ''] ?? '—';
+  const pressureTone = system?.pressure === 'critical' ? 'local-pressure-critical' :
+    system?.pressure === 'warning' ? 'local-pressure-warning' : undefined;
+  const swap = bytes(system?.swapUsed);
+  const disk = diskSummary(system?.startupDisk);
+  const cardMetrics = [
+    { id: 'cpu', name: '整机 CPU', value: cpu },
+    { id: 'memory', name: '物理内存', value: memoryAmount, unit: memoryUnit, caption: memoryTotal === '—' ? undefined : `共 ${memoryTotal}` },
+    { id: 'disk', name: '启动盘', value: disk.percent, caption: disk.capacity === '—' ? undefined : disk.capacity },
+  ];
+  const overviewMetrics = [
+    { id: 'cpu', name: '整机 CPU', value: cpu },
+    { id: 'memory', name: '物理内存', hint: '已用 / 总容量', value: `${memoryUsed} / ${memoryTotal}` },
+    { id: 'pressure', name: '内存压力', value: pressure, tone: pressureTone },
+    { id: 'swap', name: '已用交换空间', value: swap },
+    { id: 'disk', name: '启动盘', hint: '已用 / 总容量', value: disk.capacity,
       title: known(system?.startupDisk?.availableBytes) ? `可用 ${(system.startupDisk.availableBytes / 1e9).toFixed(1)} GB` : undefined },
   ];
   const resourceStatus = resourcesError || resources?.error ||
     (!native ? '浏览器预览' : !resources?.at ? '等待资源监控采样' :
       `${new Date(resources.at).toLocaleTimeString()} 更新${resources.stale ? ' · 采样已过期' : ''}`);
 
-  const dockStatus = desktopError || desktop?.error || dockFeedback || (dock?.managed ? 'Dock 停靠位置由系统策略管理' : '');
+  const dockStatus = desktopError || desktop?.error || dockFeedback ||
+    (dockAction ? dockAction === 'moveDock' ? '正在切换屏幕…' : '正在调整停靠位置…' : '') ||
+    (dock?.managed ? 'Dock 停靠位置由系统策略管理' : '');
   const dockLocation = dockScreen?.name || (dock?.autoHide ? '自动隐藏' : dock ? '未定位到显示器' : native && !desktop ? '正在读取…' : '—');
 
   return <Container className={canvas ? 'fh-local-overview local-overview-card' : 'fh-root fh-local-overview'}>
@@ -171,8 +204,60 @@ export function LocalOverview({ canvas, active = true, readOnly = false }: {
         onClick={() => void openResource('openMonitor')}>资源监控 <ArrowUpRightIcon aria-hidden="true"/></Button>
         : <Button size="sm" disabled={!native} onClick={refresh}>刷新</Button>}
     </header>
+    {canvas ? <>
+      <section aria-label="桌面与 Dock" className="local-overview-card-dock">
+        {desktop?.displays.length ? <DockDisplayMap displays={desktop.displays} current={dockScreen}
+          position={dock?.position} destinations={destinations} disabled={switchDisabled} onMove={moveDock} /> :
+          <p className="local-display-placeholder fh-muted" role="status">
+            {desktopError || (desktop ? '未发现显示器' : native ? '正在读取显示器…' : '浏览器预览')}
+          </p>}
+        <div className="local-dock-actions">
+          <ToggleGroup<DockPosition> className="local-dock-segments" aria-label="停靠位置"
+            value={dock ? [dock.position] : []} disabled={positionDisabled}
+            onValueChange={([position]) => { if (position) setPosition(position); }}>
+            {positions.map(({value, label}) => <Toggle key={value} value={value} className="local-dock-segment">
+              <span className="local-dock-segment-icon" data-edge={value} aria-hidden="true" />{label}
+            </Toggle>)}
+          </ToggleGroup>
+          {destinations.length === 1 ? <Button size="sm" className="local-dock-switch-button"
+            disabled={switchDisabled} aria-label={`切换屏幕到 ${destinations[0].name}`}
+            title={`将 Dock 移到 ${destinations[0].name}`}
+            onClick={() => moveDock(destinations[0])}>移到另一屏</Button> :
+            destinations.length > 1 ? <span className="fh-muted">点选目标屏幕</span> : null}
+        </div>
+        <p className="sr-only" aria-live="polite">Dock 所在屏幕：{dockLocation}</p>
+        {!dockScreen && dock ? <p className="fh-muted">Dock {dockLocation}</p> : null}
+        {dockStatus || switchHint ? <p className="fh-muted" role="status">{dockStatus || switchHint}</p> : null}
+      </section>
+      <section aria-label="整机资源" className="local-overview-card-resources">
+        <dl className="local-overview-card-metrics">
+          {cardMetrics.map(metric => <div key={metric.id}>
+            <dt>{metric.name}</dt>
+            <dd>
+              <Button size="sm" variant="ghost" className="local-overview-metric-value" disabled={historyDisabled}
+                aria-label={`查看${metric.name}历史曲线`} aria-describedby={id + "-" + metric.id + "-value"}
+                onClick={() => void openResource('history', metric.id)}>
+                <strong id={id + "-" + metric.id + "-value"}>
+                  {metric.value}{metric.unit ? <span className="local-metric-unit"> {metric.unit}</span> : null}
+                </strong>
+                {!historyDisabled ? <ChartLineIcon aria-hidden="true"/> : null}
+              </Button>
+              {metric.caption ? <small>{metric.caption}</small> : null}
+            </dd>
+          </div>)}
+        </dl>
+        <div className="local-overview-card-footer">
+          <span>内存压力 <strong className={pressureTone}>{pressure}</strong></span>
+          <Button size="xs" variant="ghost" className="local-swap-history" disabled={historyDisabled}
+            aria-label="查看已用交换空间历史曲线" aria-describedby={id + "-swap-value"}
+            onClick={() => void openResource('history', 'swap')}>交换 <span id={id + "-swap-value"}>{swap}</span></Button>
+          <span role={resourcesError ? 'alert' : undefined}>{resourceStatus}</span>
+        </div>
+        {actionError ? <p role="alert">{actionError}</p> : null}
+      </section>
+    </> : <>
     <div className="local-overview-desktop grid gap-3">
-      {!canvas ? <section aria-labelledby={id + "-displays"} className="local-overview-section">
+      <section aria-labelledby={id + "-displays"} className="local-overview-section">
         <h2 id={id + "-displays"}>显示器</h2>
         {desktop?.displays.length ? <ul className="local-overview-displays">
           {desktop.displays.map((display, index) => <li key={index} className="flex min-w-0 items-start gap-2">
@@ -185,50 +270,38 @@ export function LocalOverview({ canvas, active = true, readOnly = false }: {
             </span>
           </li>)}
         </ul> : <p className="fh-muted">{desktopError || (desktop ? '未发现显示器' : native ? '正在读取…' : '浏览器预览')}</p>}
-      </section> : null}
+      </section>
       <section aria-labelledby={id + "-dock"} className="local-overview-section">
         <div className="min-w-0">
-          <h2 id={id + "-dock"}>{canvas ? 'Dock 所在屏幕' : '桌面与 Dock'}</h2>
+          <h2 id={id + "-dock"}>桌面与 Dock</h2>
           <p className="local-dock-location" title={dockLocation} aria-live="polite">{dockLocation}</p>
         </div>
-        <div className="local-dock-actions flex flex-wrap items-center gap-2">
-          <label htmlFor={id + "-dock-position"} className={canvas ? 'sr-only' : 'fh-muted'}>停靠位置</label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor={id + "-dock-position"} className="fh-muted">停靠位置</label>
           <Select id={id + "-dock-position"} label="停靠位置" options={positions} value={dock?.position ?? ''}
-            valueLabel={dockAction === 'setDock' ? '切换中…' : undefined} disabled={!native || controlsDisabled || !dock || dock.managed || !!dockAction || !!desktopError}
-            onChange={position => { if (dock && !dock.managed && position !== dock.position) void changeDock('setDock', {position}); }}/>
-          {showSwitch ? destinations.length > 1 ?
-            <Select label="切换屏幕" value="" valueLabel={dockAction === 'moveDock' ? '切换中…' : '切换屏幕'}
-              options={destinations.map(display => ({value: String(display.id), label: display.name}))}
-              disabled={switchDisabled} onChange={value => void changeDock('moveDock', {displayId: Number(value)})} /> :
-            <Button size="sm" className="local-dock-switch-button" disabled={switchDisabled || destinations.length === 0}
-              aria-label={destinations[0] ? `切换屏幕到 ${destinations[0].name}` : '切换屏幕'}
-              title={destinations[0] ? `将 Dock 移到 ${destinations[0].name}` : undefined}
-              aria-describedby={switchHint ? id + '-switch-hint' : undefined}
-              onClick={() => void changeDock('moveDock', {displayId: destinations[0].id})}>
-              {dockAction === 'moveDock' ? '切换中…' : '切换屏幕'}
-            </Button> : null}
+            valueLabel={dockAction === 'setDock' ? '切换中…' : undefined} disabled={positionDisabled} onChange={setPosition}/>
         </div>
-        {showSwitch && switchHint ? <p id={id + '-switch-hint'} className="local-dock-status local-dock-switch-hint fh-muted">{switchHint}</p> : null}
-        {dockStatus ? <p role="status" className="fh-muted local-dock-status">{dockStatus}</p> : null}
+        {dockStatus ? <p role="status" className="fh-muted">{dockStatus}</p> : null}
       </section>
     </div>
-    <section aria-label={canvas ? '整机资源' : undefined} aria-labelledby={canvas ? undefined : id + "-resources"} className="local-overview-section local-overview-resources">
-      {!canvas ? <div className="flex flex-wrap items-center justify-between gap-2">
+    <section aria-labelledby={id + "-resources"} className="local-overview-section">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={id + "-resources"}>整机资源</h2>
         <Button size="sm" variant="ghost" disabled={!native || !resources || !!resourcesError}
           onClick={() => void openResource('openMonitor')}>打开资源监控 <ArrowUpRightIcon aria-hidden="true"/></Button>
-      </div> : null}
+      </div>
       <dl className="local-overview-metrics">
-        {metrics.map(metric => <div key={metric.id}>
-          <dt>{metric.name}{metric.hint ? <small className={canvas ? 'sr-only' : undefined}>{metric.hint}</small> : null}</dt>
+        {overviewMetrics.map(metric => <div key={metric.id}>
+          <dt>{metric.name}{metric.hint ? <small>{metric.hint}</small> : null}</dt>
           <dd title={metric.title} className={metric.tone}>{metric.value}</dd>
-          {metric.id !== 'pressure' ? <Button size={canvas ? 'icon-sm' : 'sm'} variant="ghost" title={canvas ? `查看${metric.name}历史曲线` : undefined}
-            aria-label={`查看${metric.name}历史曲线`} disabled={!native || controlsDisabled || !resources?.history || !!resourcesError}
-            onClick={() => void openResource('history', metric.id)}>{canvas ? <ChartLineIcon aria-hidden="true"/> : '历史曲线'}</Button> : null}
+          {metric.id !== 'pressure' ? <Button size="sm" variant="ghost"
+            aria-label={`查看${metric.name}历史曲线`} disabled={historyDisabled}
+            onClick={() => void openResource('history', metric.id)}>历史曲线</Button> : null}
         </div>)}
       </dl>
       <p className="fh-muted" role={resourcesError ? 'alert' : undefined}>{resourceStatus}</p>
       {actionError ? <p role="alert">{actionError}</p> : null}
     </section>
+    </>}
   </Container>;
 }

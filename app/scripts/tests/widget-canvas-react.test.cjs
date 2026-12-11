@@ -88,8 +88,8 @@ test('built-in local overview saves as a desktop card and keeps actions availabl
   const builtin = { id: 'builtin:local-overview', title: '本机概览', builtin: 'local-overview' };
   let position = 'bottom', separateSpaces = false, dockDisplay = 0;
   const displays = [
-    { id: 1, name: 'DELL P2419H', dockReachable: true },
-    { id: 2, name: '内建显示器', dockReachable: true },
+    { id: 1, name: 'DELL P2419H', dockReachable: true, frame: { x: -202, y: -1080, width: 1920, height: 1080 } },
+    { id: 2, name: '内建显示器', dockReachable: true, builtIn: true, frame: { x: 0, y: 0, width: 1512, height: 982 } },
   ];
   const s = setup(t, { sources: [builtin, source], invoke: (command, args) => {
     if (command !== 'local_overview_api') return;
@@ -118,25 +118,27 @@ test('built-in local overview saves as a desktop card and keeps actions availabl
 
   s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-layout-locked', { detail: true }));
   await wait(() => s.w.document.getElementById('add').disabled);
-  const dockTrigger = () => overview().querySelector('button[aria-label="停靠位置"]');
+  const dockTrigger = () => s.button('左侧');
+  const currentScreen = () => overview().querySelector('.local-display-target[aria-pressed="true"]');
+  const targetScreen = () => overview().querySelector('.local-display-target[aria-label="将 Dock 移到 内建显示器"]');
+  assert.equal(overview().querySelector('.local-display-map-tiles').dataset.arranged, 'true');
+  assert.equal(currentScreen().dataset.dockEdge, 'bottom');
+  assert.ok(!overview().querySelector('[role="combobox"]'));
   dockTrigger().click();
-  await wait(() => option('左侧'));
-  option('左侧').click();
-  await wait(() => dockTrigger()?.textContent.includes('左侧') && !dockTrigger().disabled).catch(error => {
-    assert.fail(`${error.message}: ${dockTrigger()?.outerHTML}; ${JSON.stringify(s.calls.filter(call => call.command === 'local_overview_api'))}`);
-  });
+  await wait(() => dockTrigger().getAttribute('aria-pressed') === 'true' && !dockTrigger().disabled);
+  assert.equal(currentScreen().dataset.dockEdge, 'left');
   assert.deepEqual(s.calls.find(call => call.action === 'setDock'), {
     command: 'local_overview_api', action: 'setDock', position: 'left', boardId: 'default', cardId: savedCard.id,
   });
-  assert.ok(s.button('切换屏幕').disabled);
-  s.button('切换屏幕').click();
+  assert.ok(targetScreen().disabled);
+  targetScreen().click();
   assert.equal(s.calls.some(call => call.action === 'moveDock'), false);
   assert.match(overview().textContent, /需开启「显示器具有单独的空间」并重新登录/);
   separateSpaces = true;
   s.w.dispatchEvent(new s.w.Event('focus'));
-  await wait(() => s.button('切换屏幕')?.getAttribute('aria-label') === '切换屏幕到 内建显示器' && !s.button('切换屏幕').disabled);
-  s.button('切换屏幕').click();
-  await wait(() => overview().querySelector('.local-dock-location')?.textContent === '内建显示器');
+  await wait(() => !targetScreen().disabled);
+  targetScreen().click();
+  await wait(() => currentScreen().getAttribute('aria-label') === '当前 Dock：内建显示器');
   assert.deepEqual(s.calls.find(call => call.action === 'moveDock'), {
     command: 'local_overview_api', action: 'moveDock', displayId: 2, boardId: 'default', cardId: savedCard.id,
   });
@@ -147,8 +149,8 @@ test('built-in local overview saves as a desktop card and keeps actions availabl
     command: 'local_overview_api', action: 'history', metric: 'cpu', boardId: 'default', cardId: savedCard.id,
   });
   s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-view-only', { detail: true }));
-  await wait(() => dockTrigger().disabled && s.button('切换屏幕').disabled && history().disabled);
-  assert.equal(overview().querySelector('.local-dock-location')?.textContent, '内建显示器');
+  await wait(() => dockTrigger().disabled && s.button('移到另一屏').disabled && history().disabled);
+  assert.equal(currentScreen().getAttribute('aria-label'), '当前 Dock：内建显示器');
 });
 
 test('layout dropdown stays outside the isolated widget iframe layer', async t => {
