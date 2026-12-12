@@ -1,11 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { ChevronDown, GripVerticalIcon, RotateCcw, SlidersHorizontal, XIcon } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Eye, GripVerticalIcon, LayoutGrid, Lock, LockOpen, Minimize2, Pin, Plus, RotateCcw, SlidersHorizontal, XIcon } from 'lucide-react';
 import { Button, Dialog, Input } from '../shared/ui';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '../components/ui/empty';
 import { Field, FieldGroup, FieldLabel, FieldTitle } from '../components/ui/field';
-import { EmptyState, Select, Switch } from '../shared/controls';
+import { EmptyState, Select, Switch, Tooltip } from '../shared/controls';
 import { nativeHost } from '../shared/native';
 import { WidgetSurface } from './WidgetSurface';
+import { useCanvasGlass } from './useCanvasGlass';
+import { defaultTransparency, validTransparency } from './glass';
+import { GlassTransparency } from './GlassTransparency';
+import { AppearancePicker } from '../shared/Appearance';
 import { LocalOverview } from '../surfaces/LocalOverview';
 import { useCanvasActivity, type CanvasLifecycle } from './useCanvasActivity';
 import { CompactBar, CompactSettings } from './CompactBar';
@@ -16,7 +20,19 @@ import { host, initialLayout, isLayout, minimum, normalize, cardConfig, hasCardS
 type Editor = { boardId: string; card?: Card };
 type ReturnTarget = { boardId: string; cardId: string; invalid?: boolean; plugin?: string; requestId?: string };
 type DetailFailure = ReturnTarget & { selection?: Config; message: string };
-type Menu = { kind: 'context' | 'toolbar'; card?: Card; x: number; y: number; pointer: boolean };
+type Menu = { kind: 'context' | 'toolbar'; card?: Card; x: number; y: number; pointer: boolean; glassPanel?: boolean };
+
+function ToolbarToggle({ id, label, checked, disabled, icon, onChange }: {
+  id: string; label: string; checked: boolean; disabled: boolean; icon: React.ReactElement; onChange(value: boolean): void;
+}) {
+  return <>
+    <Tooltip content={label}>
+      <Button id={id} role="switch" aria-checked={checked} aria-label={label} variant="ghost"
+        disabled={disabled} onClick={() => onChange(!checked)}>{icon}</Button>
+    </Tooltip>
+    <label htmlFor={id} className="sr-only">{label}</label>
+  </>;
+}
 type Gesture = { id: string; pointer: number; node: HTMLElement; resize: boolean; origin: Point; left: number; top: number; width: number; height: number; moved: boolean; wanted?: Point; target: string | null; grown: number };
 
 function EditorDialog({ editor, sources, invoke, preview, onClose, onSave }: {
@@ -106,10 +122,11 @@ export function Canvas() {
   const refreshCanvas = useRef<() => void>(() => {});
   const [previewFailure, setPreviewFailure] = useState(false);
   const [viewOnlyBusy, setViewOnlyBusy] = useState(false), [layoutLockBusy, setLayoutLockBusy] = useState(false);
-  const modeRevision = useRef({ viewOnly: 0, layoutLocked: 0 }), modePending = useRef(false);
+  const modeRevision = useRef({ viewOnly: 0, layoutLocked: 0, glass: 0, glassTransparency: 0 }), modePending = useRef(false);
   const [editor, setEditor] = useState<Editor | null>(null), [naming, setNaming] = useState<'new' | 'rename' | null>(null), [name, setName] = useState(''), [deleting, setDeleting] = useState(false);
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState<Menu | null>(null);
+  const [glassBusy, setGlassBusy] = useState(false);
   const [selected, setSelected] = useState<ReturnTarget | null>(null), [detailFailure, setDetailFailure] = useState<DetailFailure | null>(null), [openingDetail, setOpeningDetail] = useState(false);
   const detailSequence = useRef(0);
   const returnTarget = useRef<ReturnTarget | null>(null);
@@ -121,6 +138,14 @@ export function Canvas() {
   const restoredGeometryFit = useRef(false);
   const activity = useCanvasActivity(invoke, () => { cancelGesture(); setMenu(null); }, message => { setRefreshError(message); setNotice(message); });
   const board = layout.boards.find(board => board.id === layout.active)!;
+  const glass = useCanvasGlass(invoke, loaded && layout.glass === true && activity.active && !presentation.collapsed);
+  const transparency = validTransparency(layout.glassTransparency) ? layout.glassTransparency : defaultTransparency;
+  // The layout selector renders in a portal outside the canvas tree.
+  useLayoutEffect(() => {
+    const root = document.documentElement.style;
+    root.setProperty('--fh-card-transparency', transparency + '%');
+    return () => { root.removeProperty('--fh-card-transparency'); };
+  }, [transparency]);
   const viewOnly = layout.viewOnly === true;
   const layoutLocked = layout.layoutLocked === true, editingDisabled = demo || viewOnly || layoutLocked || layoutLockBusy || viewOnlyBusy || compactBusy;
   const menuCard = menu?.card;
@@ -137,6 +162,18 @@ export function Canvas() {
     else if (active.card) [...(canvas.current?.querySelectorAll<HTMLElement>('[data-id]') || [])].find(node => node.dataset.id === active.card?.id)?.focus();
   }
   const api = <T = unknown,>(action: string, payload: unknown = {}) => invoke!<T>('plugin_canvas_api', { action, payload });
+  async function changeGlassMode(enabled: boolean) {
+    if (!invoke || glassBusy || demo || !loaded) return;
+    const revision = modeRevision.current.glass;
+    setGlassBusy(true); setNotice('');
+    try {
+      await api('setGlass', { enabled });
+      if (alive.current && revision === modeRevision.current.glass) {
+        window.dispatchEvent(new CustomEvent('flowhub:canvas-glass', { detail: enabled }));
+      }
+    } catch (error) { if (alive.current) setNotice(String(error)); }
+    finally { if (alive.current) setGlassBusy(false); }
+  }
   function cancelGesture() {
     const g = gesture.current;
     if (!g) return;
@@ -340,6 +377,8 @@ export function Canvas() {
         else nextLayout = { ...nextLayout,
           viewOnly: revision.viewOnly === modeRevision.current.viewOnly ? nextLayout.viewOnly : layoutRef.current.viewOnly,
           layoutLocked: revision.layoutLocked === modeRevision.current.layoutLocked ? nextLayout.layoutLocked : layoutRef.current.layoutLocked,
+          glass: revision.glass === modeRevision.current.glass ? nextLayout.glass : layoutRef.current.glass,
+          glassTransparency: revision.glassTransparency === modeRevision.current.glassTransparency ? nextLayout.glassTransparency : layoutRef.current.glassTransparency,
         };
         if (!isLayout(nextLayout)) throw Error('组件布局无效');
         sourcesRef.current = nextSources; setSources(nextSources);
@@ -405,9 +444,30 @@ export function Canvas() {
       const next = { ...layoutRef.current, [field]: enabled };
       layoutRef.current = next; setLayout(next); setMenu(null); setEditor(null); setNaming(null); setDeleting(false);
     };
+    const changeGlass = (event: Event) => {
+      const glass = (event as CustomEvent<unknown>).detail;
+      if (typeof glass !== 'boolean') return;
+      modeRevision.current.glass++;
+      layoutRef.current = { ...layoutRef.current, glass };
+      setLayout(layoutRef.current);
+    };
+    const changeTransparency = (event: Event) => {
+      const glassTransparency = (event as CustomEvent<unknown>).detail;
+      if (!validTransparency(glassTransparency)) return;
+      modeRevision.current.glassTransparency++;
+      layoutRef.current = { ...layoutRef.current, glassTransparency };
+      setLayout(layoutRef.current);
+    };
+    window.addEventListener('flowhub:canvas-transparency', changeTransparency);
+    window.addEventListener('flowhub:canvas-glass', changeGlass);
     window.addEventListener('flowhub:canvas-view-only', change);
     window.addEventListener('flowhub:canvas-layout-locked', change);
-    return () => { window.removeEventListener('flowhub:canvas-view-only', change); window.removeEventListener('flowhub:canvas-layout-locked', change); };
+    return () => {
+      window.removeEventListener('flowhub:canvas-transparency', changeTransparency);
+      window.removeEventListener('flowhub:canvas-glass', changeGlass);
+      window.removeEventListener('flowhub:canvas-view-only', change);
+      window.removeEventListener('flowhub:canvas-layout-locked', change);
+    };
   }, []);
 
   // One native cursor poll owns surface exit and menu tracking, including iframe crossings.
@@ -472,12 +532,15 @@ export function Canvas() {
     const position = () => {
       const { width, height } = node.getBoundingClientRect(), anchor = menu.kind === 'toolbar' ? moreButton()?.getBoundingClientRect() : null;
       node.style.left = `${Math.max(8, Math.min(anchor?.left ?? menu.x, innerWidth - width - 8))}px`;
-      node.style.top = `${Math.max(8, Math.min(anchor ? anchor.bottom + 4 : menu.y, innerHeight - height - 8))}px`;
+      const top = anchor ? Math.max(anchor.bottom, toolbar.current?.getBoundingClientRect().bottom ?? 0) + 6 : menu.y;
+      node.style.top = `${Math.max(8, Math.min(top, innerHeight - height - 8))}px`;
     };
     position();
-    node.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    (node.querySelector<HTMLElement>('input[type="range"]:not(:disabled)') ?? node.querySelector<HTMLButtonElement>('button:not(:disabled)'))?.focus();
+    const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(position);
+    resize?.observe(node);
     window.addEventListener('resize', position);
-    return () => window.removeEventListener('resize', position);
+    return () => { resize?.disconnect(); window.removeEventListener('resize', position); };
   }, [menu]);
 
   function start(event: ReactPointerEvent<HTMLElement>, card: Card) {
@@ -531,25 +594,29 @@ export function Canvas() {
     const rect = moreButton()?.getBoundingClientRect();
     if (rect && loaded && !viewOnly) setMenu({ kind: 'toolbar', x: rect.left, y: rect.bottom + 4, pointer: false });
   };
-  return <div className="fh-canvas-app" data-view-only={viewOnly} data-layout-locked={layoutLocked} data-compact={presentation.collapsed} data-presentation-active={activity.active}>
+  return <div className="fh-canvas-app" data-glass={glass} data-view-only={viewOnly} data-layout-locked={layoutLocked} data-compact={presentation.collapsed} data-presentation-active={activity.active}>
     {presentation.collapsed ? <><CompactBar layout={layout} sources={sources} presentation={presentation} busy={compactBusy} native={Boolean(invoke)} demo={demo}
       refreshError={refreshError} onRetry={() => refreshCanvas.current()}
       onExpand={() => { void changeCompact('setCompact', { collapsed: false }); }}
       onDrag={() => { if (invoke) void api('drag').catch(error => setNotice(String(error))); }}
       onMore={() => { if (invoke) void api('compactMenu').catch(error => setNotice(`无法打开状态条菜单：${String(error)}`)); }} />
       {notice && invoke ? <p role="status" className="compact-notice">{notice}</p> : null}</> : <>
-    <header ref={toolbar} className={`canvas-toolbar flex flex-wrap items-center gap-2 ${inactive ? 'surface-inactive' : ''}`} inert={inactive || viewOnly}>
-      <Button id="dragSurface" className="brand" size="icon" aria-label="拖动桌面组件区域" disabled={!invoke} onMouseDown={event => { if (event.button === 0 && invoke) void api('drag').catch(error => setNotice(String(error))); }}><GripVerticalIcon aria-hidden="true" /></Button>
-      <Select id="boards" label="切换组件布局" popupClassName="canvas-board-select-popup" value={layout.active} disabled={!loaded || layoutLockBusy || viewOnlyBusy} options={layout.boards.map(board => ({ value: board.id, label: board.title }))} onChange={value => changePresentation(draft => { draft.active = value; })} />
-      <div className="flex items-center gap-1"><Switch id="canvas-pinned" label="置顶" checked={layout.pinned} disabled={!loaded || demo || compactBusy || layoutLockBusy || viewOnlyBusy} onChange={value => changePresentation(draft => { draft.pinned = value; })} /><label htmlFor="canvas-pinned">置顶</label></div>
-      <div className="flex items-center gap-1"><Switch id="canvas-layout-locked" label="锁定布局" checked={layoutLocked} disabled={!loaded || demo || compactBusy || layoutLockBusy || viewOnlyBusy} onChange={value => { void changeLayoutLocked(value); }} /><label htmlFor="canvas-layout-locked">锁定布局</label></div>
-      <div className="flex items-center gap-1"><Switch id="canvas-view-only" label="仅查看桌面组件" checked={viewOnly} disabled={!loaded || !invoke || viewOnlyBusy || layoutLockBusy} onChange={value => { void changeViewOnly(value); }} /><label htmlFor="canvas-view-only">仅查看</label></div>
-      <Button id="add" className="primary" disabled={!loaded || editingDisabled || board.cards.length >= 32} onClick={() => add()}>添加</Button>
-      {presentation.enabled && !viewOnly ? <Button id="collapseCanvas" disabled={!loaded || compactBusy || layoutLockBusy || viewOnlyBusy} onClick={() => { void changeCompact('setCompact', { collapsed: true }); }}>收起</Button> : null}
-      <Button id="canvasMore" aria-haspopup="menu" aria-expanded={menu?.kind === 'toolbar'} aria-controls={menu?.kind === 'toolbar' ? 'canvasMenu' : undefined} disabled={!loaded} onClick={() => { if (menu?.kind === 'toolbar') closeMenu(true); else openMore(); }} onKeyDown={event => {
+    <header ref={toolbar} aria-label="桌面组件工具栏" className={`canvas-toolbar flex flex-wrap items-center ${inactive ? 'surface-inactive' : ''}`} inert={inactive || viewOnly}>
+      <Button id="dragSurface" className="brand" variant="ghost" size="icon" aria-label="拖动桌面组件区域" disabled={!invoke} onMouseDown={event => { if (event.button === 0 && invoke) void api('drag').catch(error => setNotice(String(error))); }}><GripVerticalIcon aria-hidden="true" /></Button>
+      <Select id="boards" label="切换组件布局" popupClassName="canvas-board-select-popup" value={layout.active}
+        valueLabel={<><LayoutGrid aria-hidden="true"/><span className="truncate">{board.title}</span></>}
+        disabled={!loaded || layoutLockBusy || viewOnlyBusy} options={layout.boards.map(board => ({ value: board.id, label: board.title }))} onChange={value => changePresentation(draft => { draft.active = value; })} />
+      <span className="toolbar-divider" aria-hidden="true" />
+      <ToolbarToggle id="canvas-pinned" label="置顶" icon={<Pin aria-hidden="true" />} checked={layout.pinned} disabled={!loaded || demo || compactBusy || layoutLockBusy || viewOnlyBusy} onChange={value => changePresentation(draft => { draft.pinned = value; })} />
+      <ToolbarToggle id="canvas-layout-locked" label="锁定布局" icon={layoutLocked ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />} checked={layoutLocked} disabled={!loaded || demo || compactBusy || layoutLockBusy || viewOnlyBusy} onChange={value => { void changeLayoutLocked(value); }} />
+      <ToolbarToggle id="canvas-view-only" label="仅查看桌面组件" icon={<Eye aria-hidden="true" />} checked={viewOnly} disabled={!loaded || !invoke || viewOnlyBusy || layoutLockBusy} onChange={value => { void changeViewOnly(value); }} />
+      <Button id="add" aria-label="添加组件" className="primary" disabled={!loaded || editingDisabled || board.cards.length >= 32} onClick={() => add()}><Plus aria-hidden="true" /><span>添加</span></Button>
+      <span className="toolbar-divider" aria-hidden="true" />
+      {presentation.enabled && !viewOnly ? <Tooltip content="收起为状态条"><Button id="collapseCanvas" variant="ghost" aria-label="收起为状态条" disabled={!loaded || compactBusy || layoutLockBusy || viewOnlyBusy} onClick={() => { void changeCompact('setCompact', { collapsed: true }); }}><Minimize2 aria-hidden="true" /></Button></Tooltip> : null}
+      <Button id="canvasMore" variant="ghost" aria-label="更多" aria-haspopup="menu" aria-expanded={menu?.kind === 'toolbar'} aria-controls={menu?.kind === 'toolbar' ? 'canvasMenu' : undefined} disabled={!loaded} onClick={() => { if (menu?.kind === 'toolbar') closeMenu(true); else openMore(); }} onKeyDown={event => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); openMore(); }
-      }}>更多</Button>
-      <Button id="closeSurface" variant="ghost" size="icon-sm" aria-label="关闭组件区域" disabled={!invoke} onClick={() => { if (invoke) void api('close').catch(error => setNotice(String(error))); }}><XIcon aria-hidden="true" /></Button>
+      }}><Ellipsis aria-hidden="true" /></Button>
+      <Tooltip content="关闭组件区域"><Button id="closeSurface" variant="ghost" size="icon-sm" aria-label="关闭组件区域" disabled={!invoke} onClick={() => { if (invoke) void api('close').catch(error => setNotice(String(error))); }}><XIcon aria-hidden="true" /></Button></Tooltip>
     </header>
     {viewOnly && presentation.enabled ? <Button id="collapseCanvas" className="canvas-view-only-compact" disabled={compactBusy || layoutLockBusy || viewOnlyBusy} onClick={() => { void changeCompact('setCompact', { collapsed: true }); }}>收起为状态条</Button> : null}
     <p id="notice" role="status">{notice}</p>
@@ -560,7 +627,7 @@ export function Canvas() {
       if (card) void openCard(card, detailFailure.selection, detailFailure.boardId); else setDetailFailure({ ...detailFailure, message: '原组件已移除，请返回画布选择其他组件。' });
     }}>重试打开详情</Button><Button onClick={() => { setDetailFailure(null); restoreReturn(detailFailure); }}>返回画布</Button></div> : null}
     {previewFailure ? <a className="canvas-preview-return" href="plugin-canvas.html">返回画布预览</a> : null}
-    <main ref={canvas} id="canvas" aria-label="插件画布" className="relative" style={{ width, height }} onDragStart={event => event.preventDefault()} onContextMenu={event => {
+    <main ref={canvas} id="canvas" aria-label="插件画布" aria-description={glass ? `玻璃质感，背景透明度 ${transparency}%` : undefined} className="relative" style={{ width, height }} onDragStart={event => event.preventDefault()} onContextMenu={event => {
       if (viewOnly && !(event.target as Element).closest('[data-id]')) { event.preventDefault(); context(undefined, event.clientX, event.clientY); }
     }}>
       {board.cards.map(card => {
@@ -581,7 +648,7 @@ export function Canvas() {
           }}>
           {demo ? <div className="canvas-demo-card"><strong>{compactStatus(card, source).label}</strong><span>{compactStatus(card, source).metric}</span><span>只读演示</span></div> : source?.builtin === 'local-overview'
             ? <LocalOverview active={activity.active && framesReady} readOnly={viewOnly || viewOnlyBusy} canvas={{ boardId: board.id, cardId: card.id, title, waitForSave: () => saveTail.current }} />
-            : source?.widget ? framesReady ? <WidgetSurface source={source} card={card} kind="card" invoke={invoke} preview={preview} inactive={viewOnly} activity={activity}
+            : source?.widget ? framesReady ? <WidgetSurface source={source} card={card} kind="card" invoke={invoke} preview={preview} inactive={viewOnly} activity={activity} glass={glass}
             onConfigure={editingDisabled ? undefined : patch => configureCard(board.id, card, patch)}
             onNavigate={(action, selection) => { if (layoutRef.current.viewOnly) return; const current = layoutRef.current.boards.find(board => board.id === layoutRef.current.active)?.cards.find(item => item.id === card.id); if (current) { if (action === 'detail') actions.current.openCard(current, selection); else if (action === 'editor') actions.current.add(current); } }} /> : <div className="canvas-suspended-card" role="status">{activity.active ? refreshError ? '等待重试更新组件' : '正在恢复最新状态…' : '窗口未显示，组件已暂停'}</div> : <EmptyState>插件未启用或尚未提供组件页面 · 布局已保留</EmptyState>}
           <div className="widget-hit absolute" aria-hidden="true">{interactive ? '⠿' : ''}</div>
@@ -603,7 +670,16 @@ export function Canvas() {
         <EmptyContent><Button className="primary w-full" disabled={editingDisabled} onClick={() => add()}>添加第一个组件</Button></EmptyContent>
       </Empty> : null}
     </main>
-    {menu ? <div id="canvasMenu" ref={menuNode} className={`canvas-menu fixed grid ${menu.kind === 'toolbar' ? 'canvas-toolbar-menu' : ''}`} role="menu" aria-label={menu.kind === 'toolbar' ? '布局与桌面组件操作' : '组件操作'} style={{ left: menu.x, top: menu.y }} onKeyDown={event => {
+    {menu?.glassPanel ? <div id="canvasMenu" ref={menuNode} className="canvas-glass-panel fixed grid" role="dialog" aria-label="玻璃质感" style={{ left: menu.x, top: menu.y }}>
+      <div className="flex items-center gap-2">
+        <Button size="icon-sm" variant="ghost" aria-label="返回更多操作" onClick={openMore}><ChevronLeft aria-hidden="true" /></Button>
+        <label htmlFor="canvas-glass" className="flex-1 font-semibold">玻璃质感</label>
+        <Switch id="canvas-glass" label="玻璃质感" checked={layout.glass === true} disabled={glassBusy || !invoke || demo} onChange={enabled => void changeGlassMode(enabled)} />
+      </div>
+      <span className="canvas-appearance-label">全局外观</span>
+      <AppearancePicker />
+      {layout.glass && <GlassTransparency showLabel value={transparency} invoke={invoke} disabled={glassBusy || !invoke || demo} onError={setNotice} />}
+    </div> : menu ? <div id="canvasMenu" ref={menuNode} className={`canvas-menu fixed grid ${menu.kind === 'toolbar' ? 'canvas-toolbar-menu' : ''}`} role="menu" aria-label={menu.kind === 'toolbar' ? '布局与桌面组件操作' : '组件操作'} style={{ left: menu.x, top: menu.y }} onKeyDown={event => {
       const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], index = buttons.indexOf(document.activeElement as HTMLButtonElement);
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) { event.preventDefault(); buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus(); }
     }}>
@@ -611,6 +687,10 @@ export function Canvas() {
         <Button id="newBoard" variant="ghost" size="sm" role="menuitem" disabled={!loaded || editingDisabled || layout.boards.length >= 12} onClick={() => { closeMenu(true); setName(''); setNaming('new'); }}>新建布局</Button>
         <Button id="rename" variant="ghost" size="sm" role="menuitem" disabled={!loaded || editingDisabled} onClick={() => { closeMenu(true); setName(board.title); setNaming('rename'); }}>重命名布局</Button>
         <Button id="removeBoard" variant="ghost" size="sm" role="menuitem" disabled={!loaded || editingDisabled || layout.boards.length < 2} onClick={() => { closeMenu(true); setDeleting(true); }}>删除布局</Button>
+        <div className="canvas-menu-separator" role="separator" />
+        <Button variant="ghost" size="sm" role="menuitem" aria-haspopup="dialog" disabled={!invoke || demo} onClick={() => setMenu({ ...menu, glassPanel: true })}>
+          玻璃质感<span className="ml-auto tabular-nums fh-muted">{layout.glass ? transparency + '%' : '关'}</span><ChevronRight aria-hidden="true" />
+        </Button>
         <Button variant="ghost" size="sm" role="menuitem" disabled={compactBusy} onClick={() => { closeMenu(true); setCompactError(''); setCompactSettings(true); }}>紧凑状态条</Button>
         <div className="canvas-menu-separator" role="separator" />
       </> : null}

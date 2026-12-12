@@ -9,7 +9,7 @@ html:has(#plugin-workspace-root),html:has(#plugin-workspace-root) body { backgro
 .workspace-dock-window .settings-plugin-dock .workspace-hide { padding-inline:6px; color:var(--fh-muted); }
 .workspace-panel { display:flex; flex-direction:column; height:100dvh; box-sizing:border-box; padding:0 14px; border:1px solid var(--fh-border); border-radius:16px; background:var(--fh-canvas); overflow:hidden; }
 .workspace-panel > header { display:flex; flex-shrink:0; justify-content:space-between; align-items:center; gap:12px; min-width:0; min-height:46px; padding-inline:4px; border-bottom:1px solid var(--fh-border); }
-.workspace-panel > header h1 {margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:600;}
+.workspace-panel > header h1 {margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fh-size-section);font-weight:600;}
 .workspace-panel > header .fh-button {flex:none;}
 .workspace-connection-error {flex:none;min-width:0;max-height:30vh;overflow:auto;margin:8px 0;overflow-wrap:anywhere;}
 .workspace-pending {min-height:0;}
@@ -20,7 +20,7 @@ html:has(#plugin-workspace-root),html:has(#plugin-workspace-root) body { backgro
 .workspace-plugin-grid .fh-button { min-width:0; min-height:52px; height:auto; padding:8px 10px; justify-content:flex-start; border-radius:8px; background:var(--fh-surface); white-space:normal; text-align:left; }
 .workspace-plugin-grid .fh-button:hover { background:var(--fh-surface-soft); }
 .workspace-plugin-grid span { overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden; }
-.workspace-dock-error { position:absolute; inset:0; background:var(--fh-surface); font-size:11px; margin:0; padding:8px; display:flex; align-items:center; justify-content:center; gap:6px; border-radius:20px; }
+.workspace-dock-error { position:absolute; inset:0; background:var(--fh-surface); font-size:var(--fh-size-caption); margin:0; padding:8px; display:flex; align-items:center; justify-content:center; gap:6px; border-radius:20px; }
 .workspace-dock-error-copy { min-width:0; max-height:100%; overflow:auto; overflow-wrap:anywhere; }
 .workspace-plugin-grid .fh-button>svg {flex:none;}
 @media(max-width:480px) {.workspace-panel {padding-inline:8px;}}

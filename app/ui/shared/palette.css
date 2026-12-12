@@ -1,78 +1,97 @@
 /* Shared FlowHub palette. The host resolves system/light/dark; standalone previews use local preference. */
-:root[data-theme] {
+/* Light and dark are also the theme protocol used by installed plugins.
+   Prefer the host palette over bundled defaults inside isolated frames. */
+html:root[data-theme] {
   color-scheme: dark;
-  --fh-canvas: #18211e;
-  --fh-surface: #232e29;
-  --fh-surface-soft: #2d3933;
-  --fh-surface-raised: #35423b;
-  --fh-text: #e7efe9;
-  --fh-muted: #acbdb2;
-  --fh-border: #415248;
-  --fh-accent: #a1cdb6;
-  --fh-accent-strong: #c3e5cf;
-  --fh-accent-soft: #354c40;
-  --fh-on-accent: #193326;
-  --fh-control-border: #627a6e;
-  --fh-selected-bg: #293930;
-  --fh-selected-text: #d9e9df;
-  --fh-selected-border: #8cb59b;
-  --fh-highlight-bg: #282d30;
-  --fh-selection-focus: #a3c9ae;
-  --fh-switch-checked-bg: #8cb59b;
-  --fh-checked-mark: #16271d;
-  --fh-danger: #f08e91;
-  --fh-danger-soft: #432c2f;
-  --fh-warning: #e5bf7f;
-  --fh-warning-soft: #403724;
-  --fh-positive: #80c9b2;
+  --fh-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+  --fh-size-micro: 11px;
+  --fh-size-caption: 12px;
+  --fh-size-body: 13px;
+  --fh-size-label: 14px;
+  --fh-size-section: 15px;
+  --fh-size-title: 17px;
+  --fh-size-display: 20px;
+  --fh-silver: #f4f7fa;
+  --fh-smoke: #191a20;
+  --fh-canvas: #1a191d;
+  --fh-surface: #27262b;
+  --fh-surface-soft: #333238;
+  --fh-surface-raised: #302f35;
+  --fh-text: #faf8f4;
+  --fh-muted: #c7c3bf;
+  --fh-border: #4b494f;
+  --fh-accent: #f0cda0;
+  --fh-accent-strong: #ffe2bc;
+  --fh-accent-soft: #493d34;
+  --fh-on-accent: #252228;
+  --fh-control-border: #908b8b;
+  --fh-selected-bg: #463b32;
+  --fh-selected-text: #ffe5c4;
+  --fh-selected-border: var(--fh-accent);
+  --fh-highlight-bg: #414046;
+  --fh-selection-focus: var(--fh-accent);
+  --fh-switch-checked-bg: var(--fh-accent);
+  --fh-checked-mark: var(--fh-on-accent);
+  --fh-danger: #ff9799;
+  --fh-danger-soft: #442e32;
+  --fh-warning: #ffb572;
+  --fh-warning-soft: #473126;
+  --fh-positive: #80ceae;
   --fh-radius-sm: 6px;
   --fh-radius-md: 10px;
   --fh-radius-lg: 14px;
   --fh-radius-xl: 20px;
-  --fh-glass-tint: rgb(24 38 30 / .38);
-  --fh-glass-chrome: rgb(27 45 34 / .2);
-  --fh-glass-content: rgb(32 48 38 / .26);
-  --fh-glass-edge: rgb(218 245 225 / .2);
-  --fh-glass-highlight: rgb(240 255 242 / .13);
-  --fh-glass-shadow: 0 12px 32px rgb(5 20 12 / .16);
-  --fh-focus-ring: color-mix(in srgb, var(--fh-accent) 26%, transparent);
-  --fh-shadow-popover: 0 12px 30px rgb(0 0 0 / .28), 0 2px 8px rgb(0 0 0 / .16);
+  --fh-glass-tint: rgb(25 26 32 / .54);
+  --fh-glass-chrome: rgb(29 28 34 / .28);
+  --fh-glass-content: rgb(37 36 42 / .32);
+  --fh-glass-edge: rgb(255 255 255 / .2);
+  --fh-glass-highlight: rgb(255 255 255 / .13);
+  --fh-glass-shadow: 0 8px 24px rgb(17 14 22 / .24);
+  --fh-glass-chip: rgb(255 224 179 / .13);
+  --fh-glass-ink: var(--fh-accent);
+  --fh-glass-pane: var(--fh-smoke);
+  --fh-glass-fade: .6;
+  --fh-focus-ring: color-mix(in srgb, var(--fh-accent) 40%, transparent);
+  --fh-shadow-popover: 0 12px 30px rgb(0 0 0 / .25), 0 2px 8px rgb(0 0 0 / .14);
+  --fh-popover-shadow: var(--fh-shadow-popover);
+  --accent-rgb: 240, 205, 160;
+  --blue-rgb: var(--accent-rgb);
 }
 
-:root[data-theme="light"] {
+html:root[data-theme="light"] {
   color-scheme: light;
-  --fh-canvas: #eff3ed;
-  --fh-surface: #f9fbf6;
-  --fh-surface-soft: #e9efe7;
-  --fh-surface-raised: #ffffff;
-  --fh-text: #263b30;
-  --fh-muted: #596e60;
-  --fh-border: #d5dfd3;
-  --fh-accent: #3c6d53;
-  --fh-accent-strong: #29533d;
-  --fh-accent-soft: #e0ebdf;
+  --fh-canvas: #eef0f4;
+  --fh-surface: #f7f8fa;
+  --fh-surface-soft: #e9ecf1;
+  --fh-surface-raised: #fcfcfd;
+  --fh-text: #20242c;
+  --fh-muted: #555d6b;
+  --fh-border: #d5d9e1;
+  --fh-accent: #343b46;
+  --fh-accent-strong: #1b2029;
+  --fh-accent-soft: #dfe4ec;
   --fh-on-accent: #ffffff;
-  --fh-control-border: #73877c;
-  --fh-selected-bg: #f0f6f2;
-  --fh-selected-text: #263b30;
-  --fh-selected-border: #3d6b52;
-  --fh-highlight-bg: #f5f6f7;
-  --fh-selection-focus: #4c755d;
-  --fh-switch-checked-bg: #4f765f;
-  --fh-checked-mark: #ffffff;
-  --fh-danger: #b83e4b;
+  --fh-control-border: #818895;
+  --fh-selected-bg: #e0e4eb;
+  --fh-selected-text: #1b222d;
+  --fh-highlight-bg: #e5e9ef;
+  --fh-danger: #b53747;
   --fh-danger-soft: #fff0f1;
-  --fh-warning: #916616;
-  --fh-warning-soft: #fff7e6;
-  --fh-positive: #287960;
-  --fh-glass-tint: rgb(247 251 241 / .4);
-  --fh-glass-chrome: rgb(247 253 239 / .2);
-  --fh-glass-content: rgb(255 255 248 / .35);
-  --fh-glass-edge: rgb(255 255 255 / .72);
-  --fh-glass-highlight: rgb(255 255 255 / .62);
-  --fh-glass-shadow: 0 12px 32px rgb(32 63 41 / .1);
-  --fh-focus-ring: color-mix(in srgb, var(--fh-accent) 22%, transparent);
-  --fh-shadow-popover: 0 12px 30px rgb(28 43 37 / .14), 0 2px 8px rgb(28 43 37 / .08);
+  --fh-warning: #905712;
+  --fh-warning-soft: #fff5e4;
+  --fh-positive: #20775b;
+  --fh-glass-tint: rgb(244 247 250 / .42);
+  --fh-glass-chrome: rgb(247 249 253 / .2);
+  --fh-glass-content: rgb(255 255 255 / .35);
+  --fh-glass-edge: rgb(255 255 255 / .65);
+  --fh-glass-highlight: rgb(255 255 255 / .48);
+  --fh-glass-shadow: 0 8px 24px rgb(28 40 63 / .13);
+  --fh-glass-chip: rgb(255 255 255 / .34);
+  --fh-glass-ink: var(--fh-text);
+  --fh-glass-pane: var(--fh-silver);
+  --fh-glass-fade: .84;
+  --fh-shadow-popover: 0 12px 30px rgb(28 34 47 / .15), 0 2px 8px rgb(28 34 47 / .08);
+  --accent-rgb: 52, 59, 70;
 }
 
 :root[data-theme] {
@@ -93,9 +112,7 @@
   --surface-border: var(--fh-border);
   --accent: var(--fh-accent);
   --accent-strong: var(--fh-accent-strong);
-  --accent-rgb: 161, 205, 182;
   --blue: var(--fh-accent);
-  --blue-rgb: 161, 205, 182;
   --success: var(--fh-positive);
   --warning: var(--fh-warning);
   --danger: var(--fh-danger);
@@ -106,7 +123,14 @@
   --btn-secondary-fg: var(--fh-text);
 }
 
-:root[data-theme="light"] { --accent-rgb: 60, 109, 83; --blue-rgb: 60, 109, 83; }
+/* Shared scale for Tailwind utilities and plain controls. */
+html:root[data-theme] {
+  --text-xs: var(--fh-size-caption);
+  --text-sm: var(--fh-size-body);
+  --text-base: var(--fh-size-label);
+  --text-lg: var(--fh-size-title);
+  --text-xl: var(--fh-size-display);
+}
 
 /* Opaque by default: browsers and platforms without a native material must
    never expose text directly to an arbitrary background. */

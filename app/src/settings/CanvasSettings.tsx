@@ -2,14 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '../shared/ui';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { nativeHost } from '../shared/native';
-import { Toggle } from './fields';
+import { Row, Toggle } from './fields';
+import { defaultTransparency, validTransparency } from '../canvas/glass';
+import { GlassTransparency } from '../canvas/GlassTransparency';
 import { readonly } from './api';
 
-type CanvasLayoutState = { layout: { viewOnly?: boolean; layoutLocked?: boolean }; visible?: boolean };
+type CanvasLayoutState = { layout: { viewOnly?: boolean; layoutLocked?: boolean; glass?: boolean; glassTransparency?: number }; visible?: boolean };
 const canvasEvents = {
   setVisible: 'flowhub:canvas-visibility',
   setViewOnly: 'flowhub:canvas-view-only',
   setLayoutLocked: 'flowhub:canvas-layout-locked',
+  setGlass: 'flowhub:canvas-glass',
 } as const;
 type CanvasAction = keyof typeof canvasEvents;
 
@@ -18,23 +21,30 @@ export function CanvasSettings() {
   const [visible, setVisible] = useState<boolean | null>(null);
   const [viewOnly, setViewOnly] = useState(false);
   const [layoutLocked, setLayoutLocked] = useState(false);
+  const [glass, setGlass] = useState(false);
+  const [transparency, setTransparency] = useState(defaultTransparency);
+  const transparencyRevision = useRef(0);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading,setLoading]=useState(!readonly() && Boolean(invoke));
   const [readError,setReadError]=useState(''), [error, setError] = useState('');
   const pending = useRef(false), reading=useRef(false), alive = useRef(true), lifetime=useRef(0);
-  const revision = useRef({ setVisible: 0, setViewOnly: 0, setLayoutLocked: 0 });
+  const revision = useRef({ setVisible: 0, setViewOnly: 0, setLayoutLocked: 0, setGlass: 0 });
   const read=useCallback(async()=>{
     if(reading.current || pending.current || readonly() || !invoke)return;
-    const version=lifetime.current, requested={...revision.current};
+    const version=lifetime.current, requested={...revision.current}, levelRevision=transparencyRevision.current;
     reading.current=true;setLoading(true);setReadError('');
     try {
       const result=await invoke<CanvasLayoutState>('plugin_canvas_api',{action:'get',payload:{}});
       if(!alive.current || version!==lifetime.current)return;
-      if(!result?.layout || typeof result.layout!=='object' || Array.isArray(result.layout) || ['viewOnly','layoutLocked'].some(key=>{const value=result.layout[key as keyof CanvasLayoutState['layout']];return value!==undefined && typeof value!=='boolean';}))throw Error('组件状态格式无效，请重新读取。');
+      if(!result?.layout || typeof result.layout!=='object' || Array.isArray(result.layout) || ['viewOnly','layoutLocked','glass'].some(key=>{const value=result.layout[key as keyof CanvasLayoutState['layout']];return value!==undefined && typeof value!=='boolean';}))throw Error('组件状态格式无效，请重新读取。');
       if (requested.setVisible === revision.current.setVisible) setVisible(typeof result.visible === 'boolean' ? result.visible : null);
       if (requested.setViewOnly === revision.current.setViewOnly) setViewOnly(result.layout.viewOnly === true);
       if (requested.setLayoutLocked === revision.current.setLayoutLocked) setLayoutLocked(result.layout.layoutLocked === true);
+      if (requested.setGlass === revision.current.setGlass) setGlass(result.layout.glass === true);
+      const level = result.layout.glassTransparency ?? defaultTransparency;
+      if (!validTransparency(level)) throw Error('背景透明度无效，请重新读取。');
+      if (levelRevision === transparencyRevision.current) setTransparency(level);
       setLoaded(true);
     } catch(reason) {if(alive.current && version===lifetime.current)setReadError(reason instanceof Error?reason.message:String(reason));}
     finally {if(alive.current && version===lifetime.current){reading.current=false;setLoading(false);}}
@@ -45,7 +55,7 @@ export function CanvasSettings() {
     if (readonly() || !invoke) { setLoaded(true);setLoading(false);return () => { alive.current = false;lifetime.current++; }; }
     setLoaded(false);
     setVisible(null);
-    const controls = { setVisible, setViewOnly, setLayoutLocked };
+    const controls = { setVisible, setViewOnly, setLayoutLocked, setGlass };
     const unsubscribe = (Object.keys(canvasEvents) as CanvasAction[]).map(action => {
       const sync = (event: Event) => {
         const enabled = (event as CustomEvent<unknown>).detail;
@@ -56,8 +66,19 @@ export function CanvasSettings() {
       window.addEventListener(canvasEvents[action], sync);
       return () => window.removeEventListener(canvasEvents[action], sync);
     });
+    const syncLevel = (event: Event) => {
+      const level = (event as CustomEvent<unknown>).detail;
+      if (!validTransparency(level)) return;
+      transparencyRevision.current++;
+      setTransparency(level);
+    };
+    window.addEventListener('flowhub:canvas-transparency', syncLevel);
     void read();
-    return () => { alive.current = false;lifetime.current++;reading.current=false;pending.current=false;unsubscribe.forEach(remove => remove()); };
+    return () => {
+      alive.current = false; lifetime.current++; reading.current=false; pending.current=false;
+      window.removeEventListener('flowhub:canvas-transparency', syncLevel);
+      unsubscribe.forEach(remove => remove());
+    };
   }, [invoke,read]);
 
   async function operate(action: CanvasAction, enabled: boolean) {
@@ -75,6 +96,7 @@ export function CanvasSettings() {
     finally {if(alive.current && version===lifetime.current){pending.current=false;setBusy(false);}}
   }
 
+
   const preview = readonly();
   const unavailable = preview || !invoke;
   const controlsDisabled = unavailable || loading || busy || !loaded;
@@ -90,10 +112,20 @@ export function CanvasSettings() {
           disabled={controlsDisabled || visible === null}
           onChange={value => void operate('setVisible', value)}
         />
+        <Toggle
+          label="玻璃质感"
+          note="为桌面卡片和工具栏添加磨砂背景。开启系统「减少透明度」时使用实色。"
+          checked={glass}
+          disabled={controlsDisabled}
+          onChange={value => void operate('setGlass', value)}
+        />
+        {glass && <Row label="背景透明度" note="向右调节，桌面更清晰。文字和图标保持不透明。">
+          <GlassTransparency value={transparency} invoke={invoke} disabled={controlsDisabled} onError={setError} />
+        </Row>}
       </div>
     </div>
     <section className="rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface-raised)] px-3 pt-3 sm:px-4" aria-labelledby="canvas-layout-heading">
-      <h2 id="canvas-layout-heading" className="m-0 text-[15px] leading-[22px] font-semibold">布局与操作</h2>
+      <h2 id="canvas-layout-heading" className="m-0 text-[length:var(--fh-size-section)] leading-[22px] font-semibold">布局与操作</h2>
       <div className="settings-section">
         <Toggle
           label="锁定布局"

@@ -262,6 +262,11 @@ impl Runtime {
     pub(crate) fn asset(&self,id:&str,path:&str)->Result<(Vec<u8>,&'static str),String> {
         let p=self.get(id)?;let ui=inside(&p.directory,&p.manifest.ui)?;let root=ui.parent().ok_or("缺少页面目录")?;
         if path=="__flowhub_widget_lifecycle.js" {return Ok((include_bytes!("../../../ui/plugin/widget-lifecycle.js").to_vec(),"text/javascript; charset=utf-8"));}
+        if path=="__flowhub_widget_glass.css" {return Ok((include_bytes!("../../../ui/shared/canvas-glass.css").to_vec(),"text/css; charset=utf-8"));}
+        if path=="__flowhub_palette.css" {
+            let css=concat!(include_str!("../../../ui/shared/palette.css"),"\n",include_str!("../../../ui/plugin/hosted.css"));
+            return Ok((css.as_bytes().to_vec(),"text/css; charset=utf-8"));
+        }
         let file=inside(root,path)?;
         let mime=match file.extension().and_then(|s|s.to_str()).unwrap_or(""){"html"=>"text/html; charset=utf-8","js"=>"text/javascript; charset=utf-8","css"=>"text/css; charset=utf-8","svg"=>"image/svg+xml","png"=>"image/png",_=>return Err("不支持的插件资源".into())};
         let data=std::fs::read(file).map_err(|e|e.to_string())?;if data.len()>8*1024*1024{return Err("插件资源过大".into());}
@@ -274,6 +279,10 @@ fn widget_lifecycle_html(data:Vec<u8>)->Vec<u8> {
     let head=lower.match_indices("<head").find(|(index,_)|matches!(lower.as_bytes().get(index+5),Some(b'>')|Some(b' ')|Some(b'\t')|Some(b'\n')|Some(b'\r')))
         .and_then(|(index,_)|lower[index..].find('>').map(|end|index+end+1));
     let position=head.or_else(||lower.find("<!doctype").and_then(|index|lower[index..].find('>').map(|end|index+end+1))).unwrap_or(0);
+    // Keep plugin defaults for standalone use. Inside FlowHub the shared
+    // palette follows the packaged styles, before the document is painted.
+    let end=lower[position..].find("</head>").map_or(position,|i|position+i);
+    html.insert_str(end,"<link rel=\"stylesheet\" href=\"/__flowhub_palette.css\">");
     html.insert_str(position,"<script src=\"/__flowhub_widget_lifecycle.js\"></script>");html.into_bytes()
 }
 impl Session {
@@ -430,6 +439,7 @@ mod tests {
         for html in ["<!DOCTYPE html><HTML><HEAD lang=\"zh\"><script src=\"app.js\"></script></HEAD></HTML>","<!doctype html><script src=\"app.js\"></script>","<script src=\"app.js\"></script>"] {
             let injected=String::from_utf8(widget_lifecycle_html(html.as_bytes().to_vec())).unwrap();
             assert!(injected.find("/__flowhub_widget_lifecycle.js").unwrap()<injected.find("app.js").unwrap());
+            assert_eq!(injected.matches("/__flowhub_palette.css").count(),1);
             if html.starts_with("<!") {assert!(injected.starts_with(&html[..15]));}
         }
     }
@@ -473,6 +483,14 @@ mod tests {
         assert_eq!(rt.asset("test-plugin","index.html").unwrap().0,widget_lifecycle_html(b"<h1>Plugin</h1>".to_vec()));
         assert_eq!(rt.asset("test-plugin","__flowhub_widget_lifecycle.js").unwrap().0,include_bytes!("../../../ui/plugin/widget-lifecycle.js"));
         assert!(rt.asset("missing","__flowhub_widget_lifecycle.js").is_err());
+        let (css,mime)=rt.asset("test-plugin","__flowhub_widget_glass.css").unwrap();
+        assert_eq!(mime,"text/css; charset=utf-8");
+        assert_eq!(css,include_bytes!("../../../ui/shared/canvas-glass.css"));
+        assert!(rt.asset("missing","__flowhub_widget_glass.css").is_err());
+        let palette=rt.asset("test-plugin","__flowhub_palette.css").unwrap().0;
+        assert!(palette.starts_with(include_bytes!("../../../ui/shared/palette.css")));
+        assert!(palette.ends_with(include_bytes!("../../../ui/plugin/hosted.css")));
+        assert!(rt.asset("missing","__flowhub_palette.css").is_err());
         let first=rt.session("test-plugin").await.unwrap();
         assert_eq!(first.call("health".into(),json!({})).await.unwrap()["protocol"],1);
         rt.stop("test-plugin").await;

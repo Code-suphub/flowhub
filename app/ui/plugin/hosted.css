@@ -1,0 +1,43 @@
+/* Sent only to plugin documents by the asset protocol. Keep status colors,
+   chart scales and icon sizes independent of the host's text hierarchy. */
+html:root[data-theme] body,
+html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
+  --fh-canvas: inherit;
+  --fh-surface: inherit;
+  --fh-surface-soft: inherit;
+  --fh-text: inherit;
+  --fh-muted: inherit;
+  --fh-border: inherit;
+  --fh-accent: inherit;
+  --fh-accent-soft: inherit;
+  --fh-on-accent: inherit;
+  --fh-reading: var(--fh-text);
+  --fh-line: var(--fh-border);
+  --fh-dot: var(--fh-border);
+  --fh-preview: var(--fh-canvas);
+  --fh-switch: var(--fh-surface-soft);
+  --editor-selection: var(--fh-selected-bg);
+  --editor-input-line: var(--fh-border);
+  font-family: var(--fh-font);
+  font-size: var(--fh-size-body);
+}
+html[data-theme] :is(.fh-button, .fh-select__trigger, [data-slot="select-trigger"], [data-slot="input"], [data-slot="button"]) {
+  font-family: var(--fh-font);
+  font-size: var(--fh-size-body);
+}
+html[data-theme] :is(.widget-head > strong, .widget-header > strong, .card-head h2, .card-title strong) {
+  font-size: var(--fh-size-label);
+  font-weight: 650;
+}
+html[data-theme] :is(.widget .device-name, .widget .widget-power-metric > span, .card--machine .ordered-metrics, .widget--card .widget-row .numeric) {
+  font-size: var(--fh-size-caption);
+}
+html[data-theme] :is(.widget .widget-metric span, .widget .device-sub, .card--machine .status) {
+  font-size: var(--fh-size-micro);
+}
+html[data-theme] .widget .widget-metric { min-width: 0; gap: 3px; }
+html[data-theme] .widget .widget-metric span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 320px) {
+  html[data-theme] .widget .widget-metric .icon { display: none; }
+  html[data-theme] :is(.card-head h2, .widget-head > strong, .widget-header > strong) { font-size: var(--fh-size-body); }
+}

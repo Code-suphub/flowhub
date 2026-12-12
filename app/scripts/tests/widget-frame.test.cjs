@@ -9,6 +9,20 @@ function setup(){
   const frame={isConnected:true,contentWindow:{postMessage:m=>messages.push(m)},setAttribute(k,v){this[k]=v;}};
   return {frame,messages,mount:options=>window.FlowHubWidgetFrame.mount(frame,{url:'https://plugin/card.html',context:{},...options}),async emit(data,source=frame.contentWindow){await Promise.all([...listeners].map(fn=>fn({source,data})));},token:()=>new URLSearchParams(new URL(frame.src).hash.slice(1)).get('flowhubWidgetToken')};
 }
+test('glass waits for a bound card, never reinitializes it or reaches editors',async()=>{
+  for(const persistent of [true,false]){
+    const s=setup(),handle=s.mount({persistent}),token=s.token();
+    handle.setGlass(true);
+    await s.emit({type:'flowhub:widget-ready',token:'old'});
+    assert.equal(s.messages.length,0);
+    await s.emit({type:'flowhub:widget-ready',token});
+    handle.setGlass(false);
+    handle.dispose();
+    handle.setGlass(true);
+    assert.equal(s.messages.filter(m=>m.type==='flowhub:widget-init').length,1);
+    assert.deepEqual(s.messages.filter(m=>m.type==='flowhub:widget-glass' && m.token===token).map(m=>m.enabled),persistent?[true,false]:[]);
+  }
+});
 test('RPC is bound to one frame and mount, including reused iframe navigation',async()=>{
   const s=setup();let calls=0;
   const old=s.mount({rpc:async()=>++calls}),oldToken=s.token();
@@ -93,6 +107,25 @@ test('persistent cards pause RPC without queuing actions, preserve identity and 
   h.setActive(true);assert.equal(s.frame.src,src);assert.equal(s.messages.at(-1).context.snapshot.count,2);
   assert.equal(calls,0,'hidden actions must never be replayed after resume');
   await s.emit({type:'flowhub:widget-rpc',token,id:'visible'});assert.equal(calls,1);h.dispose();
+});
+
+test('only the bound canvas can apply and remove a persistent card’s glass palette',()=>{
+  const parent={},styles=new Set(),dataset={};
+  const document={documentElement:{dataset},head:{append:node=>styles.add(node)},
+    createElement:tag=>({tag,remove(){styles.delete(this);}})};
+  let receive;
+  const window={setTimeout,clearTimeout,addEventListener:(type,fn)=>{if(type==='message')receive=fn;}};
+  vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../../ui/plugin/widget-lifecycle.js'),'utf8'),
+    {window,document,parent,location:{hash:'#flowhubWidgetToken=bound&flowhubWidgetLifecycle=1'},URLSearchParams});
+  const toggle=(enabled,source=parent,token='bound')=>receive({source,data:{type:'flowhub:widget-glass',enabled,token}});
+  toggle(true,{});toggle(true,parent,'stale');
+  assert.equal(styles.size,0);
+  toggle(true);toggle(true);
+  assert.equal(dataset.fhGlassCard,'true');
+  assert.deepEqual([...styles].map(n=>[n.tag,n.rel,n.href]),[['link','stylesheet','/__flowhub_widget_glass.css']]);
+  toggle(false);
+  assert.equal(dataset.fhGlassCard,undefined);
+  assert.equal(styles.size,0);
 });
 
 function timerSurface(managed=true){

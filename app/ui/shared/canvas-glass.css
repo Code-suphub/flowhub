@@ -1,0 +1,20 @@
+
+/* Only the outer surfaces of persistent plugin cards share the host material. */
+:root[data-fh-glass-card] { color-scheme: light dark !important; }
+:root[data-fh-glass-card],
+:root[data-fh-glass-card] :is(body, body > :is(#app, #root, #widget-root, .widget),
+    :is(#app, #root, #widget-root) > :is(.widget, .card), .card--machine, .widget--card) {
+  background: transparent !important;
+}
+:where([data-fh-glass-card]) .widget :is(.widget-power, .widget-metric:not([aria-pressed="true"]), .device-layout.quick):not(:hover) {
+  background: color-mix(in srgb, var(--fh-surface-soft) 38%, transparent);
+  border-color: color-mix(in srgb, var(--fh-text) 17%, transparent);
+}
+:where([data-fh-glass-card]) .widget :is(.widget-metric[aria-pressed="true"], .device-layout.quick input:checked + span) {
+  background: color-mix(in srgb, var(--fh-surface) 68%, transparent);
+}
+:where([data-fh-glass-card]) .widget--card .widget-columns {
+  background: color-mix(in srgb, var(--fh-surface) 74%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}

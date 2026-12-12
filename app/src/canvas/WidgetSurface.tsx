@@ -2,9 +2,10 @@ import { useEffect, useRef } from 'react';
 import { cardConfig, host, surfaceUrl, type Card, type Config, type FrameHandle, type Invoke, type Source } from './model';
 import type { useCanvasActivity } from './useCanvasActivity';
 
-export function WidgetSurface({ source, card, kind, invoke, preview, inactive = false, activity, onNavigate, onEditor, onConfigure }: {
+export function WidgetSurface({ source, card, kind, invoke, preview, inactive = false, glass = false, activity, onNavigate, onEditor, onConfigure }: {
   source: Source; card?: Card; kind: 'card' | 'editor'; invoke?: Invoke; preview: string | null;
   inactive?: boolean;
+  glass?: boolean;
   activity?: Pick<ReturnType<typeof useCanvasActivity>, 'isActive' | 'subscribe'>;
   onNavigate?: (action: string, selection?: Config) => void;
   onEditor?: (handle: FrameHandle | null, ready: boolean) => void;
@@ -50,6 +51,9 @@ export function WidgetSurface({ source, card, kind, invoke, preview, inactive = 
       if (kind === 'editor') latest.current.onEditor?.(null, false);
     };
   }, [source.id, path, revision, kind, invoke, preview, activity?.isActive, activity?.subscribe]);
+  useEffect(() => {
+    if (kind === 'card') bridge.current?.setGlass?.(glass);
+  }, [glass, source.id, path, revision, kind, invoke, preview, activity?.isActive, activity?.subscribe]);
   // An editor owns its in-progress draft. A resume cache refresh must not send
   // it another init that could replace form state; source/version changes remount.
   useEffect(() => { if (kind === 'card') bridge.current?.updateContext({ config: cardConfig(card), title: card?.title || '', snapshot: source.snapshot, preview: !invoke, canSaveConfig }); }, [kind, card, source.snapshot, invoke, canSaveConfig]);

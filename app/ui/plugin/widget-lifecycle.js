@@ -40,9 +40,27 @@
     if (timer) { cancel(timer.native); timers.delete(timer.id); }
     else cancel(id);
   };
+  // Only the outer surfaces of persistent cards share the host's material.
+  // Blend the large secondary panels too, keeping selection and hover states.
+  let glassStyle;
   window.addEventListener('message', event => {
     const message = event.data;
-    if (event.source !== parent || message?.token !== token || message.type !== 'flowhub:widget-lifecycle' || typeof message.active !== 'boolean' || message.active === active) return;
+    if (event.source !== parent || message?.token !== token) return;
+    if (message.type === 'flowhub:widget-glass' && typeof message.enabled === 'boolean') {
+      if (message.enabled && !glassStyle) {
+        document.documentElement.dataset.fhGlassCard = 'true';
+        glassStyle = document.createElement('link');
+        glassStyle.rel = 'stylesheet';
+        glassStyle.href = '/__flowhub_widget_glass.css';
+        document.head.append(glassStyle);
+      } else if (!message.enabled) {
+        delete document.documentElement.dataset.fhGlassCard;
+        glassStyle?.remove();
+        glassStyle = undefined;
+      }
+      return;
+    }
+    if (message.type !== 'flowhub:widget-lifecycle' || typeof message.active !== 'boolean' || message.active === active) return;
     active = message.active;
     for (const timer of timers.values()) {
       if (active) arm(timer);

@@ -19,7 +19,7 @@
 
 .settings-memo-library-count {
   color: var(--fh-muted);
-  font-size: 12px;
+  font-size: var(--fh-size-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -41,7 +41,7 @@
 
 .settings-memo-search [data-slot="input"] {
   padding-inline: 32px 10px;
-  font-size: 13px;
+  font-size: var(--fh-size-body);
 }
 
 .settings-memo-search:has(.settings-memo-search-clear) [data-slot="input"] {
@@ -92,7 +92,7 @@
   border-radius: 6px;
   color: var(--fh-text);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fh-size-body);
   line-height: 19px;
   user-select: none;
 }
@@ -157,7 +157,7 @@
 .settings-memo-count,
 .settings-memo-advanced-meta {
   color: var(--fh-muted);
-  font-size: 11px;
+  font-size: var(--fh-size-caption);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }

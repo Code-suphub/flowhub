@@ -3,10 +3,10 @@
 use super::*;
 use block2::RcBlock;
 use objc2::runtime::AnyObject;
-use objc2::Message;
-use objc2::AnyThread;
+use objc2::{AnyThread, Message};
+use crate::macos::material::rounded_mask;
 use objc2_app_kit::{
-    NSBackingStoreType, NSBezierPath, NSImage, NSButton, NSEventMask, NSEventType, NSPanel, NSScreen, NSScrollView,
+    NSBackingStoreType, NSButton, NSEventMask, NSEventType, NSPanel, NSScreen, NSScrollView,
     NSStatusBarButton, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
     NSVisualEffectView, NSWindowStyleMask,
 };
@@ -207,17 +207,6 @@ impl ActionRow {
         iv.button.setContentTintColor(Some(&color));
         if let Some(arrow) = &iv.arrow { arrow.setTextColor(Some(&color)); }
     }
-}
-
-fn rounded_mask(size: NSSize, radius: f64) -> Retained<NSImage> {
-    let image = NSImage::initWithSize(NSImage::alloc(), size);
-    #[allow(deprecated)]
-    image.lockFocus();
-    NSColor::whiteColor().setFill();
-    NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect(0.0, 0.0, size.width, size.height), radius, radius).fill();
-    #[allow(deprecated)]
-    image.unlockFocus();
-    image
 }
 
 fn close(reason: &str) {

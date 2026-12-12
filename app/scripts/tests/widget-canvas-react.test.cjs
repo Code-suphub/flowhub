@@ -61,6 +61,44 @@ async function edit(s) { const node = s.w.document.querySelector('.canvas-card')
 async function more(s) { s.w.document.getElementById('canvasMore').click(); await wait(() => s.w.document.getElementById('newBoard')); }
 
 if (require.main === module) {
+test('glass follows native region availability and reduced transparency without reloading cards', async t => {
+  let available = false, media;
+  const s = setup(t, {
+    installClock(w) {
+      media = Object.assign(new w.EventTarget(), { matches: false });
+      w.matchMedia = () => media;
+      w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+    },
+    invoke: (_, args) => args.action === 'glassRegions' ? available : undefined,
+  });
+  await ready(s);
+  const root = s.w.document.querySelector('.fh-canvas-app'), frame = root.querySelector('iframe');
+  const regions = () => s.calls.filter(c => c.action === 'glassRegions').at(-1)?.payload;
+  const toggle = detail => s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-glass', {detail}));
+  assert.equal(regions(), undefined);
+  toggle(true);
+  await wait(() => regions()?.length === 1);
+  assert.equal(regions()[0].width, 384);
+  assert.equal(root.dataset.glass, 'false');
+  available = true;
+  root.querySelector('.canvas-card').style.width = '420px';
+  await wait(() => root.dataset.glass === 'true');
+  assert.equal(regions()[0].width, 420);
+  const adjust = detail => s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-transparency', {detail}));
+  adjust(85);
+  const rootStyle = s.w.document.documentElement.style;
+  await wait(() => rootStyle.getPropertyValue('--fh-card-transparency') === '85%');
+  adjust(105);
+  assert.equal(rootStyle.getPropertyValue('--fh-card-transparency'), '85%');
+  assert.equal(root.querySelector('iframe'), frame);
+  media.matches = true; media.dispatchEvent(new s.w.Event('change'));
+  await wait(() => regions()?.length === 0 && root.dataset.glass === 'false');
+  media.matches = false; media.dispatchEvent(new s.w.Event('change'));
+  await wait(() => root.dataset.glass === 'true');
+  toggle(false);
+  await wait(() => regions()?.length === 0 && root.dataset.glass === 'false');
+  assert.equal(root.querySelector('iframe'), frame);
+});
 test('React owns the entry and retains the original isolated bridge, with no legacy renderer', () => {
   const html = fs.readFileSync(path.join(app, 'ui/plugin-canvas.html'), 'utf8');
   assert.match(html, /id="canvas-root"/); assert.match(html, /plugin\/widget-frame.js/); assert.match(html, /react\/host.js/);
@@ -266,6 +304,9 @@ test('More keyboard navigation skips disabled actions, restores focus and stays 
   s.button('桌面组件设置').dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowUp' }));
   assert.equal(s.w.document.activeElement, s.button('紧凑状态条'));
   s.button('紧凑状态条').dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowUp' }));
+  const glassItem = s.w.document.querySelector('[role=menuitem][aria-haspopup=dialog]');
+  assert.equal(s.w.document.activeElement, glassItem);
+  glassItem.dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowUp' }));
   assert.equal(s.w.document.activeElement, s.button('重命名布局'));
   s.button('重命名布局').dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
   await wait(() => !s.w.document.getElementById('canvasMenu'));
@@ -276,6 +317,36 @@ test('More keyboard navigation skips disabled actions, restores focus and stays 
   await wait(() => s.button('编辑组件'));
   assert.equal(s.w.document.getElementById('newBoard'), null);
   assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+});
+
+test('toolbar glass panel retains cards, toggles glass and adjusts transparency without opening settings', async t => {
+  const s = setup(t, {installClock(w) {
+    w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+    w.matchMedia = () => Object.assign(new w.EventTarget(), { matches:false });
+  },invoke: (_,args) => args.action === 'glassRegions' ? true : undefined});
+  await ready(s);
+  const doc = s.w.document, card = doc.querySelector('.widget-content');
+  await more(s);
+  doc.querySelector('[role=menuitem][aria-haspopup=dialog]').click();
+  await wait(() => doc.querySelector('#canvasMenu [role=switch]'));
+  s.w.eval(fs.readFileSync(path.join(app,'ui/shared/theme.js'),'utf8'));
+  doc.querySelector('#canvasMenu [data-tone=dark]').click();
+  await wait(() => doc.documentElement.dataset.theme === 'dark');
+  assert.equal(s.w.localStorage.getItem('flowhub.theme'),'dark');
+  doc.querySelector('#canvasMenu [data-tone=light]').click();
+  await wait(() => doc.documentElement.dataset.theme === 'light');
+  assert.equal(s.w.localStorage.getItem('flowhub.theme'),'light');
+  doc.querySelector('#canvasMenu [role=switch]').click();
+  await wait(() => doc.querySelector('[data-glass=true]'));
+  const slider = doc.querySelector('#canvasMenu input[type=range]');
+  s.input(slider, '84');
+  await wait(() => doc.querySelector('#canvas').getAttribute('aria-description')?.includes('84%'));
+  assert.ok(s.calls.some(c => c.action === 'setGlassTransparency' && c.payload.value === 84));
+  assert.equal(s.calls.some(c => c.action === 'settings'), false);
+  slider.dispatchEvent(new s.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  await wait(() => !doc.getElementById('canvasMenu'));
+  assert.equal(doc.activeElement,doc.getElementById('canvasMore'));
+  assert.equal(card,doc.querySelector('.widget-content'));
 });
 
 test('More closes on trigger toggle, outside input, iframe focus, layout switch and native exit', async t => {

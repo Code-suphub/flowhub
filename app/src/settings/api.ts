@@ -10,7 +10,6 @@ export type SettingsHost = Window & {
   requestSettingsClose?: () => void;
   prepareAddWebUrl?: (value: string) => void;
   switchModule?: (value: string) => void;
-  FlowHubTheme?: { get: () => string; set: (value: string) => void };
 };
 export const host = () => window as unknown as SettingsHost;
 export const readonly = () => document.documentElement.dataset.weborgRuntime === 'browser' || !(window as Window & { __TAURI__?: unknown }).__TAURI__;

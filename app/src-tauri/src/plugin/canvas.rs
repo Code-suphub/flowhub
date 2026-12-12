@@ -101,13 +101,15 @@ pub struct Card { id:String, plugin:String, title:String, view:String, size:Stri
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub struct Board { id:String, title:String, cards:Vec<Card> }
 #[derive(Clone, Serialize, Deserialize)]
-pub struct Layout { boards:Vec<Board>, active:String, pinned:bool, #[serde(default,rename="viewOnly")] view_only:bool, #[serde(default,rename="layoutLocked")] layout_locked:bool, #[serde(default)] desktop:bool, #[serde(default,rename="windowPosition",skip_serializing_if="Option::is_none")] window_position:Option<(i32,i32)>, #[serde(default,rename="windowPositionAppKit",skip_serializing_if="Option::is_none")] window_position_appkit:Option<(f64,f64)>, #[serde(default)] version:u32 }
-impl Default for Layout {fn default()->Self{Self{boards:vec![Board{id:"default".into(),title:"我的工作台".into(),cards:vec![]}],active:"default".into(),pinned:false,view_only:false,layout_locked:false,desktop:false,window_position:None,window_position_appkit:None,version:2}}}
+pub struct Layout { boards:Vec<Board>, active:String, pinned:bool, #[serde(default)] glass:bool, #[serde(default="default_glass_transparency",rename="glassTransparency")] glass_transparency:u8, #[serde(default,rename="viewOnly")] view_only:bool, #[serde(default,rename="layoutLocked")] layout_locked:bool, #[serde(default)] desktop:bool, #[serde(default,rename="windowPosition",skip_serializing_if="Option::is_none")] window_position:Option<(i32,i32)>, #[serde(default,rename="windowPositionAppKit",skip_serializing_if="Option::is_none")] window_position_appkit:Option<(f64,f64)>, #[serde(default)] version:u32 }
+fn default_glass_transparency()->u8 {75}
+impl Default for Layout {fn default()->Self{Self{boards:vec![Board{id:"default".into(),title:"我的工作台".into(),cards:vec![]}],active:"default".into(),pinned:false,glass:false,glass_transparency:default_glass_transparency(),view_only:false,layout_locked:false,desktop:false,window_position:None,window_position_appkit:None,version:2}}}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Presentation { active:String, pinned:bool }
 impl Layout {
     fn validate(&self)->Result<(),String>{
+        if self.glass_transparency>90 {return Err("背景透明度应在 0% 到 90% 之间".into());}
         if self.window_position_appkit.is_some_and(|(x,y)|!x.is_finite()||!y.is_finite()){return Err("窗口位置无效".into());}
         if self.boards.is_empty() || self.boards.len()>12 || !self.boards.iter().any(|b|b.id==self.active){return Err("画布数量或当前画布无效".into());}
         let mut ids=std::collections::HashSet::new();
@@ -126,10 +128,12 @@ impl State {
     fn update(&self, change:impl FnOnce(&mut Layout))->Result<(),String>{self.try_update(|layout|{change(layout);Ok(())})}
     #[cfg(test)]
     fn save(&self, next:Layout)->Result<(),String>{self.update(|layout|*layout=next)}
-    fn save_from_canvas(&self,next:Layout)->Result<(),String>{
+    fn save_from_canvas(&self,mut next:Layout)->Result<(),String>{
         self.try_update(|layout|{
             if (layout.layout_locked || layout.view_only) && layout.boards!=next.boards {return Err("布局已锁定，无法编辑组件或布局".into());}
             // Frontend snapshots may predate a native move or mode change.
+            next.glass=layout.glass;
+            next.glass_transparency=layout.glass_transparency;
             let owned=(layout.view_only,layout.layout_locked,layout.desktop,layout.window_position,layout.window_position_appkit);
             *layout=next;
             layout.view_only=owned.0;layout.layout_locked=owned.1;layout.desktop=owned.2;layout.window_position=owned.3;layout.window_position_appkit=owned.4;
@@ -370,6 +374,18 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         return compact::on_main(&app,move|app|set_visible_on_main(app,enabled));
     }
     if action=="lifecycle" {return Ok(json!({"lifecycle":lifecycle::read(&app,&window)?}));}
+    #[cfg(target_os="macos")]
+    if action=="glassRegions" {
+        if window.label()!="plugin-canvas" {return Err("仅桌面组件可更新材质区域".into());}
+        let panes:Vec<crate::macos::canvas_glass::Pane>=serde_json::from_value(payload).map_err(|e|e.to_string())?;
+        return compact::on_main(&app,move|app|{
+            let state=app.state::<State>();
+            let (glass,transparency)={let layout=state.layout.lock().unwrap();(layout.glass,layout.glass_transparency)};
+            let enabled=glass && !state.compact.busy_or_compact();
+            crate::macos::canvas_glass::sync(&window,if enabled {&panes} else {&[]},transparency)?;
+            Ok(json!(enabled))
+        });
+    }
     if ["configureCompact","setCompact","snapCompact"].contains(&action.as_str()) {
         let origin=window.label().to_string();
         return compact::on_main(&app,move|app|compact::action(app,&origin,&action,payload).map(|presentation|json!({"presentation":presentation})));
@@ -386,6 +402,28 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         if payload.get("boards").is_some(){let next:Layout=serde_json::from_value(payload).map_err(|e|e.to_string())?;state.save_from_canvas(next)?;}
         else {let presentation:Presentation=serde_json::from_value(payload).map_err(|e|e.to_string())?;state.save_presentation(presentation)?;}
         let pinned=state.layout.lock().unwrap().pinned;if let Some(w)=app.get_webview_window("plugin-canvas"){w.set_always_on_top(pinned).map_err(|e|e.to_string())?;}
+    }
+    else if action=="setGlassTransparency" {
+        let value=payload["value"].as_u64().filter(|n|*n<=90).ok_or("背景透明度应在 0% 到 90% 之间")? as u8;
+        let other=if window.label()=="settings" {"plugin-canvas"} else {"settings"};
+        return compact::on_main(&app, move |app| {
+            app.state::<State>().update(|layout|layout.glass_transparency=value)?;
+            #[cfg(target_os="macos")]
+            crate::macos::canvas_glass::set_transparency(value);
+            if let Some(target)=app.get_webview_window(other) {
+                let _=target.eval(&format!("window.dispatchEvent(new CustomEvent('flowhub:canvas-transparency',{{detail:{value}}}))"));
+            }
+            Ok(json!(value))
+        });
+    }
+    else if action=="setGlass" {
+        let enabled=payload["enabled"].as_bool().ok_or("桌面材质无效")?;
+        state.update(|layout|layout.glass=enabled)?;
+        for label in ["plugin-canvas","settings"] {
+            if label!=window.label() {
+                if let Some(w)=app.get_webview_window(label) {let _=w.eval(&format!("window.dispatchEvent(new CustomEvent('flowhub:canvas-glass',{{detail:{enabled}}}))"));}
+            }
+        }
     }
     else if action=="setViewOnly" {
         let enabled=payload["enabled"].as_bool().ok_or("交互模式无效")?;
@@ -445,18 +483,23 @@ fn legacy_cards_and_plugin_defined_config_survive_roundtrip(){
 }
 #[cfg(test)]
 #[test]
-fn view_only_defaults_off_and_survives_canvas_layout_saves(){
+fn view_only_and_glass_default_off_and_survive_canvas_layout_saves(){
     let old=json!({"boards":[{"id":"default","title":"我的工作台","cards":[]}],"active":"default","pinned":false});
     let legacy:Layout=serde_json::from_value(old).unwrap();
     assert!(!legacy.view_only);
+    assert!(!legacy.glass);
+    assert_eq!(legacy.glass_transparency,75);
     let root=std::env::temp_dir().join(format!("canvas-view-only-{}",chrono::Utc::now().timestamp_nanos_opt().unwrap()));
     std::fs::create_dir_all(&root).unwrap();
     let state=State::new(&root).unwrap();
-    state.update(|layout|layout.view_only=true).unwrap();
+    assert!(state.update(|layout|layout.glass_transparency=91).is_err());
+    state.update(|layout|{layout.view_only=true;layout.glass=true;layout.glass_transparency=84;}).unwrap();
     state.save_from_canvas(legacy).unwrap();
     let persisted=State::new(&root).unwrap();
     let saved=persisted.layout.lock().unwrap();
     assert!(saved.view_only);
+    assert!(saved.glass);
+    assert_eq!(saved.glass_transparency,84);
     assert_eq!(serde_json::to_value(&*saved).unwrap()["viewOnly"],true);
     drop(saved);
     std::fs::remove_dir_all(root).unwrap();

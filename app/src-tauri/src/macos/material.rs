@@ -1,7 +1,22 @@
 //! Native, behind-window glass. CSS supplies only tint and edge highlights;
 //! NSVisualEffectView samples the desktop and honors Reduce transparency.
 use tauri::WebviewWindow;
+use objc2::{AnyThread, rc::Retained};
+use objc2_app_kit::{NSBezierPath, NSColor, NSImage};
+use objc2_foundation::{NSRect, NSPoint, NSSize};
 use window_vibrancy::{clear_vibrancy, apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
+
+pub(super) fn rounded_mask(size: NSSize, radius: f64) -> Retained<NSImage> {
+    let image = NSImage::initWithSize(NSImage::alloc(), size);
+    #[allow(deprecated)]
+    image.lockFocus();
+    NSColor::whiteColor().setFill();
+    let bounds = NSRect::new(NSPoint::new(0., 0.), size);
+    NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bounds, radius, radius).fill();
+    #[allow(deprecated)]
+    image.unlockFocus();
+    image
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum Surface { Launcher, Settings, Menu, Compact, Dock, PluginPanel }
