@@ -128,6 +128,19 @@ test('only the bound canvas can apply and remove a persistent card’s glass pal
   assert.equal(styles.size,0);
 });
 
+test('detail material only accepts the bound parent and token without managing timers',()=>{
+  const parent={},enabled=[];
+  let receive;
+  const window={setTimeout,addEventListener:(type,fn)=>{if(type==='message')receive=fn;}};
+  const document={documentElement:{toggleAttribute:(key,value)=>enabled.push([key,value])}};
+  vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../../ui/plugin/widget-lifecycle.js'),'utf8'),{
+    window,document,parent,location:{hash:'#flowhubWidgetDetail=1&flowhubWidgetToken=demo'},URLSearchParams
+  });
+  const toggle=(value,source=parent,token='demo')=>receive({source,data:{token,type:'flowhub:widget-glass',enabled:value}});
+  toggle(true,{});toggle(true,parent,'other');toggle('false');toggle(true);toggle(false);
+  assert.deepEqual(enabled,[['data-fh-glass-detail',true],['data-fh-glass-detail',false]]);
+  assert.equal(window.setTimeout,setTimeout);
+});
 function timerSurface(managed=true){
   let time=0,serial=0;const tasks=new Map(),listeners=new Set(),parent={},activity=[];
   const schedule=(callback,ms=0,...args)=>{const id=++serial;tasks.set(id,{at:time+Number(ms),callback:()=>callback(...args)});return id;};

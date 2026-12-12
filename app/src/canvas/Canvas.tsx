@@ -627,6 +627,7 @@ export function Canvas() {
       if (card) void openCard(card, detailFailure.selection, detailFailure.boardId); else setDetailFailure({ ...detailFailure, message: '原组件已移除，请返回画布选择其他组件。' });
     }}>重试打开详情</Button><Button onClick={() => { setDetailFailure(null); restoreReturn(detailFailure); }}>返回画布</Button></div> : null}
     {previewFailure ? <a className="canvas-preview-return" href="plugin-canvas.html">返回画布预览</a> : null}
+    {!invoke && document.documentElement.hasAttribute('data-widget-studio') && <div className="mb-3 w-64"><AppearancePicker /></div>}
     <main ref={canvas} id="canvas" aria-label="插件画布" aria-description={glass ? `玻璃质感，背景透明度 ${transparency}%` : undefined} className="relative" style={{ width, height }} onDragStart={event => event.preventDefault()} onContextMenu={event => {
       if (viewOnly && !(event.target as Element).closest('[data-id]')) { event.preventDefault(); context(undefined, event.clientX, event.clientY); }
     }}>

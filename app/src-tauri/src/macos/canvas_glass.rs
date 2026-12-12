@@ -1,16 +1,36 @@
 //! The canvas has transparent gaps. Each visible tile needs its own backdrop
 //! below the webview, never a single material spanning the window.
-use objc2::{rc::Weak, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{
-    NSAutoresizingMaskOptions, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
-    NSVisualEffectState, NSVisualEffectView, NSWindow, NSWindowOrderingMode,
+use objc2::{
+    msg_send,
+    rc::{Retained, Weak},
+    runtime::AnyObject,
+    MainThreadMarker, MainThreadOnly,
 };
-use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSSize};
+use objc2_app_kit::{
+    NSAutoresizingMaskOptions, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
+    NSVisualEffectState, NSVisualEffectView, NSWindowOrderingMode,
+};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 use std::cell::RefCell;
 
 // AppKit owns these views. Weak references do not keep a closed canvas alive.
 thread_local! {
-    static PANES: RefCell<Vec<(Weak<NSVisualEffectView>, f64)>> = const { RefCell::new(Vec::new()) };
+    static PANES: RefCell<Vec<Tile>> = const { RefCell::new(Vec::new()) };
+    static DETAILS: RefCell<Vec<(String, Weak<NSVisualEffectView>)>> = const { RefCell::new(Vec::new()) };
+}
+
+#[derive(Default)]
+struct Tile {
+    parent: Weak<NSView>,
+    view: Weak<NSVisualEffectView>,
+    mask: Option<(NSSize, f64)>,
+}
+
+// Never stretch a small square mask over a wide tile. Keep the aspect ratio
+// and bound the backing bitmap for unusually large user-resized widgets.
+fn bitmap_size(size: NSSize) -> (NSSize, f64) {
+    let scale = (524_288. / (size.width * size.height)).sqrt().min(1.);
+    (NSSize::new(size.width * scale, size.height * scale), scale)
 }
 
 #[derive(serde::Deserialize)]
@@ -38,10 +58,58 @@ fn material_alpha(transparency: u8) -> f64 {
     1.0 - f64::from(transparency) * 0.004
 }
 
+fn backdrop(mtm: MainThreadMarker, rect: NSRect, transparency: u8) -> Retained<NSVisualEffectView> {
+    let view = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), rect);
+    view.setMaterial(NSVisualEffectMaterial::Popover);
+    view.setAlphaValue(material_alpha(transparency));
+    view.setState(NSVisualEffectState::Active);
+    view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+    view
+}
+
+// A decorated detail window has its own content view. Match the tile's
+// behind-window material even while the user is adjusting another window.
+pub(crate) fn attach_detail(window: &tauri::WebviewWindow, transparency: u8) -> Result<(), String> {
+    let mtm = MainThreadMarker::new().ok_or("详情材质只能在主线程更新")?;
+    // Borrow Tauri's view for this main-thread call. Wry owns its parent
+    // through window teardown. The transparent builder configures NSWindow.
+    let raw = window.ns_view().map_err(|e| e.to_string())?;
+    let parent = unsafe { &*raw.cast::<NSView>() };
+    DETAILS.with_borrow_mut(|views| {
+        views.retain(|(label, weak)| {
+            let Some(view) = weak.load() else {
+                return false;
+            };
+            if label == window.label() {
+                view.removeFromSuperview();
+                return false;
+            }
+            true
+        });
+        let view = backdrop(mtm, parent.bounds(), transparency);
+        view.setAutoresizingMask(
+            NSAutoresizingMaskOptions::ViewWidthSizable
+                | NSAutoresizingMaskOptions::ViewHeightSizable,
+        );
+        parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
+        views.push((window.label().to_owned(), Weak::from_retained(&view)));
+    });
+    Ok(())
+}
+
 pub(crate) fn set_transparency(transparency: u8) {
+    DETAILS.with_borrow_mut(|views| {
+        views.retain(|(_, weak)| {
+            let Some(view) = weak.load() else {
+                return false;
+            };
+            view.setAlphaValue(material_alpha(transparency));
+            true
+        })
+    });
     PANES.with_borrow(|views| {
-        for (weak, _) in views {
-            if let Some(view) = weak.load() {
+        for tile in views {
+            if let Some(view) = tile.view.load() {
                 view.setAlphaValue(material_alpha(transparency));
             }
         }
@@ -58,14 +126,13 @@ pub(crate) fn sync(
         return Err("桌面组件材质区域无效".into());
     }
     // The caller owns the live canvas window for this entire main-thread call.
-    let raw = window.ns_window().map_err(|e| e.to_string())?;
-    let native = unsafe { &*raw.cast::<NSWindow>() };
-    let parent = native.contentView().ok_or("桌面组件窗口尚未就绪")?;
+    let raw = window.ns_view().map_err(|e| e.to_string())?;
+    let parent = unsafe { &*raw.cast::<NSView>() };
     let flipped = parent.isFlipped();
     let height = parent.bounds().size.height;
     PANES.with_borrow_mut(|views| {
-        for (old, _) in views.drain(panes.len().min(views.len())..) {
-            if let Some(view) = old.load() {
+        for old in views.drain(panes.len().min(views.len())..) {
+            if let Some(view) = old.view.load() {
                 view.removeFromSuperview();
             }
         }
@@ -75,27 +142,24 @@ pub(crate) fn sync(
             } else {
                 height - pane.y - pane.height
             };
+            // The web surface draws its own one-point rim. Keep AppKit's
+            // antialiased mask inside that rim, including on a 1x display.
+            let inset = 1_f64.min((pane.width.min(pane.height) - 1.) / 2.);
             let rect = NSRect::new(
-                NSPoint::new(pane.x, y),
-                NSSize::new(pane.width, pane.height),
+                NSPoint::new(pane.x + inset, y + inset),
+                NSSize::new(pane.width - 2. * inset, pane.height - 2. * inset),
             );
-            let (weak, cached) = if index < views.len() {
-                &mut views[index]
-            } else {
-                views.push((Weak::default(), -1.));
-                views.last_mut().unwrap()
-            };
-            let view = weak
+            if index == views.len() {
+                views.push(Tile::default());
+            }
+            let tile = &mut views[index];
+            let view = tile
+                .view
                 .load()
-                // Both the retained view and the live content view are on the main thread.
-                .filter(|view| unsafe { view.superview() }.as_deref() == Some(&parent))
+                .filter(|_| tile.parent.load().as_deref() == Some(parent))
                 .unwrap_or_else(|| {
-                    let view =
-                        NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), rect);
-                    view.setMaterial(NSVisualEffectMaterial::Popover);
-                    view.setAlphaValue(material_alpha(transparency));
-                    view.setState(NSVisualEffectState::Active);
-                    view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+                    let view = backdrop(mtm, rect, transparency);
+                    view.setWantsLayer(true);
                     view.setAutoresizingMask(if flipped {
                         NSAutoresizingMaskOptions::ViewMaxYMargin
                     } else {
@@ -106,28 +170,50 @@ pub(crate) fn sync(
                         NSWindowOrderingMode::Below,
                         None,
                     );
-                    *weak = Weak::from_retained(&view);
-                    *cached = -1.;
+                    tile.parent = Weak::new(parent);
+                    tile.view = Weak::from_retained(&view);
+                    tile.mask = None;
                     view
                 });
-            let r = pane.radius.min(pane.height / 2.).min(pane.width / 2.);
-            if *cached != r {
-                // Stretch only the centre, avoiding a full desktop-sized bitmap on every drag.
-                let edge = r * 2. + 1.;
-                let mask = super::material::rounded_mask(NSSize::new(edge, edge), r);
-                mask.setCapInsets(NSEdgeInsets {
-                    top: r,
-                    bottom: r,
-                    left: r,
-                    right: r,
-                });
-                view.setMaskImage(Some(&mask));
-                *cached = r;
-            }
+            let r = (pane.radius.min(pane.height / 2.).min(pane.width / 2.) - inset).max(0.);
             if view.frame() != rect {
                 view.setFrame(rect);
+            }
+            if tile.mask != Some((rect.size, r)) {
+                let (size, scale) = bitmap_size(rect.size);
+                let mask = super::material::rounded_mask(size, r * scale);
+                if scale < 1. {
+                    mask.setSize(rect.size);
+                }
+                view.setMaskImage(Some(&mask));
+                // The image shapes the blur. Clip the composited layer too,
+                // otherwise its tint can still bleed into the square corners.
+                // NSView.layer returns a CALayer when layer backing is enabled.
+                let layer: Option<Retained<AnyObject>> = unsafe { msg_send![&view, layer] };
+                if let Some(layer) = layer {
+                    let _: () = unsafe { msg_send![&layer, setCornerRadius: r] };
+                    let _: () = unsafe { msg_send![&layer, setMasksToBounds: true] };
+                }
+                tile.mask = Some((rect.size, r));
             }
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wide_masks_keep_tile_geometry_and_bound_large_bitmaps() {
+        for (w, h) in [(218., 128.), (218., 24.), (432., 42.)] {
+            let size = NSSize::new(w, h);
+            assert_eq!(bitmap_size(size), (size, 1.));
+        }
+        let (size, scale) = bitmap_size(NSSize::new(4096., 2048.));
+        assert!(size.width * size.height <= 524_288.);
+        assert_eq!(size.width / size.height, 2.);
+        assert_eq!(size.width / scale, 4096.);
+    }
 }

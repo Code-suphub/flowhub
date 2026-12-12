@@ -41,3 +41,37 @@ html[data-theme] .widget .widget-metric span { min-width: 0; overflow: hidden; t
   html[data-theme] .widget .widget-metric .icon { display: none; }
   html[data-theme] :is(.card-head h2, .widget-head > strong, .widget-header > strong) { font-size: var(--fh-size-body); }
 }
+
+/* The window supplies the backdrop. Only clear the outer layers. Nested
+   dialogs, table headers, charts and menus keep their own readable fills. */
+:root[data-fh-glass-detail],
+:root[data-fh-glass-detail] :is(body, body > #root, body > #app, body > #widget-root, .widget--detail) {
+  background: transparent !important;
+}
+:root[data-fh-glass-detail] .machine-detail {
+  --fh-divider: color-mix(in srgb, var(--fh-text) 16%, transparent);
+  --fh-border: var(--fh-divider);
+}
+:root[data-fh-glass-detail] .machine-detail-header {
+  background: color-mix(in srgb, var(--fh-glass-pane) 10%, transparent);
+}
+@media (max-width: 560px) {
+  :root[data-fh-glass-detail] .history-toolbar {
+    margin-inline: -12px;
+    padding-inline: 12px;
+    background: color-mix(in srgb, var(--fh-glass-pane) 80%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+}
+:root[data-fh-glass-detail] .history-detail-charts .chart-card {
+  background: color-mix(in srgb, var(--fh-surface) 30%, transparent);
+  border-color: var(--fh-glass-edge);
+  border-radius: 15px;
+}
+:root[data-fh-glass-detail] :is(.chart-head button, .machine-actions button, .machine-edit) {
+  background: var(--fh-glass-chip);
+}
+:root[data-fh-glass-detail] :is(.chart-head button, .machine-actions button, .machine-edit):hover {
+  background: var(--fh-highlight-bg);
+}

@@ -140,12 +140,19 @@ body:has(.fh-canvas-app) .machine-studio #widgetForm {
 /* AppKit supplies the backdrop below each tile. Tint only the shell, never
    the contents, so text, graphs and focus rings retain their contrast. */
 .fh-canvas-app[data-glass="true"] :is(.canvas-card, .canvas-toolbar) {
-  background: linear-gradient(145deg, color-mix(in srgb, var(--fh-glass-highlight) 34%, transparent), transparent 44%),
-    color-mix(in srgb, var(--fh-glass-pane), transparent calc(var(--fh-card-transparency) * var(--fh-glass-fade)));
+  background: var(--fh-widget-material);
   border-color: var(--fh-glass-edge);
   box-shadow: inset 0 1px 0 var(--fh-glass-highlight), var(--fh-glass-shadow);
 }
 .fh-canvas-app[data-glass="true"] .canvas-toolbar { outline: 1px solid var(--fh-glass-edge); outline-offset: -1px; }
+.fh-canvas-app[data-glass="true"] .canvas-card {
+  /* A single rim. Avoid a second halo outside the mask on dark wallpapers. */
+  background-clip: padding-box;
+  box-shadow: none;
+  isolation: isolate;
+}
+.canvas-card[data-machine] .widget-content { border-radius: 18px; }
+.canvas-card[data-machine] .resize-handle { border-radius: 0 0 18px; }
 .fh-canvas-app[data-glass="true"] .canvas-card :is(.widget-hit, .local-overview-card) { background: transparent; }
 .fh-canvas-app[data-glass="true"] .local-overview-card {
   --fh-overview-panel: color-mix(in srgb, var(--fh-surface-soft), transparent var(--fh-card-transparency));

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Button } from '../shared/ui';
+import { AppearancePicker } from '../shared/Appearance';
 import { invoke, nativeHost } from '../shared/native';
 import { canvasReturnUrl, previewDetailUrl, previewDirectory } from '../canvas/detail-navigation';
+import { defaultTransparency, validTransparency } from '../canvas/glass';
 
-type Context = { plugin: string; url: string; context: Record<string, unknown>; revision?: number; contentRevision?: number; returnToOverview?: boolean };
-type FrameHandle = { dispose(): void; updateContext(context: Record<string, unknown>): void };
-interface FrameBridge { mount(frame: HTMLIFrameElement, options: { url: string; context: Record<string, unknown>; rpc: ((params: unknown) => Promise<unknown>) | null; closeDetail?: () => void }): FrameHandle }
+type Material = { enabled: boolean; transparency: number };
+type Context = { plugin: string; url: string; context: Record<string, unknown>; revision?: number; contentRevision?: number; returnToOverview?: boolean; material?: Material };
+type FrameHandle = { dispose(): void; setGlass(enabled: boolean): void; updateContext(context: Record<string, unknown>): void };
+interface FrameBridge { mount(frame: HTMLIFrameElement, options: { detail: true; url: string; context: Record<string, unknown>; rpc: ((params: unknown) => Promise<unknown>) | null; closeDetail?: () => void }): FrameHandle }
 
 export function PluginDetail() {
   const frame = useRef<HTMLIFrameElement>(null), alive = useRef(true), actionPending = useRef(false);
@@ -16,6 +19,38 @@ export function PluginDetail() {
   const [returnToOverview, setReturnToOverview] = useState(false);
   const [failureAction, setFailureAction] = useState<'load' | 'return' | 'close'>('load'), noticeKind = useRef<'load' | 'return' | 'close'>('load');
   const available = Boolean(nativeHost()?.core?.invoke);
+  const studio = !available && document.documentElement.hasAttribute('data-widget-studio');
+  const [material, setMaterial] = useState<Material>({enabled: studio, transparency: defaultTransparency});
+  const [backdrop, setBackdrop] = useState(false);
+  const materialRevision = useRef(0);
+  const currentBridge = useRef<FrameHandle | undefined>(undefined);
+  const glass = backdrop && material.enabled;
+  const glassActive = useRef(false);
+  useEffect(() => {
+    const root = document.documentElement;
+    const reduced = window.matchMedia?.('(prefers-reduced-transparency: reduce)');
+    const sync = () => setBackdrop((studio || root.dataset.nativeGlass === 'true') && !reduced?.matches);
+    const receive = (event: Event) => {
+      const next = (event as CustomEvent<Material>).detail;
+      if (typeof next?.enabled !== 'boolean' || !validTransparency(next.transparency)) return;
+      materialRevision.current++;
+      setMaterial(next);
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(root, {attributes:true, attributeFilter:['data-native-glass']});
+    reduced?.addEventListener('change', sync);
+    window.addEventListener('flowhub:detail-material', receive);
+    sync();
+    return () => {
+      observer.disconnect();
+      reduced?.removeEventListener('change', sync);
+      window.removeEventListener('flowhub:detail-material', receive);
+    };
+  }, [studio]);
+  useEffect(() => {
+    glassActive.current = glass;
+    currentBridge.current?.setGlass?.(glass);
+  }, [glass]);
   const back = canvasReturnUrl(new URLSearchParams(location.search).get('returnTo'), location.href);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
@@ -33,7 +68,7 @@ export function PluginDetail() {
     };
     window.addEventListener('message', onReady);
     async function load() {
-      const sequence = ++request;
+      const sequence = ++request, previousMaterial = materialRevision.current;
       try {
         let data: Context;
         if (available) data = await invoke<Context>('plugin_canvas_api', { action: 'detailContext', payload: {} });
@@ -55,6 +90,7 @@ export function PluginDetail() {
         const revision = data.revision ?? 0;
         if (!Number.isFinite(revision) || revision < acceptedRevision) return;
         acceptedRevision = revision;
+        if (data.material && previousMaterial === materialRevision.current) setMaterial(data.material);
         setReturnToOverview(data.returnToOverview === true);
         const host = (window as Window & { FlowHubWidgetFrame?: FrameBridge }).FlowHubWidgetFrame;
         if (!host) throw Error('插件安全桥未加载，请重试。');
@@ -67,8 +103,10 @@ export function PluginDetail() {
           flushSync(() => { setFrameVersion(version => version + 1); setLoading(true); });
           const node = frame.current;
           if (!node) return;
-          bridge = host.mount(node, { url: data.url, context:frameContext, rpc: available ? params => invoke('plugin_widget_rpc', { id: data.plugin, params }) : null,
+          bridge = host.mount(node, { detail: true, url: data.url, context:frameContext, rpc: available ? params => invoke('plugin_widget_rpc', { id: data.plugin, params }) : null,
             closeDetail:available?()=>void leave(true):undefined });
+          currentBridge.current = bridge;
+          bridge.setGlass?.(glassActive.current);
           mountedKey = key;
           timer = window.setTimeout(() => {
             if (active && !ready) { noticeKind.current = 'load'; setFailureAction('load'); setLoading(false); setNotice('插件详情未就绪，请重试或返回。'); }
@@ -86,7 +124,7 @@ export function PluginDetail() {
     if (available) window.addEventListener('flowhub:detail-context-changed', update);
     void load();
     return () => {
-      active = false; abort.abort(); clearTimeout(timer); bridge?.dispose();
+      active = false; abort.abort(); clearTimeout(timer); bridge?.dispose(); currentBridge.current = undefined;
       window.removeEventListener('message', onReady); window.removeEventListener('flowhub:detail-context-changed', update);
     };
   }, [available, attempt]);
@@ -98,10 +136,12 @@ export function PluginDetail() {
     catch (error) { if (alive.current) { noticeKind.current = close ? 'close' : 'return'; setFailureAction(noticeKind.current); setNotice(`无法${close ? '关闭详情' : returnToOverview ? '返回本机概览' : '返回画布'}：${error instanceof Error ? error.message : String(error)}`); } }
     finally { actionPending.current = false; if (alive.current) setBusy(false); }
   }
-  return <main className="fh-root fh-detail-page">
+  return <main className="fh-root fh-detail-page" data-detail-glass={glass}
+    style={{ '--fh-card-transparency': material.transparency + '%' } as React.CSSProperties}>
     {!available || notice ? <header className="fh-detail-toolbar">
       <Button disabled={busy} onClick={() => void leave()}>{returnToOverview ? '返回本机概览' : '返回画布'}</Button>
       <h1>{title}</h1>
+      {studio && <AppearancePicker />}
       {available ? <Button disabled={busy} onClick={() => void leave(true)}>关闭详情</Button> : <span className="fh-detail-preview">浏览器预览 · 只读</span>}
     </header> : null}
     {loading ? <p className="fh-detail-loading" role="status">正在加载详情…</p> : null}

@@ -80,5 +80,6 @@ export function useCanvasGlass(invoke: Invoke | undefined, enabled: boolean) {
       send([]);
     };
   }, [enabled, invoke]);
-  return enabled && ready;
+  const studio = !invoke && document.documentElement.hasAttribute('data-widget-studio');
+  return enabled && (ready || (studio && !window.matchMedia('(prefers-reduced-transparency: reduce)').matches));
 }

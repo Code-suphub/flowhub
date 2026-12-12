@@ -61,6 +61,7 @@ pub(crate) fn page_ready(window: &WebviewWindow) {
         "plugin-panel" => set(window, Some(Surface::PluginPanel)),
         "menu-bar-panel" => set(window, Some(Surface::Menu)),
         "plugin-canvas" => crate::plugin::canvas::sync_window_material(window),
+        label if label.starts_with("widget-detail-") => crate::plugin::canvas::sync_detail_backdrop(window),
         _ => return,
     };
     if let Err(error) = &result { eprintln!("[flowhub-tauri] 原生窗口材质：{error}"); }

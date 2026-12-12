@@ -1,6 +1,5 @@
 
 /* Only the outer surfaces of persistent plugin cards share the host material. */
-:root[data-fh-glass-card] { color-scheme: light dark !important; }
 :root[data-fh-glass-card],
 :root[data-fh-glass-card] :is(body, body > :is(#app, #root, #widget-root, .widget),
     :is(#app, #root, #widget-root) > :is(.widget, .card), .card--machine, .widget--card) {

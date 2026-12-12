@@ -44,6 +44,12 @@ macOS 完整画布移动时在主线程读取 AppKit 窗口左上角，保存为
 
 ## 状态与预览
 
+### 桌面组件设计审核
+
+在插件仓库的 `plugins/machines` 下执行 `pnpm run build`，再进入主程序仓库的 `app` 目录，执行 `FLOWHUB_PLUGINS_DIR=/path/to/flowhub-plugins npm run dev:widgets`。打开 <http://127.0.0.1:5278/>，使用 `?reset=1` 重置预览布局。点击卡片可进入详情，检查正常、认证失效和采样过期三种状态。
+
+审核页直接加载正式画布、详情窗口和插件构建产物，数据来自本地模拟快照，不连接真实机器。修改宿主组件时可另开终端运行 `pnpm run dev:ui`，修改机器组件后运行 `pnpm run build:react`，刷新页面查看。审核通过后沿用相同组件，在 macOS 上核验真实数据、窗口材质和圆角遮罩。浏览器的壁纸和模糊仅用于预览。
+
 宿主每 15 秒读取插件已有 `status_snapshot` 缓存，不额外启动远程采集。状态行的 `summary` 由插件格式化，供原生菜单栏使用；宿主仅处理通用状态和名称。`values` 的意义及渲染由插件决定。
 
 浏览器使用 `plugin-canvas.html?preview=http://127.0.0.1:5182/`，从该插件的 `widget-preview.json` 加载页面定义和模拟状态，布局只保存在 localStorage，不调用原生功能。预览数据也属于插件。

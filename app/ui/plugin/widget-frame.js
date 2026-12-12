@@ -1,8 +1,8 @@
 (() => {
   // The frame identity binds RPC to its installed plugin, never to a child-supplied ID.
-  window.FlowHubWidgetFrame={mount(frame,{url,context,rpc,navigate,resize,closeDetail,active=true,persistent=false}){
+  window.FlowHubWidgetFrame={mount(frame,{url,context,rpc,navigate,resize,closeDetail,active=true,persistent=false,detail=false}){
     let disposed=false,sequence=0,glass=false,ready=false;const pending=new Map();
-    const token=crypto.randomUUID(),target=new URL(url,location.href);target.hash=new URLSearchParams({flowhubWidgetToken:token,...(persistent?{flowhubWidgetLifecycle:'1',flowhubWidgetActive:active?'1':'0'}:{})});
+    const token=crypto.randomUUID(),target=new URL(url,location.href);target.hash=new URLSearchParams({flowhubWidgetToken:token,...(persistent?{flowhubWidgetLifecycle:'1',flowhubWidgetActive:active?'1':'0'}:detail?{flowhubWidgetDetail:'1'}:{})});
     const send=data=>frame.contentWindow?.postMessage({...data,token},'*');
     const initialize=()=>{if(persistent)send({type:'flowhub:widget-lifecycle',active});if(active)send({type:'flowhub:widget-init',context});};
     const receive=async event=>{
@@ -28,7 +28,7 @@
     window.addEventListener('message',receive);frame.setAttribute('sandbox','allow-scripts');frame.src=target.href;
     return {
       setGlass(enabled){
-        if(disposed||!persistent||enabled===glass)return;
+        if(disposed||(!persistent&&!detail)||enabled===glass)return;
         glass=enabled;
         if(ready)send({type:'flowhub:widget-glass',enabled});
       },

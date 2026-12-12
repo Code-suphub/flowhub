@@ -10,6 +10,15 @@ pub(crate) fn sync_window_material(window: &tauri::WebviewWindow) -> Result<(), 
     crate::macos::material::set(window, (presentation.enabled && presentation.collapsed)
         .then_some(crate::macos::material::Surface::Compact))
 }
+#[cfg(target_os = "macos")]
+pub(crate) fn sync_detail_backdrop(window: &tauri::WebviewWindow) -> Result<(), String> {
+    let detail = window.clone();
+    compact::on_main(window.app_handle(), move |app| {
+        let transparency = app.state::<State>().layout.lock().unwrap().glass_transparency;
+        crate::macos::canvas_glass::attach_detail(&detail, transparency)
+    })
+}
+
 #[path = "detail.rs"]
 mod detail;
 #[path = "canvas/compact.rs"]
@@ -337,6 +346,20 @@ pub fn restore(app:&tauri::AppHandle){
         if outcome==startup::Outcome::Exhausted {crate::diagnostics::record_event(&app,"canvas_restore_exhausted",json!({"attempts":4}));}
     });
 }
+// Only the two presentation values travel to detail windows. Never publish the
+// canvas layout or reload the plugin when the user adjusts the slider.
+fn sync_detail_material(app: &tauri::AppHandle) {
+    let state = app.state::<State>();
+    let (enabled, transparency) = {
+        let layout = state.layout.lock().unwrap();
+        (layout.glass, layout.glass_transparency)
+    };
+    let script = format!("window.dispatchEvent(new CustomEvent('flowhub:detail-material',{{detail:{{enabled:{enabled},transparency:{transparency}}}}}))");
+    for (label, window) in app.webview_windows() {
+        if label.starts_with("widget-detail-") { let _ = window.eval(&script); }
+    }
+}
+
 #[tauri::command]
 pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,action:String,payload:Value)->Result<Value,String>{
     if action=="detailContext" {
@@ -347,6 +370,8 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         let loaded=app.state::<crate::plugin::runtime::Runtime>().loaded_at(id).unwrap_or_default();
         let mut result=json!({"plugin":id,"url":format!("flowhub-plugin://{}/{}?v={}",id,definition.detail,loaded),"context":entry.context,"revision":entry.revision,"contentRevision":entry.content_revision,"source":{"boardId":entry.request.board_id,"cardId":entry.request.card_id}});
         if entry.request.returns_to_overview(){result["returnToOverview"]=json!(true);}
+        let layout=state.layout.lock().unwrap();
+        result["material"]=json!({"enabled":layout.glass,"transparency":layout.glass_transparency});
         return Ok(result);
     }
     if action=="detailReturn" || action=="detailClose" {
@@ -410,6 +435,7 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
             app.state::<State>().update(|layout|layout.glass_transparency=value)?;
             #[cfg(target_os="macos")]
             crate::macos::canvas_glass::set_transparency(value);
+            sync_detail_material(app);
             if let Some(target)=app.get_webview_window(other) {
                 let _=target.eval(&format!("window.dispatchEvent(new CustomEvent('flowhub:canvas-transparency',{{detail:{value}}}))"));
             }
@@ -419,6 +445,7 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
     else if action=="setGlass" {
         let enabled=payload["enabled"].as_bool().ok_or("桌面材质无效")?;
         state.update(|layout|layout.glass=enabled)?;
+        sync_detail_material(&app);
         for label in ["plugin-canvas","settings"] {
             if label!=window.label() {
                 if let Some(w)=app.get_webview_window(label) {let _=w.eval(&format!("window.dispatchEvent(new CustomEvent('flowhub:canvas-glass',{{detail:{enabled}}}))"));}
@@ -689,7 +716,10 @@ async fn open_detail(app:tauri::AppHandle,request:detail::Request)->Result<(),St
         };
         if create {
             let title=state.details.lock().unwrap().get(&label)?.request.title.clone();
-            let result=WebviewWindowBuilder::new(&app,&label,WebviewUrl::App("plugin-detail.html".into())).title(format!("{title} · 详情")).inner_size(860.,650.).min_inner_size(520.,400.).build();
+            let builder=WebviewWindowBuilder::new(&app,&label,WebviewUrl::App("plugin-detail.html".into())).title(format!("{title} · 详情")).inner_size(860.,650.).min_inner_size(520.,400.);
+            #[cfg(target_os="macos")]
+            let builder=builder.transparent(true);
+            let result=builder.build();
             match result {
                 Ok(w)=>{
                     let handle=app.clone();let key=label.clone();

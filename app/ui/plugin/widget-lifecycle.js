@@ -3,7 +3,19 @@
   // opt in; plugin panels, details and editors retain their own lifecycles.
   const fragment = new URLSearchParams(location.hash.slice(1));
   const token = fragment.get('flowhubWidgetToken');
-  if (parent === window || !token || fragment.get('flowhubWidgetLifecycle') !== '1') return;
+  if (parent === window || !token) return;
+  if (fragment.get('flowhubWidgetDetail') === '1') {
+    // Detail documents opt into material only. Their clocks and RPC lifetime
+    // stay independent of the canvas that opened them.
+    window.addEventListener('message', event => {
+      const message = event.data;
+      if (event.source !== parent || message?.token !== token ||
+          message.type !== 'flowhub:widget-glass' || typeof message.enabled !== 'boolean') return;
+      document.documentElement.toggleAttribute('data-fh-glass-detail', message.enabled);
+    });
+    return;
+  }
+  if (fragment.get('flowhubWidgetLifecycle') !== '1') return;
   const schedule = window.setTimeout.bind(window), cancel = window.clearTimeout.bind(window);
   const timers = new Map();
   let active = fragment.get('flowhubWidgetActive') !== '0', sequence = 0;
