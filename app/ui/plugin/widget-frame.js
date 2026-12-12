@@ -22,6 +22,8 @@
       }
     };
     window.addEventListener('message',receive);frame.setAttribute('sandbox','allow-scripts');frame.src=target.href;
-    return {setActive(next){if(disposed||next===active)return;active=next;initialize();},updateContext(next){if(disposed)return;context=next;if(active)initialize();},save(){return new Promise((resolve,reject)=>{const id=String(++sequence),timer=setTimeout(()=>{pending.delete(id);reject(Error('组件编辑器未响应'));},5000);pending.set(id,{resolve,reject,timer});send({type:'flowhub:widget-save',id});});},dispose(){disposed=true;window.removeEventListener('message',receive);for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('组件页面已关闭'));}pending.clear();}};
+    return {
+      editorChange(change){if(!disposed && active && !persistent)send({type:'flowhub:widget-editor-change',change});},
+      setActive(next){if(disposed||next===active)return;active=next;initialize();},updateContext(next){if(disposed)return;context=next;if(active)initialize();},save(){return new Promise((resolve,reject)=>{const id=String(++sequence),timer=setTimeout(()=>{pending.delete(id);reject(Error('组件编辑器未响应'));},5000);pending.set(id,{resolve,reject,timer});send({type:'flowhub:widget-save',id});});},dispose(){disposed=true;window.removeEventListener('message',receive);for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('组件页面已关闭'));}pending.clear();}};
   }};
 })();

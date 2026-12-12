@@ -26,7 +26,7 @@ export function Tabs({ items, value, onChange, label }: { items: readonly Tab[];
   </ShadcnTabs>;
 }
 export function Dialog({ title, onClose, busy, children, notice, className, modal = true, initialFocus, restoreFocus=true, fixedHeight=false, footer }: {
-  title: string; onClose: () => void; busy: boolean; children: ReactNode; notice?: string; className?: string; modal?: boolean;
+  title: ReactNode; onClose: () => void; busy: boolean; children: ReactNode; notice?: string; className?: string; modal?: boolean;
   initialFocus?: ComponentProps<typeof DialogContent>['initialFocus']; restoreFocus?: boolean; fixedHeight?: boolean; footer?: ReactNode;
 }) {
   const previousFocus = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);

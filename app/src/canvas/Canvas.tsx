@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { GripVerticalIcon, XIcon } from 'lucide-react';
+import { ChevronDown, GripVerticalIcon, RotateCcw, SlidersHorizontal, XIcon } from 'lucide-react';
 import { Button, Dialog, Input } from '../shared/ui';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '../components/ui/empty';
 import { Field, FieldGroup, FieldLabel, FieldTitle } from '../components/ui/field';
@@ -32,7 +32,23 @@ function EditorDialog({ editor, sources, invoke, preview, onClose, onSave }: {
   const source = frozenSource.current.source, availableSource = sources.find(source => source.id === plugin && hasCardSurface(source));
   const canSave = Boolean(source?.builtin) || ready;
   const sourceChanged = source && (!availableSource || JSON.stringify(source.lastLoadedAt) !== JSON.stringify(availableSource.lastLoadedAt));
-  return <Dialog title={editor.card ? '编辑组件' : '添加组件'} onClose={onClose} busy={busy} notice={error} className="canvas-editor-dialog">
+  const studio = plugin === 'machines' && !!source?.widget;
+  const [fields, setFields] = useState(false);
+  useEffect(() => {
+    if (studio && invoke) void invoke('plugin_canvas_api', { action: 'fit', payload: {
+      width: Math.max(innerWidth, 884), height: Math.max(innerHeight, 700),
+    } }).catch(() => {});
+  }, [studio, invoke]);
+  useEffect(() => {
+    if (studio && ready) handle.current?.editorChange({ title: title.trim() });
+  }, [studio, ready, title]);
+  const heading = studio ? <span className="machine-heading">
+    <SlidersHorizontal size={17} />组件设置
+    <Button variant="ghost" size="sm" aria-expanded={fields} aria-controls="cardFields"
+      title="组件来源与卡片名称" onClick={() => setFields(!fields)}>机器监控<ChevronDown /></Button>
+  </span> : editor.card ? '编辑组件' : '添加组件';
+  return <Dialog title={heading} onClose={onClose} busy={busy} notice={studio ? '' : error}
+    className={studio ? 'canvas-editor-dialog machine-studio' : 'canvas-editor-dialog'}>
     <form id="widgetForm" className="grid gap-3" onSubmit={async event => {
       event.preventDefault(); const current = handle.current;
       if (saving.current || !canSave) return;
@@ -47,7 +63,7 @@ function EditorDialog({ editor, sources, invoke, preview, onClose, onSave }: {
       finally { saving.current = false; if (alive.current) setBusy(false); }
     }}>
       {sourceChanged ? <p role="status">插件已变更，当前编辑草稿仍保留；如需新版编辑器，请先取消并重新打开。</p> : null}
-      <FieldGroup className="canvas-editor-fields gap-3">
+      <FieldGroup id="cardFields" hidden={studio && !fields} className="canvas-editor-fields gap-3">
         <Field data-disabled={busy}><FieldTitle id="sourceLabel">组件来源</FieldTitle><Select id="source" label="组件来源" labelledBy="sourceLabel" popupClassName="canvas-editor-select-popup" value={plugin} disabled={busy} options={[{ value: '', label: '请选择组件', disabled: true }, ...sources.filter(hasCardSurface).map(source => ({ value: source.id, label: source.title, group: source.builtin ? '内置组件' : '插件组件' }))]}
           onChange={value => { handle.current = null; setReady(false); setError(''); setPlugin(value); }} /></Field>
         {source ? <Field data-disabled={busy}><FieldLabel htmlFor="cardTitle">卡片名称</FieldLabel><Input id="cardTitle" value={title} maxLength={60} disabled={busy} placeholder={source.title} onChange={event => setTitle(event.target.value)} /></Field> : null}
@@ -58,7 +74,14 @@ function EditorDialog({ editor, sources, invoke, preview, onClose, onSave }: {
         {!ready ? <p role="status">等待插件编辑器就绪…</p> : null}
       </> : null}
     </form>
-    {source ? <div className="canvas-editor-actions"><Button type="submit" form="widgetForm" className="primary w-full" disabled={!canSave || busy}>{busy ? '保存中…' : editor.card ? '保存修改' : '添加到画布'}</Button></div> : null}
+    {source ? <div className="canvas-editor-actions">
+      {studio && <>
+        <Button variant="ghost" disabled={!ready || busy} onClick={() => { setError(''); handle.current?.editorChange({ reset: true }); }}><RotateCcw />恢复默认</Button>
+        {error && <span role="alert">{error}</span>}
+        <Button onClick={onClose} disabled={busy}>取消</Button>
+      </>}
+      <Button type="submit" form="widgetForm" className={studio ? 'machine-save' : 'primary w-full'} disabled={!canSave || busy}>{busy ? '保存中…' : studio ? '保存' : editor.card ? '保存修改' : '添加到画布'}</Button>
+    </div> : null}
   </Dialog>;
 }
 
@@ -85,6 +108,7 @@ export function Canvas() {
   const [viewOnlyBusy, setViewOnlyBusy] = useState(false), [layoutLockBusy, setLayoutLockBusy] = useState(false);
   const modeRevision = useRef({ viewOnly: 0, layoutLocked: 0 }), modePending = useRef(false);
   const [editor, setEditor] = useState<Editor | null>(null), [naming, setNaming] = useState<'new' | 'rename' | null>(null), [name, setName] = useState(''), [deleting, setDeleting] = useState(false);
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState<Menu | null>(null);
   const [selected, setSelected] = useState<ReturnTarget | null>(null), [detailFailure, setDetailFailure] = useState<DetailFailure | null>(null), [openingDetail, setOpeningDetail] = useState(false);
   const detailSequence = useRef(0);
@@ -208,7 +232,7 @@ export function Canvas() {
     const active = layoutRef.current.boards.find(board => board.id === layoutRef.current.active)!;
     if (!card && active.cards.length >= 32) { setNotice('每个布局最多 32 个组件'); return; }
     setMenu(null); setEditor({ boardId: active.id, card });
-    if (invoke) void api('fit', { width: Math.max(innerWidth, 360), height: Math.max(innerHeight, 560) }).catch(() => {});
+    if (invoke && card?.plugin !== 'machines') void api('fit', { width: Math.max(innerWidth, 360), height: Math.max(innerHeight, 560) }).catch(() => {});
   }
   async function openCard(card: Card, selection?: Config, boardId = layoutRef.current.active) {
     const source = sourcesRef.current.find(source => source.id === card.plugin);
@@ -541,7 +565,11 @@ export function Canvas() {
     }}>
       {board.cards.map(card => {
         const source = sources.find(source => source.id === card.plugin), title = card.title || source?.title || card.plugin, interactive = Boolean(source?.builtin || source?.widget?.interactive), hasDetail = Boolean(source?.widget?.detail);
+        const machine = source?.id === 'machines' && !!source.widget && !demo && ['machine', 'widget'].includes(String(cardConfig(card).view || 'machine'));
+        const foldKey = board.id + ':' + card.id;
+        const collapsed = machine && !!folded[foldKey] && !viewOnly;
         return <article key={`${board.id}:${card.id}`} data-id={card.id} data-builtin={source?.builtin} data-selected={selected?.boardId === board.id && selected.cardId === card.id} tabIndex={0} className={`canvas-card absolute overflow-hidden ${interactive ? 'interactive' : ''} ${hasDetail ? 'has-detail' : ''}`} aria-label={`${title}，${viewOnly ? '仅查看，右键可退出' : hasDetail ? layoutLocked ? '布局已锁定，点击打开详情' : interactive ? '顶部拖动或右键编辑，列表可操作' : '点击打开详情，右键编辑' : source?.builtin ? layoutLocked ? '布局已锁定' : '顶部拖动或右键编辑' : '右键编辑组件'}`}
+          data-machine={machine || undefined} data-folded={collapsed ? ((card.height || 0) <= 180 || (card.width || 0) <= 221 ? 'small' : 'regular') : undefined}
           style={{ left: card.x, top: card.y, width: card.width, height: card.height }}
           onPointerDown={event => start(event, card)} onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)}
           onClick={event => { if (viewOnly || Date.now() < suppressClick.current || (event.target as Element).closest('button')) return; openCard(card); }}
@@ -557,6 +585,11 @@ export function Canvas() {
             onConfigure={editingDisabled ? undefined : patch => configureCard(board.id, card, patch)}
             onNavigate={(action, selection) => { if (layoutRef.current.viewOnly) return; const current = layoutRef.current.boards.find(board => board.id === layoutRef.current.active)?.cards.find(item => item.id === card.id); if (current) { if (action === 'detail') actions.current.openCard(current, selection); else if (action === 'editor') actions.current.add(current); } }} /> : <div className="canvas-suspended-card" role="status">{activity.active ? refreshError ? '等待重试更新组件' : '正在恢复最新状态…' : '窗口未显示，组件已暂停'}</div> : <EmptyState>插件未启用或尚未提供组件页面 · 布局已保留</EmptyState>}
           <div className="widget-hit absolute" aria-hidden="true">{interactive ? '⠿' : ''}</div>
+          {machine && !viewOnly && <div className="machine-tools">
+            <Button variant="ghost" aria-expanded={!collapsed} aria-label={collapsed ? '展开机器卡片' : '收起机器卡片'}
+              onClick={() => setFolded(prev => ({ ...prev, [foldKey]: !collapsed }))}><ChevronDown /></Button>
+            <Button variant="ghost" aria-label="机器组件设置" disabled={editingDisabled} onClick={() => add(card)}><SlidersHorizontal /></Button>
+          </div>}
           <Button className="resize-handle absolute" data-resize aria-label="调整组件大小" disabled={editingDisabled} onKeyDown={event => {
             if (modePending.current || layoutRef.current.viewOnly || layoutRef.current.layoutLocked) return;
             if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
@@ -593,7 +626,16 @@ export function Canvas() {
       const target = layoutRef.current.boards.find(board => board.id === editor.boardId);
       if (!target) throw Error('原布局已移除');
       if (!editor.card && target.cards.length >= 32) throw Error('每个布局最多 32 个组件');
-      commit(draft => { const board = draft.boards.find(board => board.id === editor.boardId)!; const previous = board.cards.find(card => card.id === editor.card?.id); const next = { id: editor.card?.id || crypto.randomUUID(), plugin, title, config, view: 'widget', size: previous?.size || 'medium' as const }; if (previous) Object.assign(previous, next); else board.cards.push(next); });
+      commit(draft => {
+        const board = draft.boards.find(board => board.id === editor.boardId)!;
+        const previous = board.cards.find(card => card.id === editor.card?.id);
+        const standard = plugin === 'machines' && (previous?.plugin !== plugin || config.useStandardSize === true);
+        const saved = { ...config };
+        if (plugin === 'machines') delete saved.useStandardSize;
+        const next = { id: editor.card?.id || crypto.randomUUID(), plugin, title, config: saved, view: 'widget',
+          size: previous?.size || 'medium' as const, ...(standard ? { width: 240, height: 218 } : {}) };
+        if (previous) Object.assign(previous, next); else board.cards.push(next);
+      });
       setEditor(null);
     }} /> : null}
     {naming ? <Dialog title={naming === 'new' ? '新建布局' : '重命名布局'} busy={false} onClose={() => setNaming(null)}><form className="grid gap-3" id="nameForm" onSubmit={event => {

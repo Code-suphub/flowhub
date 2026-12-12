@@ -84,6 +84,35 @@ test('empty canvas explains how to add a component and opens the editor', async 
   assert.match(css, /\.canvas-editor-dialog #widgetForm\s*\{[^}]*overflow-y:\s*auto/);
 });
 
+test('machine settings use a wide frame and only resize the saved card on explicit request', async t => {
+  const existing = layout();
+  Object.assign(existing.boards[0].cards[0], { plugin: 'machines', width: 220, height: 130 });
+  const machines = { ...source, id: 'machines', widget: { ...source.widget, interactive: false, minWidth: 220, minHeight: 130 } };
+  const s = setup(t, { layout: existing, sources: [machines] });
+  await ready(s);
+  const frame = await edit(s);
+  assert.ok(s.w.document.querySelector('.machine-studio'));
+  s.frameMessages(frame);
+  s.message(frame, { type: 'flowhub:widget-ready' });
+  await wait(() => s.button('恢复默认') && !s.button('恢复默认').disabled);
+  const initial = s.responses.find(m => m.type === 'flowhub:widget-init');
+  assert.equal(initial.context.cardSize.width, 220);
+  assert.equal(initial.context.cardSize.height, 130);
+  s.message(frame, { type: 'flowhub:widget-size', height: 1300 });
+  assert.equal(frame.style.height, '');
+  s.button('恢复默认').click();
+  assert.ok(s.responses.some(m => m.change?.reset));
+  assert.ok(!s.calls.some(call => call.action === 'save'));
+  s.submit('widgetForm');
+  const request = s.responses.find(m => m.type === 'flowhub:widget-save');
+  s.message(frame, { type: 'flowhub:widget-config', id: request.id, config: { row: 'host', useStandardSize: true } });
+  await wait(() => s.calls.some(call => call.action === 'save'));
+  const saved = s.calls.find(call => call.action === 'save').payload.boards[0].cards[0];
+  assert.equal(saved.width, 240);
+  assert.equal(saved.height, 218);
+  assert.deepEqual(saved.config, { row: 'host' });
+});
+
 test('built-in local overview saves as a desktop card and keeps actions available when only the layout is locked', async t => {
   const builtin = { id: 'builtin:local-overview', title: '本机概览', builtin: 'local-overview' };
   let position = 'bottom', separateSpaces = false, dockDisplay = 0;

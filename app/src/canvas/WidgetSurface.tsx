@@ -21,7 +21,8 @@ export function WidgetSurface({ source, card, kind, invoke, preview, inactive = 
     const handle = host().FlowHubWidgetFrame.mount(node, {
       url: surfaceUrl(current.source, kind, !!invoke, preview),
       persistent: kind === 'card', active: activity?.isActive() ?? true,
-      context: { config: cardConfig(current.card), title: current.card?.title || '', snapshot: current.source.snapshot, preview: !invoke, canSaveConfig: current.canSaveConfig },
+      context: { config: cardConfig(current.card), title: current.card?.title || '', snapshot: current.source.snapshot, preview: !invoke, canSaveConfig: current.canSaveConfig,
+        ...(kind === 'editor' && current.card?.width && current.card.height ? { cardSize: { width: current.card.width, height: current.card.height } } : {}) },
       rpc: invoke ? async params => {
         if (params.action !== 'configureCard') return invoke('plugin_widget_rpc', { id: source.id, params });
         const target = latest.current;
@@ -32,7 +33,7 @@ export function WidgetSurface({ source, card, kind, invoke, preview, inactive = 
         return { saved: true };
       } : null,
       navigate: kind === 'card' ? (action, selection) => latest.current.onNavigate?.(action, selection) : null,
-      resize: kind === 'editor' ? height => { node.style.height = `${height}px`; } : undefined,
+      resize: kind === 'editor' && source.id !== 'machines' ? height => { node.style.height = `${height}px`; } : undefined,
     });
     bridge.current = handle;
     const unsubscribe = activity?.subscribe(active => handle.setActive(active));
