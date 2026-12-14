@@ -6,6 +6,7 @@ import { Button } from '../shared/ui';
 import { Select, Switch } from '../shared/controls';
 import { invoke, nativeHost } from '../shared/native';
 import { DockDisplayMap, type DockPosition, type OverviewDisplay } from './DockDisplayMap';
+import { overviewOptions } from './overview-options';
 
 const positions = [
   { value: 'left', label: '左侧' },
@@ -51,7 +52,7 @@ function diskSummary(disk: NonNullable<Resources['system']>['startupDisk']) {
   };
 }
 
-type CanvasCard = { boardId: string; cardId: string; title: string; waitForSave: () => Promise<void> };
+type CanvasCard = { boardId: string; cardId: string; title: string; config?: Record<string, unknown>; waitForSave: () => Promise<void> };
 
 type Point = {at:number;cpu?:number;memoryUsed?:number;diskUsed?:number;swapUsed?:number};
 type Trends = {system:Point[];disk:Point[]};
@@ -225,6 +226,9 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
     { id: 'memory', name: '物理内存', value: memoryAmount, unit: memoryUnit, caption: memoryTotal === '—' ? undefined : `共 ${memoryTotal}` },
     { id: 'disk', name: '启动盘', value: disk.percent, caption: disk.capacity === '—' ? undefined : disk.capacity },
   ];
+  const display = overviewOptions(canvas?.config);
+  const visibleMetrics = display.metricOrder.filter(id => !display.hiddenMetrics.includes(id))
+    .map(id => cardMetrics.find(metric => metric.id === id)!);
   const overviewMetrics = [
     { id: 'cpu', name: '整机 CPU', value: cpu },
     { id: 'memory', name: '物理内存', hint: '已用 / 总容量', value: `${memoryUsed} / ${memoryTotal}` },
@@ -255,7 +259,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
         : <Button size="sm" disabled={!native} onClick={refresh}>刷新</Button>}
     </header>
     {canvas ? <>
-      <section aria-label="桌面与 Dock" className="local-overview-card-dock">
+      {display.showDock && <section aria-label="桌面与 Dock" className="local-overview-card-dock">
         {displayMap ??
           <p className="local-display-placeholder fh-muted" role="status">
             {desktopError || (desktop ? '未发现显示器' : native ? '正在读取显示器…' : '浏览器预览')}
@@ -278,10 +282,10 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
         <p className="sr-only" aria-live="polite">Dock 所在屏幕：{dockLocation}</p>
         {!dockScreen && dock ? <p className="fh-muted">Dock {dockLocation}</p> : null}
         {dockStatus || switchHint ? <p className="fh-muted" role="status">{dockStatus || switchHint}</p> : null}
-      </section>
+      </section>}
       <section aria-label="整机资源" className="local-overview-card-resources">
-        <div className="local-overview-card-metrics">
-          {cardMetrics.map(metric => <div key={metric.id}>
+        <div className="local-overview-card-metrics" style={{gridTemplateColumns: `repeat(${visibleMetrics.length}, minmax(0, 1fr))`}}>
+          {visibleMetrics.map(metric => <div key={metric.id}>
             <Button size="sm" variant="ghost" className="local-overview-metric-value" disabled={historyDisabled}
               aria-label={`查看${metric.name}历史曲线`} aria-describedby={id + "-" + metric.id + "-value"}
               onClick={() => void openResource('history', metric.id)}>
@@ -294,13 +298,13 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
             </Button>
           </div>)}
         </div>
-        <div className="local-overview-card-footer">
+        {display.showStatus ? <div className="local-overview-card-footer">
           <span>内存压力 <strong className={pressureTone}>{pressure}</strong></span>
           <Button size="xs" variant="ghost" className="local-swap-history" disabled={historyDisabled}
             aria-label="查看已用交换空间历史曲线" aria-describedby={id + "-swap-value"}
             onClick={() => void openResource('history', 'swap')}>交换 <span id={id + "-swap-value"}>{swap}</span></Button>
           <span role={resourcesError ? 'alert' : undefined}>{resourceStatus}</span>
-        </div>
+        </div> : (resourcesError || resources?.error) && <p role="alert">{resourceStatus}</p>}
         {actionError ? <p role="alert">{actionError}</p> : null}
       </section>
     </> : <>

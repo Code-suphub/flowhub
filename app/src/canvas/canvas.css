@@ -157,6 +157,38 @@ body:has(.fh-canvas-app) .machine-studio #widgetForm {
 .machine-studio .canvas-editor-fields[hidden] { display: none; }
 .machine-studio .canvas-editor-fields { padding: 10px 20px; border-bottom: 1px solid var(--fh-border); }
 .machine-studio .canvas-editor { flex: 1; min-height: 0; }
+.draft-studio {
+  display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr); overflow: hidden;
+}
+.draft-studio .canvas-editor { height: 100%; }
+.draft-preview {
+  display: grid; grid-template-rows: auto minmax(0,1fr); min-height: 0; padding: 18px; gap: 12px;
+  background: radial-gradient(var(--fh-card-line) .85px, transparent 1px) 0 0/15px 15px var(--fh-card-rest);
+  border-inline-end: 1px solid var(--fh-card-line);
+}
+.draft-preview > header { display: flex; justify-content: space-between; font-weight: 600; }
+.draft-preview > header span { font-size: var(--fh-size-caption); color: var(--fh-muted); font-weight: 400; }
+.draft-space { position: relative; min-height: 0; }
+.draft-card {
+  position: absolute; left: 50%; top: 50%; overflow: hidden; border-radius: 18px;
+  background: var(--fh-surface-raised); box-shadow: var(--fh-glass-shadow);
+}
+.draft-card iframe { display: block; width: 100%; height: 100%; border: 0; }
+.overview-options { overflow-y: auto; padding: 18px; background: var(--fh-surface); }
+.overview-options fieldset { padding: 0; margin: 0 0 20px; border: 0; min-width: 0; }
+.overview-options legend { font-weight: 600; margin-bottom: 6px; }
+.overview-options p { color: var(--fh-muted); font-size: var(--fh-size-caption); margin: 0 0 10px; }
+.overview-option { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 42px; border-radius: 10px; padding: 0 10px; }
+.overview-option[data-selected] { margin-top: 4px; }
+.overview-option[data-selected=true] { background: var(--fh-card-rest); }
+.overview-option:hover { background: var(--fh-card-hover); }
+.overview-option label { display: flex; gap: 9px; align-items: center; flex: 1; min-height: 42px; cursor: pointer; }
+.overview-option .fh-button { color: var(--fh-text); }
+@media(max-width:680px) {
+  .draft-studio { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(220px, 42%) minmax(320px, 1fr); overflow-y: auto; }
+  .draft-preview { padding: 10px; gap: 5px; border: 0; border-bottom: 1px solid var(--fh-card-line); }
+}
 .machine-studio .canvas-editor-actions { display: flex; align-items: center; gap: 9px; padding: 14px 20px; border-top: 1px solid var(--fh-border); }
 .machine-studio .canvas-editor-actions .fh-button { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 17px; font-size: var(--fh-size-body); line-height: 18px; font-weight: 600; border-radius: 8px; border-color: var(--fh-border); }
 .machine-studio .canvas-editor-actions .fh-button:first-child { margin-right: auto; color: var(--fh-muted); padding: 0; gap: 6px; border: 0; font-weight: 500; }

@@ -151,6 +151,24 @@ test('machine settings use a wide frame and only resize the saved card on explic
   assert.deepEqual(saved.config, { row: 'host' });
 });
 
+test('editor drafts only reach the inert preview, which cannot run container actions', async t => {
+  const saved = layout();
+  saved.boards[0].cards[0].plugin = 'docker';
+  const s = setup(t, { layout: saved, sources: [{ ...source, id: 'docker' }] });
+  await ready(s);
+  const editor = await edit(s);
+  const preview = s.w.document.querySelector('.draft-card[inert] iframe');
+  s.frameMessages(preview);
+  s.message(editor, { type:'flowhub:widget-ready' });
+  s.message(editor, { type:'flowhub:widget-draft', config:{ project:'untrusted' } }, {source:preview.contentWindow});
+  s.message(editor, { type:'flowhub:widget-draft', config:{ project:'sample' } });
+  await wait(() => s.responses.some(message => message.frame === preview && message.context?.config.project === 'sample'));
+  assert.ok(!s.responses.some(message => message.context?.config.project === 'untrusted'));
+  s.message(preview, { type:'flowhub:widget-rpc', id:'test', params:{ action:'stop_preview' } });
+  await wait(() => s.responses.some(message => message.id === 'test' && message.error));
+  assert.ok(!s.calls.some(call => call.action === 'save' || call.command === 'plugin_widget_rpc'));
+});
+
 test('built-in local overview saves as a desktop card and keeps actions available when only the layout is locked', async t => {
   let autoHide = false;
   const builtin = { id: 'builtin:local-overview', title: '本机概览', builtin: 'local-overview' };
@@ -175,6 +193,13 @@ test('built-in local overview saves as a desktop card and keeps actions availabl
   option('本机概览').click();
   await wait(() => s.button('添加到画布') && !s.button('添加到画布').disabled);
   assert.equal(s.w.document.getElementById('widgetEditor'), null);
+  const preview = () => s.w.document.querySelector('.draft-card .local-overview-card');
+  assert.ok(preview().closest('[inert]'));
+  preview().closest('form').querySelector('[aria-label="上移物理内存"]').click();
+  await wait(() => preview().querySelector('.local-metric-label').textContent.includes('物理内存'));
+  assert.equal(s.calls.some(call => call.action === 'save'), false);
+  s.button('恢复默认').click();
+  await wait(() => preview().querySelector('.local-metric-label').textContent.includes('整机 CPU'));
   s.submit('widgetForm');
   const overview = () => s.w.document.querySelector('[data-builtin="local-overview"]');
   await wait(() => overview()?.textContent.includes('12.5%') && overview()?.textContent.includes('DELL P2419H'));
@@ -182,6 +207,7 @@ test('built-in local overview saves as a desktop card and keeps actions availabl
   const savedCard = save.payload.boards[0].cards.find(item => item.plugin === builtin.id);
   assert.equal(savedCard.id, overview().dataset.id);
   assert.equal(savedCard.height, 320);
+  assert.deepEqual([...savedCard.config.metricOrder], ['cpu', 'memory', 'disk']);
   assert.equal(overview().querySelector('iframe'), null);
 
   s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-layout-locked', { detail: true }));

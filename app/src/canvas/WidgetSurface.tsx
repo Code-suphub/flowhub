@@ -2,20 +2,21 @@ import { useEffect, useRef } from 'react';
 import { cardConfig, host, surfaceUrl, type Card, type Config, type FrameHandle, type Invoke, type Source } from './model';
 import type { useCanvasActivity } from './useCanvasActivity';
 
-export function WidgetSurface({ overviewVisible, source, card, kind, invoke, preview, inactive = false, glass = false, activity, onNavigate, onEditor, onConfigure }: {
+export function WidgetSurface({ overviewVisible, source, card, kind, invoke, preview, inactive = false, glass = false, activity, onNavigate, onEditor, onConfigure, onDraft }: {
   source: Source; card?: Card; kind: 'card' | 'editor'; invoke?: Invoke; preview: string | null;
   inactive?: boolean; overviewVisible?: boolean;
   glass?: boolean;
   activity?: Pick<ReturnType<typeof useCanvasActivity>, 'isActive' | 'subscribe'>;
   onNavigate?: (action: string, selection?: Config) => void;
   onEditor?: (handle: FrameHandle | null, ready: boolean) => void;
+  onDraft?: (config: Config) => void;
   onConfigure?: (patch: Config) => Promise<void>;
 }) {
   const frame = useRef<HTMLIFrameElement>(null), bridge = useRef<FrameHandle | null>(null);
   const canSaveConfig = kind === 'card' && !!invoke && !!onConfigure && !inactive;
   const paired = source.id === 'resource-monitor' && overviewVisible === true;
-  const latest = useRef({ source, card, onNavigate, onEditor, onConfigure, canSaveConfig });
-  latest.current = { source, card, onNavigate, onEditor, onConfigure, canSaveConfig };
+  const latest = useRef({ source, card, onNavigate, onEditor, onConfigure, onDraft, canSaveConfig });
+  latest.current = { source, card, onNavigate, onEditor, onConfigure, onDraft, canSaveConfig };
   const path = source.widget![kind], revision = JSON.stringify(source.lastLoadedAt);
   useEffect(() => {
     const node = frame.current!;
@@ -35,14 +36,22 @@ export function WidgetSurface({ overviewVisible, source, card, kind, invoke, pre
         return { saved: true };
       } : null,
       navigate: kind === 'card' ? (action, selection) => latest.current.onNavigate?.(action, selection) : null,
-      resize: kind === 'editor' && !['machines','resource-monitor'].includes(source.id) ? height => { node.style.height = `${height}px`; } : undefined,
+      resize: kind === 'editor' && !current.onDraft && !['machines','resource-monitor'].includes(source.id) ? height => { node.style.height = `${height}px`; } : undefined,
     });
     bridge.current = handle;
     const unsubscribe = activity?.subscribe(active => handle.setActive(active));
-    // Observe readiness only; all business messages and RPC remain in the original bridge.
+    // Draft notifications update only the inert preview. Saving still uses the frame bridge.
     const token = new URLSearchParams(new URL(node.src).hash.slice(1)).get('flowhubWidgetToken');
     const ready = (event: MessageEvent) => {
-      if (node.isConnected && event.source === node.contentWindow && event.data?.token === token && token && event.data.type === 'flowhub:widget-ready') latest.current.onEditor?.(handle, true);
+      if (!node.isConnected || event.source !== node.contentWindow || !token || event.data?.token !== token) return;
+      if (event.data.type === 'flowhub:widget-ready') latest.current.onEditor?.(handle, true);
+      if (event.data.type === 'flowhub:widget-draft' && latest.current.onDraft) {
+        const config = event.data.config;
+        if (!config || Array.isArray(config) || typeof config !== 'object') return;
+        try {
+          if (JSON.stringify(config).length <= 65536) latest.current.onDraft(config);
+        } catch { /* Ignore non-serializable drafts. */ }
+      }
     };
     if (kind === 'editor') { window.addEventListener('message', ready); latest.current.onEditor?.(handle, false); }
     return () => {

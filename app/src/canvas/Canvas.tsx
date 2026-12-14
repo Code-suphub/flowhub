@@ -5,6 +5,9 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '
 import { Field, FieldGroup, FieldLabel, FieldTitle } from '../components/ui/field';
 import { EmptyState, Select, Switch, Tooltip } from '../shared/controls';
 import { nativeHost } from '../shared/native';
+import { DraftPreview } from './DraftPreview';
+import { OverviewOptions } from './OverviewOptions';
+import { overviewOptions } from '../surfaces/overview-options';
 import { WidgetSurface } from './WidgetSurface';
 import { useCanvasGlass } from './useCanvasGlass';
 import { defaultTransparency, validTransparency } from './glass';
@@ -35,8 +38,8 @@ function ToolbarToggle({ id, label, checked, disabled, icon, onChange }: {
 }
 type Gesture = { id: string; pointer: number; node: HTMLElement; resize: boolean; origin: Point; left: number; top: number; width: number; height: number; moved: boolean; wanted?: Point; target: string | null; grown: number };
 
-function EditorDialog({ overviewVisible, editor, sources, invoke, preview, onClose, onSave }: {
-  overviewVisible: boolean; editor: Editor; sources: Source[]; invoke?: Invoke; preview: string | null;
+function EditorDialog({ glass, overviewVisible, editor, sources, invoke, preview, onClose, onSave }: {
+  glass: boolean; overviewVisible: boolean; editor: Editor; sources: Source[]; invoke?: Invoke; preview: string | null;
   onClose(): void; onSave(plugin: string, title: string, config: Config): void;
 }) {
   const [plugin, setPlugin] = useState(editor.card?.plugin || ''), [title, setTitle] = useState(editor.card?.title || '');
@@ -48,7 +51,10 @@ function EditorDialog({ overviewVisible, editor, sources, invoke, preview, onClo
   const source = frozenSource.current.source, availableSource = sources.find(source => source.id === plugin && hasCardSurface(source));
   const canSave = Boolean(source?.builtin) || ready;
   const sourceChanged = source && (!availableSource || JSON.stringify(source.lastLoadedAt) !== JSON.stringify(availableSource.lastLoadedAt));
-  const studio = (plugin === 'machines' || plugin === 'resource-monitor') && !!source?.widget;
+  const existing = editor.card?.plugin === plugin ? editor.card : undefined;
+  const [draft, setDraft] = useState<Config>(editor.card?.config ?? {});
+  const split = Boolean(source?.builtin || (source?.widget && ['device-center','docker'].includes(plugin)));
+  const studio = split || ((plugin === 'machines' || plugin === 'resource-monitor') && !!source?.widget);
   const [fields, setFields] = useState(false);
   useEffect(() => {
     if (studio && invoke) void invoke('plugin_canvas_api', { action: 'fit', payload: {
@@ -61,14 +67,14 @@ function EditorDialog({ overviewVisible, editor, sources, invoke, preview, onClo
   const heading = studio ? <span className="machine-heading">
     <SlidersHorizontal size={17} />组件设置
     <Button variant="ghost" size="sm" aria-expanded={fields} aria-controls="cardFields"
-      title="组件来源与卡片名称" onClick={() => setFields(!fields)}>{plugin === 'machines' ? '机器监控' : '资源监控'}<ChevronDown /></Button>
+      title="组件来源与卡片名称" onClick={() => setFields(!fields)}>{plugin === 'machines' ? '机器监控' : source?.title}<ChevronDown /></Button>
   </span> : editor.card ? '编辑组件' : '添加组件';
   return <Dialog title={heading} onClose={onClose} busy={busy} notice={studio ? '' : error}
     className={studio ? 'canvas-editor-dialog machine-studio' : source?.widget ? 'canvas-editor-dialog' : 'canvas-editor-dialog canvas-simple-editor'}>
     <form id="widgetForm" className="grid gap-3" onSubmit={async event => {
       event.preventDefault(); const current = handle.current;
       if (saving.current || !canSave) return;
-      if (source?.builtin) { onSave(plugin, title.trim(), {}); return; }
+      if (source?.builtin) { onSave(plugin, title.trim(), overviewOptions(draft)); return; }
       if (!current) return;
       saving.current = true; setBusy(true); setError('');
       try {
@@ -81,23 +87,27 @@ function EditorDialog({ overviewVisible, editor, sources, invoke, preview, onClo
       {sourceChanged ? <p role="status">插件已变更，当前编辑草稿仍保留；如需新版编辑器，请先取消并重新打开。</p> : null}
       <FieldGroup id="cardFields" hidden={studio && !fields} className="canvas-editor-fields gap-3">
         <Field data-disabled={busy}><FieldTitle id="sourceLabel">组件来源</FieldTitle><Select id="source" label="组件来源" labelledBy="sourceLabel" popupClassName="canvas-editor-select-popup" value={plugin} disabled={busy} options={[{ value: '', label: '请选择组件', disabled: true }, ...sources.filter(hasCardSurface).map(source => ({ value: source.id, label: source.title, group: source.builtin ? '内置组件' : '插件组件' }))]}
-          onChange={value => { handle.current = null; setReady(false); setError(''); setPlugin(value); }} /></Field>
+          onChange={value => { handle.current = null; setReady(false); setError(''); setDraft(editor.card?.plugin === value ? editor.card.config ?? {} : {}); setPlugin(value); }} /></Field>
         {source ? <Field data-disabled={busy}><FieldLabel htmlFor="cardTitle">卡片名称</FieldLabel><Input id="cardTitle" value={title} maxLength={60} disabled={busy} placeholder={source.title} onChange={event => setTitle(event.target.value)} /></Field> : null}
       </FieldGroup>
-      {source?.widget ? <>
-        <WidgetSurface key={plugin} kind="editor" overviewVisible={overviewVisible} source={source} card={editor.card?.plugin === plugin ? editor.card : undefined} invoke={invoke} preview={preview}
-          onEditor={(value, isReady) => { handle.current = value; setReady(isReady); }} />
-        {!ready ? <p role="status">等待插件编辑器就绪…</p> : null}
-      </> : null}
+      <div className={split ? 'draft-studio' : 'contents'}>
+        {split && source && <DraftPreview key={plugin} source={source} card={existing} config={draft} title={title.trim()}
+          glass={glass} invoke={invoke} preview={preview} />}
+        {source?.builtin && <OverviewOptions config={draft} change={setDraft} />}
+        {source?.widget && <WidgetSurface key={'editor-' + plugin} kind="editor" overviewVisible={overviewVisible}
+          source={source} card={existing} invoke={invoke} preview={preview} onDraft={split ? setDraft : undefined}
+          onEditor={(value, isReady) => { handle.current = value; setReady(isReady); }} />}
+      </div>
+      {source?.widget && !ready && <p role="status">等待插件编辑器就绪…</p>}
     </form>
     {source ? <div className="canvas-editor-actions">
       {studio && <>
-        <Button variant="ghost" disabled={!ready || busy} onClick={() => { setError(''); handle.current?.editorChange({ reset: true }); }}><RotateCcw />恢复默认</Button>
+        <Button variant="ghost" disabled={!canSave || busy} onClick={() => { setError(''); if (source.builtin) setDraft({}); else handle.current?.editorChange({ reset: true }); }}><RotateCcw />恢复默认</Button>
         {error && <span role="alert">{error}</span>}
         <Button onClick={onClose} disabled={busy}>取消</Button>
       </>}
       {!studio && <Button variant="ghost" disabled={busy} onClick={onClose}>取消</Button>}
-      <Button type="submit" form="widgetForm" className={studio ? 'machine-save' : 'primary'} disabled={!canSave || busy}>{busy ? '保存中…' : studio ? '保存' : editor.card ? '保存修改' : '添加到画布'}</Button>
+      <Button type="submit" form="widgetForm" className={studio ? 'machine-save' : 'primary'} disabled={!canSave || busy}>{busy ? '保存中…' : studio && !source.builtin ? '保存' : editor.card ? '保存修改' : '添加到画布'}</Button>
     </div> : null}
   </Dialog>;
 }
@@ -652,7 +662,7 @@ export function Canvas() {
             if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); context(card, rect.left + 20, rect.top + 20, false); }
           }}>
           {demo ? <div className="canvas-demo-card"><strong>{compactStatus(card, source).label}</strong><span>{compactStatus(card, source).metric}</span><span>只读演示</span></div> : source?.builtin === 'local-overview'
-            ? <LocalOverview active={activity.active && framesReady} readOnly={viewOnly || viewOnlyBusy} canvas={{ boardId: board.id, cardId: card.id, title, waitForSave: () => saveTail.current }} />
+            ? <LocalOverview active={activity.active && framesReady} readOnly={viewOnly || viewOnlyBusy} canvas={{ boardId: board.id, cardId: card.id, title, config: card.config, waitForSave: () => saveTail.current }} />
             : source?.widget ? framesReady ? <WidgetSurface source={source} card={card} kind="card" overviewVisible={overviewVisible} invoke={invoke} preview={preview} inactive={viewOnly} activity={activity} glass={glass}
             onConfigure={editingDisabled ? undefined : patch => configureCard(board.id, card, patch)}
             onNavigate={(action, selection) => { if (layoutRef.current.viewOnly) return; const current = layoutRef.current.boards.find(board => board.id === layoutRef.current.active)?.cards.find(item => item.id === card.id); if (current) { if (action === 'detail') actions.current.openCard(current, selection); else if (action === 'editor') actions.current.add(current); } }} /> : <div className="canvas-suspended-card" role="status">{activity.active ? refreshError ? '等待重试更新组件' : '正在恢复最新状态…' : '窗口未显示，组件已暂停'}</div> : <EmptyState>插件未启用或尚未提供组件页面 · 布局已保留</EmptyState>}
@@ -707,7 +717,7 @@ export function Canvas() {
       {menuCard ? <Button variant="ghost" size="sm" role="menuitem" disabled={editingDisabled} onClick={() => commit(draft => { const board = draft.boards.find(board => board.id === draft.active)!; board.cards = board.cards.filter(card => card.id !== menuCard.id); })}>移除组件</Button> : null}
       {viewOnly ? <Button variant="ghost" size="sm" role="menuitem" disabled={!invoke || viewOnlyBusy} onClick={() => { setMenu(null); void changeViewOnly(false); }}>{viewOnlyBusy ? '正在退出…' : '退出仅查看状态'}</Button> : null}
     </div> : null}
-    {editor ? <EditorDialog overviewVisible={overviewVisible} editor={editor} sources={sources} invoke={invoke} preview={preview} onClose={() => setEditor(null)} onSave={(plugin, title, config) => {
+    {editor ? <EditorDialog glass={glass} overviewVisible={overviewVisible} editor={editor} sources={sources} invoke={invoke} preview={preview} onClose={() => setEditor(null)} onSave={(plugin, title, config) => {
       const target = layoutRef.current.boards.find(board => board.id === editor.boardId);
       if (!target) throw Error('原布局已移除');
       if (!editor.card && target.cards.length >= 32) throw Error('每个布局最多 32 个组件');
