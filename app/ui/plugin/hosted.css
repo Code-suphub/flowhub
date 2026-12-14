@@ -36,7 +36,7 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   --detail-tile: color-mix(in srgb, var(--fh-surface) 34%, transparent);
   --detail-edge: var(--fh-glass-edge);
 }
-:root[data-fh-detail] :is(.dc-header, .machine-detail-header, .monitor-toolbar, .docker-header, .system-history-header) {
+:root[data-fh-detail] :is(.fh-page-header, .dc-header, .machine-detail-header, .monitor-toolbar, .docker-header, .system-history-header) {
   box-sizing: border-box;
   min-height: 56px;
   height: auto;
@@ -45,25 +45,25 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   border-bottom: 1px solid var(--fh-card-line);
   align-items: center;
 }
-:root[data-fh-detail] :is(.machine-detail-title h1, .docker-header h1, .dc-brand strong, .monitor-heading, .detail-title-name, .system-history-header h1) {
+:root[data-fh-detail] :is(.fh-page-header h1, .machine-detail-title h1, .docker-header h1, .dc-brand strong, .monitor-heading, .detail-title-name, .system-history-header h1) {
   font: 650 var(--fh-size-title)/1.3 var(--fh-font);
   letter-spacing: -.018em;
   margin: 0;
 }
-:root[data-fh-detail] :is(.dc-header .dc-refresh, .docker-header-actions > button, .machine-actions button,
+:root[data-fh-detail] :is(.fh-page-header .fh-toolbar--plain > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button, .machine-actions button,
   .machine-edit, .monitor-toolbar .compact-button, .system-history-header .system-history-retention) {
   min-height: 32px;
   border-radius: 9px;
   font-size: var(--fh-size-caption);
   font-weight: 550;
 }
-:root[data-fh-detail] :is(.dc-header .dc-refresh, .docker-header-actions > button:last-child, .machine-actions button,
+:root[data-fh-detail] :is(.fh-page-header .fh-toolbar--plain > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button:last-child, .machine-actions button,
   .machine-edit, .monitor-sample .compact-button, .system-history-header .system-history-retention) {
   background: var(--detail-control);
   border: 1px solid var(--fh-card-line);
   color: var(--fh-text);
 }
-:root[data-fh-detail] :is(.dc-header .dc-refresh, .docker-header-actions > button:last-child, .machine-actions button,
+:root[data-fh-detail] :is(.fh-page-header .fh-toolbar--plain > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button:last-child, .machine-actions button,
   .machine-edit, .monitor-sample .compact-button, .system-history-header .system-history-retention):enabled:hover,
 :root[data-fh-detail] .machine-edit:hover { background: var(--fh-card-hover); }
 :root[data-fh-detail] :is(.dc-navigation, .history-range, .system-history-toolbar .resource-history-segments) {
@@ -147,16 +147,16 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
 :root[data-fh-detail] .system-history-header { margin-inline: calc(-1 * var(--detail-gutter)); }
 :root[data-fh-detail] .process-detail-modal .detail-header-close { padding-inline-end: 4px; }
 :root[data-fh-detail] .process-detail-modal .detail-close-button:focus-visible { box-shadow: none; }
-:root[data-fh-detail] :is(.system-history-toolbar,.resource-history-toolbar) .ant-segmented {
+:root[data-fh-detail] .ant-segmented {
   background: var(--detail-control);
   border-radius: 9px;
   padding: 3px;
 }
-:root[data-fh-detail] :is(.system-history-toolbar,.resource-history-toolbar) .ant-segmented-item-label {
+:root[data-fh-detail] .ant-segmented-item-label {
   line-height: 24px;
   font-size: var(--fh-size-caption);
 }
-:root[data-fh-detail] :is(.system-history-toolbar,.resource-history-toolbar) :is(.ant-segmented-item-selected,.ant-segmented-thumb),
+:root[data-fh-detail] .ant-segmented :is(.ant-segmented-item-selected,.ant-segmented-thumb),
 :root[data-fh-detail] .resource-history-segments .resource-history-tab[aria-selected=true] {
   color: var(--fh-text);
   border-radius: 6px;
@@ -171,20 +171,31 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
 }
 :root[data-fh-glass-detail] .process-detail-modal .ant-modal-header { background: transparent; }
 
+:root[data-fh-detail] .fh-toolbar--plain {
+  gap: 8px 12px;
+  font-size: var(--fh-size-body);
+}
+:root[data-fh-detail] :is(.fh-table-wrap, .ant-table-wrapper .ant-table) {
+  --fh-grid-header: var(--detail-control);
+  --fh-grid-hover: var(--fh-card-hover);
+  --fh-grid-line: var(--fh-card-line);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-fh-detail] .fh-table-wrap tbody tr:hover { background: var(--fh-grid-hover); }
 /* Shared detail tables. Paint the material once, behind the entire grid.
    Ant's sticky cells must still mask text sliding underneath them. */
 :root[data-fh-glass-detail] :is(.fh-table-wrap, .ant-table-wrapper .ant-table) {
   background: var(--detail-tile);
   border-color: var(--detail-edge);
-  --ant-table-header-bg: var(--detail-control);
+  --ant-table-header-bg: var(--fh-grid-header);
   --ant-table-header-split-color: var(--fh-card-line);
   --ant-table-header-sort-active-bg: var(--detail-control);
   --ant-table-header-sort-hover-bg: var(--fh-card-hover);
   --ant-table-body-sort-bg: transparent;
-  --ant-table-row-hover-bg: var(--fh-card-hover);
-  --ant-table-border-color: var(--fh-card-line);
+  --ant-table-row-hover-bg: var(--fh-grid-hover);
+  --ant-table-border-color: var(--fh-grid-line);
 }
-:root[data-fh-glass-detail] .fh-table-wrap thead { background: var(--detail-control); }
+:root[data-fh-glass-detail] .fh-table-wrap thead { background: var(--fh-grid-header); }
 :root[data-fh-glass-detail] .ant-table-tbody > tr > td.ant-table-cell-fix {
   background-color: transparent;
 }
@@ -266,13 +277,18 @@ html[data-theme] .widget .widget-metric span { min-width: 0; overflow: hidden; t
 
 /* Keep the native dialog as the focus boundary. Blur its backdrop, never the
    dialog itself, so fixed help bubbles retain viewport coordinates. */
+html[data-theme] .fh-panel,
 html[data-theme] dialog.fh-dialog-shell {
   background: var(--fh-panel-fill);
   color: var(--fh-text);
-  border: 1px solid var(--fh-panel-edge);
-  border-radius: 16px;
   box-shadow: var(--fh-panel-shadow);
 }
+html[data-theme] .fh-panel:not(.ant-drawer-section),
+html[data-theme] dialog.fh-dialog-shell {
+  border: 1px solid var(--fh-panel-edge);
+  border-radius: 16px;
+}
+html[data-theme] .fh-panel-mask,
 html[data-theme] dialog.fh-dialog-shell::backdrop {
   background: color-mix(in srgb, var(--fh-smoke) 20%, transparent);
   -webkit-backdrop-filter: var(--fh-panel-blur);
@@ -283,7 +299,7 @@ html[data-theme] .fh-dialog-shell__content > :is(header, footer) {
   border-color: var(--fh-card-line);
 }
 html[data-theme] .fh-dialog-shell__content > header { align-items: center; }
-html[data-theme] .fh-dialog-shell__content > header > button[aria-label] {
+html[data-theme] :is(.fh-panel-close, .fh-dialog-shell__content > header > button[aria-label]) {
   display: inline-grid;
   place-items: center;
   width: 28px;
@@ -298,10 +314,10 @@ html[data-theme] .fh-dialog-shell__content > header > button[aria-label] {
   font: 500 18px/1 var(--fh-font);
 }
 @media (pointer: coarse) {
-  html[data-theme] .fh-dialog-shell__content > header > button[aria-label] { width: 40px; height: 40px; }
+  html[data-theme] :is(.fh-panel-close, .fh-dialog-shell__content > header > button[aria-label]) { width: 40px; height: 40px; }
 }
-html[data-theme] .fh-dialog-shell__content > header > button[aria-label]:hover { background: var(--fh-card-hover); }
-html[data-theme] .fh-dialog-shell__content > header > button[aria-label]:focus-visible {
+html[data-theme] :is(.fh-panel-close, .fh-dialog-shell__content > header > button[aria-label]):hover { background: var(--fh-card-hover); }
+html[data-theme] :is(.fh-panel-close, .fh-dialog-shell__content > header > button[aria-label]):focus-visible {
   outline: 2px solid var(--fh-accent);
   outline-offset: 1px;
   box-shadow: none;
