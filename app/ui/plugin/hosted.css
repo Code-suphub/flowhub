@@ -42,8 +42,67 @@ html[data-theme] .widget .widget-metric span { min-width: 0; overflow: hidden; t
   html[data-theme] :is(.card-head h2, .widget-head > strong, .widget-header > strong) { font-size: var(--fh-size-body); }
 }
 
-/* The window supplies the backdrop. Only clear the outer layers. Nested
-   dialogs, table headers, charts and menus keep their own readable fills. */
+/* Keep the native dialog as the focus boundary. Blur its backdrop, never the
+   dialog itself, so fixed help bubbles retain viewport coordinates. */
+html[data-theme] dialog.fh-dialog-shell {
+  background: var(--fh-panel-fill);
+  color: var(--fh-text);
+  border: 1px solid var(--fh-panel-edge);
+  border-radius: 16px;
+  box-shadow: var(--fh-panel-shadow);
+}
+html[data-theme] dialog.fh-dialog-shell::backdrop {
+  background: color-mix(in srgb, var(--fh-smoke) 20%, transparent);
+  -webkit-backdrop-filter: var(--fh-panel-blur);
+  backdrop-filter: var(--fh-panel-blur);
+}
+html[data-theme] .fh-dialog-shell__content > :is(header, footer) {
+  background: transparent;
+  border-color: var(--fh-card-line);
+}
+html[data-theme] .fh-dialog-shell__content > header { align-items: center; }
+html[data-theme] .fh-dialog-shell__content > header > button[aria-label] {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  background: var(--fh-card-rest);
+  color: var(--fh-text);
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  font: 500 18px/1 var(--fh-font);
+}
+@media (pointer: coarse) {
+  html[data-theme] .fh-dialog-shell__content > header > button[aria-label] { width: 40px; height: 40px; }
+}
+html[data-theme] .fh-dialog-shell__content > header > button[aria-label]:hover { background: var(--fh-card-hover); }
+html[data-theme] .fh-dialog-shell__content > header > button[aria-label]:focus-visible {
+  outline: 2px solid var(--fh-accent);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+html[data-theme] :is(.fh-select__menu, .fh-dropdown-menu, .fh-help__content, .resource-help-popover) {
+  background: var(--fh-panel-fill);
+  border: 1px solid var(--fh-panel-edge);
+  border-radius: 12px;
+  box-shadow: var(--fh-panel-shadow);
+  -webkit-backdrop-filter: var(--fh-panel-blur);
+  backdrop-filter: var(--fh-panel-blur);
+}
+html[data-theme] .fh-dropdown-menu [role=menuitem]:not(:disabled):is(:hover, :focus-visible),
+html[data-theme] .fh-select__option:not([aria-disabled=true]):is(:hover,[data-highlighted=true]) {
+  background: var(--fh-card-hover);
+}
+html[data-theme] .fh-select__option[aria-selected=true] {
+  color: var(--fh-text);
+  background: var(--fh-card-pressed);
+  font-weight: 600;
+}
+
+/* The window supplies the backdrop. Only clear the outer layers. */
 :root[data-fh-glass-detail],
 :root[data-fh-glass-detail] :is(body, body > #root, body > #app, body > #widget-root, .widget--detail) {
   background: transparent !important;

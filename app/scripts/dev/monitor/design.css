@@ -58,7 +58,7 @@ html[data-concept] body { min-height:100dvh; margin:0; font:13px/1.48 var(--fh-f
 .review .widget-row .numeric{font-size:12px}
 .review .widget-row .app-mark{border-radius:7px;background:var(--fh-surface);box-shadow:0 1px 3px #15263714}
 .review .widget-system-summary{margin:0 0 8px}
-.review .widget--card footer{margin-top:10px}
+.review .widget--card>footer{margin-top:10px}
 .studio-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:16px;padding:7px;border:1px solid var(--glint);border-radius:17px;background:var(--sheet)}
 .studio-shortcuts button{justify-content:start;color:var(--ink);padding:10px 14px;gap:10px;min-width:0}
 .studio-shortcuts button svg:last-child{margin-left:auto;color:var(--quiet)}
@@ -76,7 +76,7 @@ html[data-concept] body { min-height:100dvh; margin:0; font:13px/1.48 var(--fh-f
 .review .widget-list{max-height:380px}
 .review .widget-grid{gap:5px}
 .review .widget-row{min-height:43px}
-.review .widget--card footer{font-size:12px}
+.review .widget--card>footer{font-size:12px}
 .review .studio-metrics{margin-bottom:16px}
 .section-heading{padding:15px 20px 0;justify-content:space-between}
 .review-link{color:var(--tone)}
@@ -274,7 +274,6 @@ html[data-concept] .detail-tabs .ant-tabs-ink-bar{background:var(--tone)}
 html[data-concept] .ant-drawer-section{border-radius:17px 0 0 17px}
 html[data-concept] .ant-drawer-body{padding:16px}
 html[data-concept] .ant-modal-mask{background:#0d142839}
-html[data-concept] dialog.widget-settings-dialog{background:color-mix(in srgb,var(--fh-surface) 90%,transparent);backdrop-filter:blur(24px);border-radius:16px;border:1px solid var(--glint);box-shadow:var(--lift)}
 @media(min-width:850px) and (min-height:650px){
   html[data-concept=A] .detail-summary{border:0;padding:0}
   html[data-concept=A] .detail-metrics{gap:10px}

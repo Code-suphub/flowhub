@@ -53,6 +53,10 @@ html:root[data-theme] {
   --fh-card-hover: color-mix(in srgb, var(--fh-text) 12%, transparent);
   --fh-card-pressed: color-mix(in srgb, var(--fh-text) 19%, transparent);
   --fh-card-line: color-mix(in srgb, var(--fh-text) 16%, transparent);
+  --fh-panel-fill: var(--fh-surface-raised);
+  --fh-panel-edge: var(--fh-card-line);
+  --fh-panel-shadow: var(--fh-shadow-popover);
+  --fh-panel-blur: none;
   --fh-glass-ink: var(--fh-accent);
   --fh-glass-pane: var(--fh-smoke);
   --fh-glass-fade: .6;
@@ -97,6 +101,16 @@ html:root[data-theme="light"] {
   --fh-glass-fade: .84;
   --fh-shadow-popover: 0 12px 30px rgb(28 34 47 / .15), 0 2px 8px rgb(28 34 47 / .08);
   --accent-rgb: 52, 59, 70;
+}
+
+/* Native canvas portals and embedded plugin documents live in different roots. */
+@media not (prefers-reduced-transparency: reduce) {
+  [data-fh-glass-card], html:root:is([data-fh-glass-card], [data-fh-glass-detail], :has(.fh-canvas-app[data-glass="true"])) {
+    --fh-panel-fill: color-mix(in srgb, var(--fh-glass-pane), transparent calc(var(--fh-card-transparency, 58%) * .48));
+    --fh-panel-edge: var(--fh-glass-edge);
+    --fh-panel-shadow: inset 0 1px var(--fh-glass-highlight), var(--fh-shadow-popover);
+    --fh-panel-blur: blur(22px) saturate(125%);
+  }
 }
 
 :root[data-theme] {

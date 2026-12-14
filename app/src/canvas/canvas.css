@@ -190,15 +190,19 @@ body:has(.fh-canvas-app) .machine-studio #widgetForm {
 .canvas-menu-separator { height: 1px; margin: 4px 6px; background: var(--fh-border); }
 .canvas-toolbar-menu { min-width: 186px; max-width: calc(100dvw - 16px); }
 .fh-canvas-app[data-glass="true"] :is(.canvas-menu, .canvas-glass-panel),
-html:has(.fh-canvas-app[data-glass="true"]) .fh-select-popup.canvas-board-select-popup {
+html:has(.fh-canvas-app[data-glass="true"]) :is(.fh-select-popup, .fh-help-popup, .fh-dialog, [data-slot="dropdown-menu-content"]) {
   --fh-border: color-mix(in srgb, var(--fh-text) 15%, transparent);
-  border: 1px solid var(--fh-glass-edge);
+  border: 1px solid var(--fh-panel-edge);
   border-radius: 17px;
-  background: linear-gradient(145deg, var(--fh-glass-highlight), transparent 46%),
-    color-mix(in srgb, var(--fh-glass-pane), transparent calc(var(--fh-card-transparency, 75%) * var(--fh-glass-fade) * .78));
-  -webkit-backdrop-filter: blur(27px) saturate(125%);
-  backdrop-filter: blur(27px) saturate(125%);
-  box-shadow: inset 0 1px 0 var(--fh-glass-highlight), var(--fh-shadow-popover);
+  background: var(--fh-panel-fill);
+  -webkit-backdrop-filter: var(--fh-panel-blur);
+  backdrop-filter: var(--fh-panel-blur);
+  box-shadow: var(--fh-panel-shadow);
+}
+html:has(.fh-canvas-app[data-glass="true"]) .fh-dialog-close { background: var(--fh-card-rest); border-radius: 50%; }
+html:has(.fh-canvas-app[data-glass="true"]) .fh-dialog-close:hover { background: var(--fh-card-hover); }
+html:has(.fh-canvas-app[data-glass="true"]) .fh-select-popup [data-slot="select-item"][data-selected] {
+  background: var(--fh-card-pressed);
 }
 .canvas-menu .fh-button { border-radius: 10px; min-height: 32px; }
 .canvas-menu .fh-button:is(:hover, :focus-visible),
