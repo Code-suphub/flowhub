@@ -38,8 +38,8 @@ function ToolbarToggle({ id, label, checked, disabled, icon, onChange }: {
 }
 type Gesture = { id: string; pointer: number; node: HTMLElement; resize: boolean; origin: Point; left: number; top: number; width: number; height: number; moved: boolean; wanted?: Point; target: string | null; grown: number };
 
-function EditorDialog({ glass, overviewVisible, editor, sources, invoke, preview, onClose, onSave }: {
-  glass: boolean; overviewVisible: boolean; editor: Editor; sources: Source[]; invoke?: Invoke; preview: string | null;
+function EditorDialog({ glass, transparency, overviewVisible, editor, sources, invoke, preview, onClose, onSave }: {
+  glass: boolean; transparency: number; overviewVisible: boolean; editor: Editor; sources: Source[]; invoke?: Invoke; preview: string | null;
   onClose(): void; onSave(plugin: string, title: string, config: Config): void;
 }) {
   const [plugin, setPlugin] = useState(editor.card?.plugin || ''), [title, setTitle] = useState(editor.card?.title || '');
@@ -94,7 +94,7 @@ function EditorDialog({ glass, overviewVisible, editor, sources, invoke, preview
         {split && source && <DraftPreview key={plugin} source={source} card={existing} config={draft} title={title.trim()}
           glass={glass} invoke={invoke} preview={preview} />}
         {source?.builtin && <OverviewOptions config={draft} change={setDraft} />}
-        {source?.widget && <WidgetSurface key={'editor-' + plugin} kind="editor" overviewVisible={overviewVisible}
+        {source?.widget && <WidgetSurface key={'editor-' + plugin} kind="editor" glass={glass} transparency={transparency} overviewVisible={overviewVisible}
           source={source} card={existing} invoke={invoke} preview={preview} onDraft={split ? setDraft : undefined}
           onEditor={(value, isReady) => { handle.current = value; setReady(isReady); }} />}
       </div>
@@ -717,7 +717,7 @@ export function Canvas() {
       {menuCard ? <Button variant="ghost" size="sm" role="menuitem" disabled={editingDisabled} onClick={() => commit(draft => { const board = draft.boards.find(board => board.id === draft.active)!; board.cards = board.cards.filter(card => card.id !== menuCard.id); })}>移除组件</Button> : null}
       {viewOnly ? <Button variant="ghost" size="sm" role="menuitem" disabled={!invoke || viewOnlyBusy} onClick={() => { setMenu(null); void changeViewOnly(false); }}>{viewOnlyBusy ? '正在退出…' : '退出仅查看状态'}</Button> : null}
     </div> : null}
-    {editor ? <EditorDialog glass={glass} overviewVisible={overviewVisible} editor={editor} sources={sources} invoke={invoke} preview={preview} onClose={() => setEditor(null)} onSave={(plugin, title, config) => {
+    {editor ? <EditorDialog glass={glass} transparency={transparency} overviewVisible={overviewVisible} editor={editor} sources={sources} invoke={invoke} preview={preview} onClose={() => setEditor(null)} onSave={(plugin, title, config) => {
       const target = layoutRef.current.boards.find(board => board.id === editor.boardId);
       if (!target) throw Error('原布局已移除');
       if (!editor.card && target.cards.length >= 32) throw Error('每个布局最多 32 个组件');

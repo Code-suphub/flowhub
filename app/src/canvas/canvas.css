@@ -143,6 +143,15 @@ body:has(.fh-canvas-app) .fh-dialog.machine-studio {
   height: min(676px, calc(100dvh - 24px)); padding: 0; border-radius: 16px;
   font: var(--fh-size-body)/1.5 var(--fh-font);
 }
+@media not (prefers-reduced-transparency: reduce) {
+  body:has(.fh-canvas-app[data-glass="true"]) .fh-dialog.machine-studio {
+    -webkit-backdrop-filter: var(--fh-panel-blur);
+    backdrop-filter: var(--fh-panel-blur);
+  }
+  body:has(.fh-canvas-app[data-glass="true"]) .machine-studio :is(.overview-options, .draft-studio .canvas-editor) {
+    background: var(--fh-glass-content);
+  }
+}
 .machine-studio [data-slot="dialog-header"] { height: 57px; margin: 0; padding: 0 20px; border-bottom: 1px solid var(--fh-border); }
 .machine-heading { display: flex; align-items: center; gap: 10px; font-size: var(--fh-size-section); font-weight: 600; }
 .machine-heading > svg { color: var(--fh-accent); }

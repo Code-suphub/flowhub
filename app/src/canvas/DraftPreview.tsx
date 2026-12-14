@@ -22,9 +22,9 @@ function PluginPreview({ source, config, title, invoke, preview, glass }: {
       } : null,
     });
     bridge.current = handle;
-    handle.setGlass(glass);
     return () => { bridge.current = null; handle.dispose(); };
-  }, [source, invoke, preview, glass]);
+  }, [source, invoke, preview]);
+  useLayoutEffect(() => { bridge.current?.setGlass(glass); }, [source, invoke, preview, glass]);
   useLayoutEffect(() => {
     bridge.current?.updateContext({ config, title, preview: !invoke, snapshot: source.snapshot, editorPreview: true });
   }, [config, title, source, invoke, preview]);
@@ -46,10 +46,10 @@ export function DraftPreview({ source, card, config, title, invoke, preview, gla
     observer.observe(pane.current!);
     return () => observer.disconnect();
   }, [width, height]);
-  return <section className="draft-preview" aria-label="实时预览">
+  return <section className="draft-preview fh-widget-preview" aria-label="实时预览">
     <header>实时预览 <span>{width} × {height}</span></header>
     <div ref={pane} className="draft-space">
-      <div className="draft-card" inert style={{width, height, transform: `translate(-50%, -50%) scale(${scale})`}}>
+      <div className="draft-card fh-widget-preview-card" inert style={{width, height, transform: `translate(-50%, -50%) scale(${scale})`}}>
         {source.builtin ? <LocalOverview readOnly canvas={{boardId:'', cardId:'', title, config, waitForSave:async () => {}}} /> :
           <PluginPreview source={source} config={config} title={title} invoke={invoke} preview={preview} glass={glass} />}
       </div>

@@ -22,6 +22,31 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   font-size: var(--fh-size-body);
 }
 
+/* The editor dialog provides the backdrop. Keep the controls and menus legible. */
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-fh-glass-editor],
+  :root[data-fh-glass-editor] :is(body, body > #root, body > #app, body > #widget-root, .fh-widget-editor-layout, .docker-widget-editor) {
+    background: transparent;
+  }
+  :root[data-fh-glass-editor] .fh-widget-editor-layout > main {
+    background: var(--fh-glass-content);
+  }
+  :root[data-fh-glass-editor] .fh-widget-editor-layout :is(.fh-combobox__control, .fh-input, .ant-select, .presets button:not([aria-pressed=true]), .preview-toolbar) {
+    background: var(--fh-card-rest);
+  }
+  :root[data-fh-glass-editor] .fh-widget-editor-layout .preview-toolbar button[aria-pressed=true] {
+    background: var(--fh-glass-chip);
+    box-shadow: inset 0 0 0 1px var(--fh-card-line);
+  }
+  :root[data-fh-glass-editor] .fh-widget-editor-layout .fh-tabs__list {
+    background: var(--fh-panel-fill);
+    -webkit-backdrop-filter: var(--fh-panel-blur);
+    backdrop-filter: var(--fh-panel-blur);
+    border-color: var(--fh-card-line);
+    border-radius: var(--fh-radius-md) var(--fh-radius-md) 0 0;
+  }
+}
+
 /* Only standalone detail frames opt in. The window provides the native blur.
    Keep controls legible when the material is disabled or transparency is reduced. */
 :root[data-fh-detail] {

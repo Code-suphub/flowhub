@@ -51,12 +51,6 @@
   --radius-xl: var(--fh-radius-xl);
 }
 .fh-root { font:var(--fh-size-body)/1.5 var(--fh-font); color:var(--fh-text); }
-/* Canvas and detail windows share one tint above their AppKit backdrops.
-   Keep an opacity floor for legibility on both light and dark wallpapers. */
-.fh-canvas-app[data-glass="true"], .fh-detail-page[data-detail-glass="true"] {
-  --fh-widget-material: linear-gradient(145deg, color-mix(in srgb, var(--fh-glass-highlight) 28%, transparent), transparent 48%),
-    color-mix(in srgb, var(--fh-glass-pane), transparent min(var(--fh-card-transparency, 75%), calc(var(--fh-glass-fade) * 100%)));
-}
 /* 避免浏览器默认的 small (smaller) 在 12px~14px 容器里二次缩水或 monospace 过小。 */
 .fh-root small,.fh-dialog small { font-size:var(--fh-size-caption); line-height:1.5; }
 .fh-root code,.fh-dialog code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }

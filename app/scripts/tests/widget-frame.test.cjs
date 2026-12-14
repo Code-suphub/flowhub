@@ -9,7 +9,7 @@ function setup(){
   const frame={isConnected:true,contentWindow:{postMessage:m=>messages.push(m)},setAttribute(k,v){this[k]=v;}};
   return {frame,messages,mount:options=>window.FlowHubWidgetFrame.mount(frame,{url:'https://plugin/card.html',context:{},...options}),async emit(data,source=frame.contentWindow){await Promise.all([...listeners].map(fn=>fn({source,data})));},token:()=>new URLSearchParams(new URL(frame.src).hash.slice(1)).get('flowhubWidgetToken')};
 }
-test('glass waits for a bound card, never reinitializes it or reaches editors',async()=>{
+test('glass waits for a bound card, never reinitializes it or reaches unmarked frames',async()=>{
   for(const persistent of [true,false]){
     const s=setup(),handle=s.mount({persistent}),token=s.token();
     handle.setGlass(true);
@@ -22,6 +22,48 @@ test('glass waits for a bound card, never reinitializes it or reaches editors',a
     assert.equal(s.messages.filter(m=>m.type==='flowhub:widget-init').length,1);
     assert.deepEqual(s.messages.filter(m=>m.type==='flowhub:widget-glass' && m.token===token).map(m=>m.enabled),persistent?[true,false]:[]);
   }
+});
+test('editor receives material and transparency changes without resetting the draft',async()=>{
+  const s=setup(),handle=s.mount({editor:true}),token=s.token();
+  assert.match(s.frame.src,/flowhubWidgetEditor=1/);
+  handle.setGlass(true,75);
+  assert.equal(s.messages.length,0);
+  await s.emit({type:'flowhub:widget-ready',token});
+  handle.setGlass(true,75);
+  handle.setGlass(true,90);
+  handle.setGlass(false,90);
+  assert.deepEqual(s.messages.filter(m=>m.type==='flowhub:widget-glass').map(m=>[m.enabled,m.transparency]),
+    [[true,75],[true,90],[false,undefined]]);
+  assert.equal(s.messages.filter(m=>m.type==='flowhub:widget-init').length,1);
+  handle.dispose();
+});
+test('editor material only accepts its parent and cleans up transparency',()=>{
+  const parent={},attributes=new Map(),style=new Map();
+  let receive;
+  const window={setInterval,addEventListener:(type,fn)=>{if(type==='message')receive=fn;}};
+  const links=new Set();
+  const document={head:{append:node=>links.add(node)},createElement:()=>({remove(){links.delete(this);}}),
+    documentElement:{toggleAttribute:(k,v)=>attributes.set(k,v),
+    style:{setProperty:(k,v)=>style.set(k,v),removeProperty:k=>style.delete(k)}}};
+  vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../../ui/plugin/widget-lifecycle.js'),'utf8'),{
+    window,document,parent,location:{hash:'#flowhubWidgetEditor=1&flowhubWidgetToken=test'},URLSearchParams
+  });
+  const send=(enabled,transparency,source=parent,token='test')=>receive({source,data:{token,type:'flowhub:widget-glass',enabled,transparency}});
+  send(true,80,{});send(true,80,parent,'wrong');send('false',60);
+  assert.equal(attributes.size,1);
+  assert.equal(style.size,0);
+  send(true,0);
+  assert.equal(attributes.get('data-fh-glass-editor'),true);
+  assert.equal(style.get('--fh-card-transparency'),'0%');
+  send(true,100);
+  assert.equal(style.size,0);
+  send(true,80);
+  assert.deepEqual([...links].map(link=>link.href),['/__flowhub_widget_glass.css']);
+  send(false);
+  assert.equal(links.size,0);
+  assert.equal(style.size,0);
+  assert.equal(attributes.get('data-fh-glass-editor'),false);
+  assert.equal(window.setInterval,setInterval);
 });
 test('RPC is bound to one frame and mount, including reused iframe navigation',async()=>{
   const s=setup();let calls=0;

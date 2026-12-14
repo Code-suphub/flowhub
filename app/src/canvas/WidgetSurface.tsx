@@ -2,10 +2,10 @@ import { useEffect, useRef } from 'react';
 import { cardConfig, host, surfaceUrl, type Card, type Config, type FrameHandle, type Invoke, type Source } from './model';
 import type { useCanvasActivity } from './useCanvasActivity';
 
-export function WidgetSurface({ overviewVisible, source, card, kind, invoke, preview, inactive = false, glass = false, activity, onNavigate, onEditor, onConfigure, onDraft }: {
+export function WidgetSurface({ overviewVisible, source, card, kind, invoke, preview, inactive = false, glass = false, transparency, activity, onNavigate, onEditor, onConfigure, onDraft }: {
   source: Source; card?: Card; kind: 'card' | 'editor'; invoke?: Invoke; preview: string | null;
   inactive?: boolean; overviewVisible?: boolean;
-  glass?: boolean;
+  glass?: boolean; transparency?: number;
   activity?: Pick<ReturnType<typeof useCanvasActivity>, 'isActive' | 'subscribe'>;
   onNavigate?: (action: string, selection?: Config) => void;
   onEditor?: (handle: FrameHandle | null, ready: boolean) => void;
@@ -23,7 +23,7 @@ export function WidgetSurface({ overviewVisible, source, card, kind, invoke, pre
     const current = latest.current;
     const handle = host().FlowHubWidgetFrame.mount(node, {
       url: surfaceUrl(current.source, kind, !!invoke, preview),
-      persistent: kind === 'card', active: activity?.isActive() ?? true,
+      persistent: kind === 'card', editor: kind === 'editor', active: activity?.isActive() ?? true,
       context: { ...(paired ? { overviewVisible:true } : {}), config: cardConfig(current.card), title: current.card?.title || '', snapshot: current.source.snapshot, preview: !invoke, canSaveConfig: current.canSaveConfig,
         ...(kind === 'editor' && current.card?.width && current.card.height ? { cardSize: { width: current.card.width, height: current.card.height } } : {}) },
       rpc: invoke ? async params => {
@@ -62,8 +62,8 @@ export function WidgetSurface({ overviewVisible, source, card, kind, invoke, pre
     };
   }, [source.id, path, revision, kind, invoke, preview, activity?.isActive, activity?.subscribe]);
   useEffect(() => {
-    if (kind === 'card') bridge.current?.setGlass?.(glass);
-  }, [glass, source.id, path, revision, kind, invoke, preview, activity?.isActive, activity?.subscribe]);
+    bridge.current?.setGlass?.(glass, transparency);
+  }, [glass, transparency, source.id, path, revision, kind, invoke, preview, activity?.isActive, activity?.subscribe]);
   // An editor owns its in-progress draft. A resume cache refresh must not send
   // it another init that could replace form state; source/version changes remount.
   useEffect(() => { if (kind === 'card') bridge.current?.updateContext({ ...(paired ? { overviewVisible:true } : {}), config: cardConfig(card), title: card?.title || '', snapshot: source.snapshot, preview: !invoke, canSaveConfig }); }, [kind, card, source.snapshot, invoke, canSaveConfig, paired]);

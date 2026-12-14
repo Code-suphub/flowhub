@@ -1,16 +1,17 @@
 (() => {
   // The frame identity binds RPC to its installed plugin, never to a child-supplied ID.
-  window.FlowHubWidgetFrame={mount(frame,{url,context,rpc,navigate,resize,closeDetail,active=true,persistent=false,detail=false}){
-    let disposed=false,sequence=0,glass=false,ready=false;const pending=new Map();
-    const token=crypto.randomUUID(),target=new URL(url,location.href);target.hash=new URLSearchParams({flowhubWidgetToken:token,...(persistent?{flowhubWidgetLifecycle:'1',flowhubWidgetActive:active?'1':'0'}:detail?{flowhubWidgetDetail:'1'}:{})});
+  window.FlowHubWidgetFrame={mount(frame,{url,context,rpc,navigate,resize,closeDetail,active=true,persistent=false,detail=false,editor=false}){
+    let disposed=false,sequence=0,glass=false,transparency,ready=false;const pending=new Map();
+    const token=crypto.randomUUID(),target=new URL(url,location.href);target.hash=new URLSearchParams({flowhubWidgetToken:token,...(persistent?{flowhubWidgetLifecycle:'1',flowhubWidgetActive:active?'1':'0'}:detail?{flowhubWidgetDetail:'1'}:editor?{flowhubWidgetEditor:'1'}:{})});
     const send=data=>frame.contentWindow?.postMessage({...data,token},'*');
+    const material=()=>send({type:'flowhub:widget-glass',enabled:glass,...(editor?{transparency}:{})});
     const initialize=()=>{if(persistent)send({type:'flowhub:widget-lifecycle',active});if(active)send({type:'flowhub:widget-init',context});};
     const receive=async event=>{
       if(disposed||!frame.isConnected||event.source!==frame.contentWindow)return;
       const d=event.data;if(!d||typeof d!=='object'||d.token!==token)return;
       if(d.type==='flowhub:widget-ready'){
         ready=true;
-        if(glass)send({type:'flowhub:widget-glass',enabled:true});
+        if(glass)material();
         initialize();
       }
       if(active&&d.type==='flowhub:widget-detail-close')closeDetail?.();
@@ -27,10 +28,12 @@
     };
     window.addEventListener('message',receive);frame.setAttribute('sandbox','allow-scripts');frame.src=target.href;
     return {
-      setGlass(enabled){
-        if(disposed||(!persistent&&!detail)||enabled===glass)return;
+      setGlass(enabled,percent){
+        const next=editor && enabled && Number.isInteger(percent) && percent>=0 && percent<=90 ? percent : undefined;
+        if(disposed||(!persistent&&!detail&&!editor)||(enabled===glass&&next===transparency))return;
         glass=enabled;
-        if(ready)send({type:'flowhub:widget-glass',enabled});
+        transparency=next;
+        if(ready)material();
       },
       editorChange(change){if(!disposed && active && !persistent)send({type:'flowhub:widget-editor-change',change});},
       setActive(next){if(disposed||next===active)return;active=next;initialize();},updateContext(next){if(disposed)return;context=next;if(active)initialize();},save(){return new Promise((resolve,reject)=>{const id=String(++sequence),timer=setTimeout(()=>{pending.delete(id);reject(Error('组件编辑器未响应'));},5000);pending.set(id,{resolve,reject,timer});send({type:'flowhub:widget-save',id});});},dispose(){disposed=true;window.removeEventListener('message',receive);for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('组件页面已关闭'));}pending.clear();}};

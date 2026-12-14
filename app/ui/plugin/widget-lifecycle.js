@@ -4,15 +4,38 @@
   const fragment = new URLSearchParams(location.hash.slice(1));
   const token = fragment.get('flowhubWidgetToken');
   if (parent === window || !token) return;
-  if (fragment.get('flowhubWidgetDetail') === '1') {
-    document.documentElement.toggleAttribute('data-fh-detail', true);
-    // Detail documents opt into material only. Their clocks and RPC lifetime
-    // stay independent of the canvas that opened them.
+  let glassStyle;
+  function cardStyle(enabled) {
+    if (enabled && !glassStyle) {
+      glassStyle = document.createElement('link');
+      glassStyle.rel = 'stylesheet';
+      glassStyle.href = '/__flowhub_widget_glass.css';
+      glassStyle.media = 'not (prefers-reduced-transparency: reduce)';
+      document.head.append(glassStyle);
+    } else if (!enabled) {
+      glassStyle?.remove();
+      glassStyle = undefined;
+    }
+  }
+  const detail = fragment.get('flowhubWidgetDetail') === '1';
+  const editor = fragment.get('flowhubWidgetEditor') === '1';
+  if (detail || editor) {
+    const root = document.documentElement;
+    const surface = detail ? 'detail' : 'editor';
+    root.toggleAttribute('data-fh-' + surface, true);
+    // Material changes must never reinitialize drafts or pause editor timers.
     window.addEventListener('message', event => {
       const message = event.data;
       if (event.source !== parent || message?.token !== token ||
           message.type !== 'flowhub:widget-glass' || typeof message.enabled !== 'boolean') return;
-      document.documentElement.toggleAttribute('data-fh-glass-detail', message.enabled);
+      root.toggleAttribute('data-fh-glass-' + surface, message.enabled);
+      if (editor) {
+        cardStyle(message.enabled);
+        const percent = message.transparency;
+        if (message.enabled && Number.isInteger(percent) && percent >= 0 && percent <= 90)
+          root.style.setProperty('--fh-card-transparency', percent + '%');
+        else root.style.removeProperty('--fh-card-transparency');
+      }
     });
     return;
   }
@@ -55,22 +78,13 @@
   };
   // Only the outer surfaces of persistent cards share the host's material.
   // Blend the large secondary panels too, keeping selection and hover states.
-  let glassStyle;
   window.addEventListener('message', event => {
     const message = event.data;
     if (event.source !== parent || message?.token !== token) return;
     if (message.type === 'flowhub:widget-glass' && typeof message.enabled === 'boolean') {
-      if (message.enabled && !glassStyle) {
-        document.documentElement.dataset.fhGlassCard = 'true';
-        glassStyle = document.createElement('link');
-        glassStyle.rel = 'stylesheet';
-        glassStyle.href = '/__flowhub_widget_glass.css';
-        document.head.append(glassStyle);
-      } else if (!message.enabled) {
-        delete document.documentElement.dataset.fhGlassCard;
-        glassStyle?.remove();
-        glassStyle = undefined;
-      }
+      if (message.enabled) document.documentElement.dataset.fhGlassCard = 'true';
+      else delete document.documentElement.dataset.fhGlassCard;
+      cardStyle(message.enabled);
       return;
     }
     if (message.type !== 'flowhub:widget-lifecycle' || typeof message.active !== 'boolean' || message.active === active) return;
