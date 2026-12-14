@@ -84,8 +84,8 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   color: var(--fh-text);
   font-weight: 650;
 }
-:root[data-fh-detail] :is(.dc-search .dc-input, .docker-browser .fh-search-input input,
-  .docker-table-options .fh-select__trigger, .monitor .search-input) {
+:root[data-fh-detail] :is(.dc-search .dc-input, .fh-search-input > input,
+  .docker-table-options .fh-select__trigger) {
   box-sizing: border-box;
   border-radius: 9px;
   background: var(--detail-control);
@@ -134,8 +134,6 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
 :root[data-fh-detail] .docker-header { margin: 0 calc(-1 * var(--detail-gutter)) 12px; gap: 8px; flex-wrap: wrap; }
 :root[data-fh-detail] .docker-header-actions { max-width: 100%; }
 :root[data-fh-detail] .docker-browser :is(.fh-search-input input, .fh-select__trigger) { height: 32px; padding-block: 4px; }
-:root[data-fh-detail] .docker-resource-table { background: var(--detail-tile); border-color: var(--detail-edge); }
-:root[data-fh-detail] .docker-resource-table thead { background: var(--detail-control); }
 :root[data-fh-detail] .docker-resource-table :is(th,td) { padding: 9px 12px; }
 :root[data-fh-detail] .docker-detail-heading h2 { font-size: var(--fh-size-title); }
 :root[data-fh-detail] .docker-nav-footer:not(:has(button:not([hidden]))) { display: none; }
@@ -172,11 +170,51 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   box-shadow: var(--fh-panel-shadow);
 }
 :root[data-fh-glass-detail] .process-detail-modal .ant-modal-header { background: transparent; }
-:root[data-fh-glass-detail] :is(.ranking-table,.detail-list-table) .ant-table {
-  --ant-table-header-bg: color-mix(in srgb, var(--fh-text) 7%, var(--fh-surface));
-  --ant-table-row-hover-bg: var(--fh-card-hover);
+
+/* Shared detail tables. Paint the material once, behind the entire grid.
+   Ant's sticky cells must still mask text sliding underneath them. */
+:root[data-fh-glass-detail] :is(.fh-table-wrap, .ant-table-wrapper .ant-table) {
   background: var(--detail-tile);
+  border-color: var(--detail-edge);
+  --ant-table-header-bg: var(--detail-control);
+  --ant-table-header-split-color: var(--fh-card-line);
+  --ant-table-header-sort-active-bg: var(--detail-control);
+  --ant-table-header-sort-hover-bg: var(--fh-card-hover);
+  --ant-table-body-sort-bg: transparent;
+  --ant-table-row-hover-bg: var(--fh-card-hover);
+  --ant-table-border-color: var(--fh-card-line);
 }
+:root[data-fh-glass-detail] .fh-table-wrap thead { background: var(--detail-control); }
+:root[data-fh-glass-detail] .ant-table-tbody > tr > td.ant-table-cell-fix {
+  background-color: transparent;
+}
+:root[data-fh-glass-detail] .ant-table-tbody > tr:hover > td.ant-table-cell-fix {
+  background-color: var(--fh-card-hover);
+}
+:root[data-fh-glass-detail] .ant-table tr:hover {
+  --pinned-tint: var(--fh-card-hover);
+  --pinned-fallback: var(--fh-highlight-bg);
+}
+:root[data-fh-glass-detail] .ant-table :is(.ant-table-fix-start-shadow-show .ant-table-cell-fix-start,
+  .ant-table-fix-end-shadow-show .ant-table-cell-fix-end) {
+  background-color: var(--pinned-fallback, var(--fh-surface-soft));
+  /* Keep the heading opaque so adjacent sort icons can't bleed through. */
+  &:is(th) { background-color: color-mix(in srgb, var(--fh-text) 10%, var(--fh-surface)); }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    @media not (prefers-reduced-transparency: reduce) {
+      &:is(td) {
+        background-color: var(--pinned-tint, var(--detail-tile));
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+      }
+    }
+  }
+}
+:root[data-fh-glass-detail] .ant-table-thead > tr > th[aria-sort] {
+  color: var(--fh-text);
+  font-weight: 650;
+}
+:root[data-fh-glass-detail] .ant-table-column-sorter .active { color: var(--fh-accent); }
 :root[data-fh-detail] :is(.dc-filters .dc-filter,.dc-navigation .fh-tabs__trigger,.docker-scope-nav button):focus-visible {
   outline: 2px solid var(--fh-accent);
   outline-offset: -2px;
