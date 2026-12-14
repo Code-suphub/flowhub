@@ -17,7 +17,12 @@ test('compact demo switches, configures favorites and returns without native cal
   s.w.document.querySelector('.compact-action-menu').dispatchEvent(new s.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await wait(()=>!s.w.document.querySelector('.compact-action-menu'));
   s.w.document.getElementById('expandCanvas').click();await wait(()=>s.w.document.querySelectorAll('.canvas-demo-card').length===3);
   s.w.document.getElementById('canvasMore').click();await wait(()=>s.button('紧凑状态条'));s.button('紧凑状态条').click();await wait(()=>s.w.document.querySelector('.canvas-compact-settings'));
-  const checkbox=s.w.document.querySelector('[role=checkbox]');checkbox.click();await wait(()=>checkbox.getAttribute('aria-checked')==='false');s.button('保存').click();await wait(()=>!s.w.document.querySelector('.canvas-compact-settings'));
+  const count=()=>s.w.document.querySelector('.compact-choice-heading [role=status]').textContent;
+  assert.equal(count(),'已选 3 项');
+  const checkbox=s.w.document.querySelector('[role=checkbox]');checkbox.click();await wait(()=>checkbox.getAttribute('aria-checked')==='false');
+  assert.equal(count(),'已选 2 项');
+  assert.equal(checkbox.closest('.compact-option').dataset.selected,'false');
+  s.button('保存').click();await wait(()=>!s.w.document.querySelector('.canvas-compact-settings'));
   s.w.document.getElementById('collapseCanvas').click();await wait(()=>s.w.document.querySelectorAll('.compact-favorite').length===2);
   assert.equal(s.w.localStorage.getItem('flowhub-canvas-preview'),before);assert.equal(requests,0);assert.equal(s.calls.length,0);assert.equal(s.w.document.querySelectorAll('iframe').length,0);
 });

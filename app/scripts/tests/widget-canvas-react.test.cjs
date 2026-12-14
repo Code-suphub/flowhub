@@ -116,7 +116,7 @@ test('empty canvas explains how to add a component and opens the editor', async 
   assert.match(s.w.document.querySelector('.canvas-blank').textContent, /添加内置组件或已安装插件提供的组件/);
   s.button('添加第一个组件').click();
   await wait(() => s.w.document.getElementById('widgetForm'));
-  assert.ok(s.w.document.querySelector('.fh-dialog.canvas-editor-dialog'));
+  assert.ok(s.w.document.querySelector('.fh-dialog.canvas-editor-dialog.canvas-simple-editor'));
   const css = fs.readFileSync(path.join(app, 'src/canvas/canvas.css'), 'utf8');
   assert.match(css, /\.fh-dialog\.canvas-editor-dialog\s*\{[^}]*height:\s*min\(/);
   assert.match(css, /\.canvas-editor-dialog #widgetForm\s*\{[^}]*overflow-y:\s*auto/);
@@ -613,6 +613,8 @@ test('pin, board create/rename/switch/delete and native drag/close persist corre
   s.w.document.getElementById('closeSurface').click();
   assert.ok(s.calls.some(call => call.action === 'drag')); assert.ok(s.calls.some(call => call.action === 'close'));
   await more(s); s.button('新建布局').click(); await wait(() => s.w.document.getElementById('boardName'));
+  assert.equal(s.w.document.getElementById('boardName').labels[0].textContent, '布局名称');
+  assert.equal(s.w.document.querySelector('#nameForm [type=submit]').disabled, true);
   s.input(s.w.document.getElementById('boardName'), '工作'); s.submit('nameForm');
   await wait(() => s.calls.filter(call => call.action === 'save').at(-1)?.payload.boards.length === 2);
   await more(s); s.button('重命名布局').click(); await wait(() => s.w.document.getElementById('boardName'));
@@ -621,6 +623,7 @@ test('pin, board create/rename/switch/delete and native drag/close persist corre
   s.w.document.getElementById('boards').click(); await wait(() => s.w.document.querySelector('[role=option]'));
   [...s.w.document.querySelectorAll('[role=option]')].find(node => node.textContent === '默认布局').click(); await ready(s);
   await more(s); s.w.document.getElementById('removeBoard').click(); await wait(() => s.w.document.getElementById('confirmDelete'));
+  assert.match(s.w.document.querySelector('.canvas-board-dialog p').textContent, /默认布局.*1 个组件/);
   s.w.document.getElementById('confirmDelete').click(); await wait(() => s.calls.filter(call => call.action === 'save').at(-1)?.payload.boards.length === 1);
   assert.equal(s.calls.filter(call => call.action === 'save').at(-1).payload.boards[0].title, '新工作');
 });

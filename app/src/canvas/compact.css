@@ -23,11 +23,27 @@ body.canvas-compact-mode:has(#canvas-root) { padding: 4px; overflow: hidden; }
 .compact-refresh-error { max-width: 90px; font-size: var(--fh-size-micro); line-height: 14px; color: var(--fh-danger); }
 .canvas-compact-bar .compact-retry { height: 28px; flex-shrink: 0; padding: 3px 6px; font-size: var(--fh-size-caption); }
 .compact-notice { margin: 0; font-size: var(--fh-size-micro); line-height: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.canvas-compact-settings .compact-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; }
-.canvas-compact-settings p { font-size: var(--fh-size-body); color: var(--fh-muted); }
-.compact-choice-list { margin: 12px 0; }
-.compact-choice-list h3 { font-size: var(--fh-size-body); margin: 10px 0 2px; font-weight: 500; }
-.compact-settings-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.fh-dialog.canvas-compact-settings { height: auto; grid-template-rows: auto minmax(0, 1fr) auto; }
+.canvas-compact-settings .fh-dialog-body { scrollbar-gutter: auto; }
+.canvas-compact-settings .compact-option, .compact-choice-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere;
+}
+.canvas-compact-settings .compact-option { cursor: pointer; border-radius: 9px; min-height: 36px; padding: 7px 10px; }
+.canvas-compact-settings .compact-enable { background: var(--fh-card-rest); font-weight: 600; padding-block: 10px; }
+.canvas-compact-settings :is(small, p, h3, [role="status"]) {
+  font-size: var(--fh-size-caption); font-weight: 400; color: var(--fh-muted); margin: 0;
+}
+.canvas-compact-settings small { display: block; margin-top: 3px; }
+.compact-choice-list { margin: 16px 0 12px; }
+.canvas-compact-settings .compact-choice-list h3 { margin: 11px 0 5px; overflow-wrap: anywhere; }
+.compact-choice-list p { padding: 4px 10px; }
+.compact-choice-list .compact-option + .compact-option { margin-top: 2px; }
+.compact-choice-list .compact-option:hover { background: var(--fh-card-hover); }
+.compact-choice-list .compact-option[data-selected="true"] { background: var(--fh-card-pressed); font-weight: 600; }
+.compact-choice-list .compact-option:has(:focus-visible) { outline: 2px solid var(--fh-accent); outline-offset: -2px; }
+.canvas-compact-settings .fh-disclosure { font-size: var(--fh-size-caption); color: var(--fh-muted); }
+.canvas-compact-settings .fh-disclosure summary { cursor: pointer; }
+.canvas-compact-settings .fh-disclosure p { margin-top: 6px; }
 .canvas-demo-card { display: grid; gap: 8px; padding: 16px; font-size: var(--fh-size-body); color: var(--fh-muted); }
 .canvas-demo-card strong { font-size: var(--fh-size-title); color: var(--fh-text); }
 .canvas-view-only-compact { position: fixed; top: 8px; right: 8px; z-index: 20; }

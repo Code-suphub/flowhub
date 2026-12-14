@@ -93,16 +93,50 @@ html:has(#canvas-root) { --fh-card-transparency: 75%; }
 .canvas-card.swap-target { outline: 2px solid var(--fh-accent); outline-offset: 2px; }
 .canvas-card.swap-target::after { content: "松开交换位置"; position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--fh-surface) 70%, transparent); color: var(--fh-text); pointer-events: none; z-index: 5; }
 .canvas-blank { padding: 24px; text-align: center; border: 1px dashed var(--fh-border); border-radius: var(--fh-radius-xl); background: var(--fh-surface); }
-body:has(.fh-canvas-app) .fh-dialog { width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); background: var(--fh-surface); color: var(--fh-text); border: 1px solid var(--fh-border); border-radius: var(--fh-radius-lg); padding: 18px; }
+body:has(.fh-canvas-app) .fh-dialog {
+  width: min(348px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+  background: var(--fh-panel-fill); color: var(--fh-text); border: 1px solid var(--fh-panel-edge);
+  border-radius: 16px; padding: 16px; box-shadow: var(--fh-panel-shadow);
+}
+body:has(.fh-canvas-app) .fh-dialog:not(.machine-studio) [data-slot="dialog-header"] {
+  margin: -4px 0 14px; padding-bottom: 11px; border-bottom: 1px solid var(--fh-card-line);
+}
+body:has(.fh-canvas-app) .fh-dialog-close {
+  width: 28px; height: 28px; padding: 0; background: var(--fh-card-rest); border-radius: 50%; color: var(--fh-text);
+}
+body:has(.fh-canvas-app) .fh-dialog-close:hover { background: var(--fh-card-hover); }
+.canvas-board-dialog p { overflow-wrap: anywhere; margin: 0; }
+.canvas-board-dialog #nameForm { gap: 0; }
+.canvas-board-actions, .canvas-editor-dialog:not(.machine-studio) .canvas-editor-actions {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;
+}
+.canvas-board-dialog .canvas-board-actions, .canvas-editor-dialog:not(.machine-studio) .canvas-editor-actions {
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--fh-card-line);
+}
+.canvas-board-actions .fh-button, .canvas-editor-dialog:not(.machine-studio) .canvas-editor-actions .fh-button {
+  min-width: 62px; height: 32px; padding-inline: 13px; border-radius: 9px;
+}
+.canvas-board-actions .fh-button:first-child, .canvas-editor-dialog:not(.machine-studio) .canvas-editor-actions .fh-button:first-child {
+  background: var(--fh-card-rest); color: var(--fh-text);
+}
+.canvas-board-actions .fh-button:first-child:hover, .canvas-editor-dialog:not(.machine-studio) .canvas-editor-actions .fh-button:first-child:hover {
+  background: var(--fh-card-hover);
+}
+.canvas-board-dialog #confirmDelete { color: var(--fh-danger); background: var(--fh-danger-soft); }
+.canvas-board-dialog #confirmDelete:hover { border-color: currentColor; }
 body:has(.fh-canvas-app) .fh-dialog.canvas-editor-dialog { width: min(360px, calc(100vw - 24px)); height: min(600px, calc(100dvh - 24px)); max-height: calc(100dvh - 24px); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; font-size: var(--fh-size-body); }
+body:has(.fh-canvas-app) .fh-dialog.canvas-simple-editor { height: auto; }
 body:has(.fh-canvas-app) .canvas-editor-dialog #widgetForm { min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
+.canvas-editor-dialog:not(.machine-studio) #widgetForm { margin: -3px; padding: 3px; }
+.canvas-editor-dialog:not(.machine-studio) .canvas-editor-fields { grid-template-columns: minmax(0, 1fr); }
+.canvas-editor-dialog:not(.machine-studio) .canvas-editor { height: clamp(230px, calc(100dvh - 330px), 300px); }
 body:has(.fh-canvas-app) .canvas-editor-dialog [data-slot="field-label"] { font-size: var(--fh-size-body); line-height: 20px; }
 .canvas-editor-dialog .canvas-editor-fields { display: grid; grid-template-columns: minmax(112px, .85fr) minmax(0, 1fr); gap: 12px; }
 .canvas-editor-fields > [data-slot="field"]:only-child { grid-column: 1 / -1; }
 .canvas-editor-dialog :is([data-slot="input"], [data-slot="select-trigger"]) { height: 34px; font: inherit; line-height: 20px; border-radius: var(--fh-radius-md); }
 .canvas-editor-actions { padding-top: 14px; }
 body:has(.fh-canvas-app) [data-slot="dialog-overlay"] { background: transparent; backdrop-filter: none; }
-body:has(.fh-canvas-app) .fh-dialog h2 { font-size: var(--fh-size-title); margin: 0; }
+body:has(.fh-canvas-app) .fh-dialog h2 { font-size: var(--fh-size-section); margin: 0; }
 .canvas-editor { display: block; width: 100%; height: 230px; border: 0; }
 body:has(.fh-canvas-app) .fh-dialog.machine-studio {
   width: min(860px, calc(100vw - 24px)); max-width: none;
@@ -114,8 +148,8 @@ body:has(.fh-canvas-app) .fh-dialog.machine-studio {
 .machine-heading > svg { color: var(--fh-accent); }
 .machine-heading .fh-button { color: var(--fh-muted); height: 22px; border-left: 1px solid var(--fh-border); border-radius: 0; font-size: var(--fh-size-caption); font-weight: 400; }
 .machine-heading .fh-button svg { width: 12px; }
-.machine-studio :is(.machine-heading .fh-button, .fh-dialog-close, .canvas-editor-actions button:first-child) { background: transparent; box-shadow: none; }
-.machine-studio :is(.machine-heading .fh-button, .fh-dialog-close, .canvas-editor-actions button:first-child):hover { background: var(--fh-surface-soft); }
+.machine-studio :is(.machine-heading .fh-button, .canvas-editor-actions button:first-child) { background: transparent; box-shadow: none; }
+.machine-studio :is(.machine-heading .fh-button, .canvas-editor-actions button:first-child):hover { background: var(--fh-surface-soft); }
 .machine-heading [aria-expanded=true] svg, .machine-tools [aria-expanded=true] svg { transform: rotate(180deg); }
 body:has(.fh-canvas-app) .machine-studio #widgetForm {
   display: flex; flex-direction: column; gap: 0; overflow: hidden;
@@ -199,8 +233,6 @@ html:has(.fh-canvas-app[data-glass="true"]) :is(.fh-select-popup, .fh-help-popup
   backdrop-filter: var(--fh-panel-blur);
   box-shadow: var(--fh-panel-shadow);
 }
-html:has(.fh-canvas-app[data-glass="true"]) .fh-dialog-close { background: var(--fh-card-rest); border-radius: 50%; }
-html:has(.fh-canvas-app[data-glass="true"]) .fh-dialog-close:hover { background: var(--fh-card-hover); }
 html:has(.fh-canvas-app[data-glass="true"]) .fh-select-popup [data-slot="select-item"][data-selected] {
   background: var(--fh-card-pressed);
 }

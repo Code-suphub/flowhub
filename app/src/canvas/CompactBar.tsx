@@ -26,15 +26,33 @@ export function CompactBar({ layout, sources, presentation, busy, native, demo, 
   </section>;
 }
 
-export function CompactSettings({ layout, presentation, busy, notice, onClose, onSave }: {
-  layout: Layout; presentation: Presentation; busy: boolean; notice: string; onClose(): void; onSave(enabled: boolean, favorites: Favorite[]): void;
+export function CompactSettings({ layout, sources, presentation, busy, notice, onClose, onSave }: {
+  layout: Layout; sources: Source[]; presentation: Presentation; busy: boolean; notice: string; onClose(): void; onSave(enabled: boolean, favorites: Favorite[]): void;
 }) {
   const [enabled, setEnabled] = useState(presentation.enabled), [favorites, setFavorites] = useState<Favorite[]>(() => favoriteCards(layout, presentation.favorites).map(({ boardId, cardId }) => ({ boardId, cardId })));
   return <Dialog title="紧凑状态条" busy={busy} notice={notice} onClose={onClose} className="canvas-compact-settings" fixedHeight
-    footer={<div className="compact-settings-actions"><Button disabled={busy} onClick={onClose}>取消</Button><Button className="primary" disabled={busy} onClick={() => onSave(enabled, favorites)}>{busy ? '保存中…' : '保存'}</Button></div>}>
-    <label className="compact-option"><span>启用紧凑入口</span><Switch label="启用紧凑入口" checked={enabled} disabled={busy} onChange={setEnabled} /></label>
-    <p className="fh-copy-note">启用后可在画布和状态条之间切换。置顶沿用画布设置。</p>
-    <div className="compact-choice-list" role="group" aria-label="选择关注组件">{layout.boards.map(board => <section key={board.id}><h3>{board.title}</h3>{board.cards.map(card => { const favorite = { boardId: board.id, cardId: card.id }, key = favoriteKey(favorite), checked = favorites.some(item => favoriteKey(item) === key); return <label className="compact-option" key={key}><span>{card.title || card.plugin}</span><Checkbox aria-label={`关注${card.title || card.plugin}`} checked={checked} disabled={busy} onCheckedChange={value => setFavorites(current => value === true ? [...current, favorite] : current.filter(item => favoriteKey(item) !== key))} /></label>; })}{!board.cards.length ? <p>此布局暂无组件</p> : null}</section>)}</div>
+    footer={<div className="canvas-board-actions"><Button variant="ghost" disabled={busy} onClick={onClose}>取消</Button><Button className="primary" disabled={busy} onClick={() => onSave(enabled, favorites)}>{busy ? '保存中…' : '保存'}</Button></div>}>
+    <label className="compact-option compact-enable">
+      <span>启用紧凑入口<small id="compact-description">收起画布为状态条，沿用置顶设置。</small></span>
+      <Switch label="启用紧凑入口" aria-describedby="compact-description" checked={enabled} disabled={busy} onChange={setEnabled} />
+    </label>
+    <div className="compact-choice-list" role="group" aria-label="选择关注组件">
+      <div className="compact-choice-heading"><strong>关注组件</strong><span role="status">已选 {favorites.length} 项</span></div>
+      {layout.boards.map(board => <section key={board.id}>
+        <h3>{board.title}</h3>
+        {board.cards.map(card => {
+          const favorite = { boardId: board.id, cardId: card.id }, key = favoriteKey(favorite);
+          const checked = favorites.some(item => favoriteKey(item) === key);
+          const title = card.title || sources.find(source => source.id === card.plugin)?.title || card.plugin;
+          return <label className="compact-option" key={key} data-selected={checked}>
+            <span>{title}</span>
+            <Checkbox aria-label={`关注${title}`} checked={checked} disabled={busy} onCheckedChange={value =>
+              setFavorites(current => value === true ? [...current, favorite] : current.filter(item => favoriteKey(item) !== key))} />
+          </label>;
+        })}
+        {!board.cards.length && <p>此布局暂无组件</p>}
+      </section>)}
+    </div>
     <details className="fh-disclosure"><summary>隐藏后如何恢复</summary><p>隐藏只影响当前窗口。可在设置中选择“打开桌面组件”，重启后仍按常驻设置显示。</p></details>
   </Dialog>;
 }

@@ -64,7 +64,7 @@ function EditorDialog({ overviewVisible, editor, sources, invoke, preview, onClo
       title="组件来源与卡片名称" onClick={() => setFields(!fields)}>{plugin === 'machines' ? '机器监控' : '资源监控'}<ChevronDown /></Button>
   </span> : editor.card ? '编辑组件' : '添加组件';
   return <Dialog title={heading} onClose={onClose} busy={busy} notice={studio ? '' : error}
-    className={studio ? 'canvas-editor-dialog machine-studio' : 'canvas-editor-dialog'}>
+    className={studio ? 'canvas-editor-dialog machine-studio' : source?.widget ? 'canvas-editor-dialog' : 'canvas-editor-dialog canvas-simple-editor'}>
     <form id="widgetForm" className="grid gap-3" onSubmit={async event => {
       event.preventDefault(); const current = handle.current;
       if (saving.current || !canSave) return;
@@ -96,7 +96,8 @@ function EditorDialog({ overviewVisible, editor, sources, invoke, preview, onClo
         {error && <span role="alert">{error}</span>}
         <Button onClick={onClose} disabled={busy}>取消</Button>
       </>}
-      <Button type="submit" form="widgetForm" className={studio ? 'machine-save' : 'primary w-full'} disabled={!canSave || busy}>{busy ? '保存中…' : studio ? '保存' : editor.card ? '保存修改' : '添加到画布'}</Button>
+      {!studio && <Button variant="ghost" disabled={busy} onClick={onClose}>取消</Button>}
+      <Button type="submit" form="widgetForm" className={studio ? 'machine-save' : 'primary'} disabled={!canSave || busy}>{busy ? '保存中…' : studio ? '保存' : editor.card ? '保存修改' : '添加到画布'}</Button>
     </div> : null}
   </Dialog>;
 }
@@ -722,13 +723,34 @@ export function Canvas() {
       });
       setEditor(null);
     }} /> : null}
-    {naming ? <Dialog title={naming === 'new' ? '新建布局' : '重命名布局'} busy={false} onClose={() => setNaming(null)}><form className="grid gap-3" id="nameForm" onSubmit={event => {
+    {naming ? <Dialog className="canvas-board-dialog" title={naming === 'new' ? '新建布局' : '重命名布局'} busy={false} onClose={() => setNaming(null)}><form className="grid gap-3" id="nameForm" onSubmit={event => {
       event.preventDefault(); const title = name.trim(); if (!title) return;
       if (naming === 'new' && layoutRef.current.boards.length >= 12) return;
       commit(draft => { if (naming === 'new') { const id = crypto.randomUUID(); draft.boards.push({ id, title, cards: [] }); draft.active = id; } else draft.boards.find(board => board.id === draft.active)!.title = title; }); setNaming(null);
-    }}><Input id="boardName" aria-label="布局名称" autoFocus required maxLength={40} value={name} onChange={event => setName(event.target.value)} /><div className="flex gap-2"><Button onClick={() => setNaming(null)}>取消</Button><Button type="submit" className="primary">保存</Button></div></form></Dialog> : null}
-    {deleting ? <Dialog title="删除此布局？" busy={false} onClose={() => setDeleting(false)}><p>其中的卡片布局会被移除，插件配置不受影响。</p><div className="flex gap-2"><Button onClick={() => setDeleting(false)}>取消</Button><Button id="confirmDelete" onClick={() => { if (layoutRef.current.boards.length > 1) commit(draft => { draft.boards = draft.boards.filter(board => board.id !== draft.active); draft.active = draft.boards[0].id; }); setDeleting(false); }}>删除布局</Button></div></Dialog> : null}
+    }}>
+      <Field>
+        <FieldLabel htmlFor="boardName">布局名称</FieldLabel>
+        <Input id="boardName" autoFocus required maxLength={40} placeholder="输入布局名称" value={name} onChange={event => setName(event.target.value)} />
+      </Field>
+      <div className="canvas-board-actions">
+        <Button variant="ghost" onClick={() => setNaming(null)}>取消</Button>
+        <Button type="submit" className="primary" disabled={!name.trim()}>保存</Button>
+      </div>
+    </form></Dialog> : null}
+    {deleting ? <Dialog className="canvas-board-dialog" title="删除此布局？" busy={false} onClose={() => setDeleting(false)}>
+      <p>将移除「<strong>{board.title}</strong>」及其中的 {board.cards.length} 个组件。<br />插件配置会保留。</p>
+      <div className="canvas-board-actions">
+        <Button variant="ghost" onClick={() => setDeleting(false)}>取消</Button>
+        <Button id="confirmDelete" variant="destructive" onClick={() => {
+          if (layoutRef.current.boards.length > 1) commit(draft => {
+            draft.boards = draft.boards.filter(board => board.id !== draft.active);
+            draft.active = draft.boards[0].id;
+          });
+          setDeleting(false);
+        }}>删除布局</Button>
+      </div>
+    </Dialog> : null}
     </>}
-    {compactSettings ? <CompactSettings layout={layout} presentation={presentation} busy={compactBusy} notice={compactError} onClose={() => setCompactSettings(false)} onSave={(enabled, favorites) => { void changeCompact('configureCompact', { enabled, favorites }).then(saved => { if (saved) setCompactSettings(false); }); }} /> : null}
+    {compactSettings ? <CompactSettings layout={layout} sources={sources} presentation={presentation} busy={compactBusy} notice={compactError} onClose={() => setCompactSettings(false)} onSave={(enabled, favorites) => { void changeCompact('configureCompact', { enabled, favorites }).then(saved => { if (saved) setCompactSettings(false); }); }} /> : null}
   </div>;
 }
