@@ -152,6 +152,7 @@ test('machine settings use a wide frame and only resize the saved card on explic
 });
 
 test('built-in local overview saves as a desktop card and keeps actions available when only the layout is locked', async t => {
+  let autoHide = false;
   const builtin = { id: 'builtin:local-overview', title: '本机概览', builtin: 'local-overview' };
   let position = 'bottom', separateSpaces = false, dockDisplay = 0;
   const displays = [
@@ -160,10 +161,10 @@ test('built-in local overview saves as a desktop card and keeps actions availabl
   ];
   const s = setup(t, { sources: [builtin, source], invoke: (command, args) => {
     if (command !== 'local_overview_api') return;
-    if (args.action === 'desktop') return { displays, separateSpaces, dock: { position }, dockDisplay };
+    if (args.action === 'desktop') return { displays, separateSpaces, dock: { position, autoHide }, dockDisplay };
     if (args.action === 'resources') return { history: true, system: { cpuUsage: 12.5 } };
     if (args.action === 'moveDock') { dockDisplay = displays.findIndex(display => display.id === args.displayId); return null; }
-    if (args.action === 'setDock') { position = args.position; return {}; }
+    if (args.action === 'setDock') { position = args.position ?? position; autoHide = args.autoHide ?? autoHide; return {}; }
   } });
   await ready(s);
   s.w.document.getElementById('add').click();
@@ -189,6 +190,11 @@ test('built-in local overview saves as a desktop card and keeps actions availabl
   const currentScreen = () => overview().querySelector('.local-display-target[aria-pressed="true"]');
   const targetScreen = () => overview().querySelector('.local-display-target[aria-label="将 Dock 移到 内建显示器"]');
   assert.equal(overview().querySelector('.local-display-map-tiles').dataset.arranged, 'true');
+  assert.equal(overview().querySelector('.local-display-map').dataset.stacked, 'true');
+  assert.equal(overview().querySelector('.local-display-map-tiles').style.getPropertyValue('--map-ratio'), String(1920 / 2062));
+  assert.equal(currentScreen().parentElement.style.getPropertyValue('--screen-ratio'), String(1920 / 1080));
+  assert.equal(targetScreen().parentElement.style.getPropertyValue('--screen-ratio'), String(1512 / 982));
+  assert.equal(currentScreen().querySelector('.local-display-status').textContent, '当前 Dock');
   assert.equal(currentScreen().dataset.dockEdge, 'bottom');
   assert.ok(!overview().querySelector('[role="combobox"]'));
   dockTrigger().click();
@@ -198,6 +204,13 @@ test('built-in local overview saves as a desktop card and keeps actions availabl
     command: 'local_overview_api', action: 'setDock', position: 'left', boardId: 'default', cardId: savedCard.id,
   });
   assert.ok(targetScreen().disabled);
+  const toggleHide = () => overview().querySelector('.local-auto-hide [role=switch]');
+  toggleHide().click();
+  await wait(() => toggleHide().getAttribute('aria-checked') === 'true' && !toggleHide().disabled);
+  assert.equal(currentScreen().dataset.dockEdge, 'left');
+  assert.equal(s.calls.find(call => call.autoHide)?.cardId, savedCard.id);
+  overview().querySelector('h2').click();
+  await wait(() => s.calls.some(call => call.action === 'open' && call.cardId === savedCard.id));
   targetScreen().click();
   assert.equal(s.calls.some(call => call.action === 'moveDock'), false);
   assert.match(overview().textContent, /需开启「显示器具有单独的空间」并重新登录/);
@@ -210,13 +223,15 @@ test('built-in local overview saves as a desktop card and keeps actions availabl
     command: 'local_overview_api', action: 'moveDock', displayId: 2, boardId: 'default', cardId: savedCard.id,
   });
   const history = () => overview().querySelector('button[aria-label="查看整机 CPU历史曲线"]');
-  history().click();
+  assert.equal(history().querySelector('.local-metric-label').textContent, '整机 CPU');
+  history().querySelector('.local-metric-label').click();
   await wait(() => s.calls.some(call => call.action === 'history'));
   assert.deepEqual(s.calls.find(call => call.action === 'history'), {
     command: 'local_overview_api', action: 'history', metric: 'cpu', boardId: 'default', cardId: savedCard.id,
   });
   s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-view-only', { detail: true }));
   await wait(() => dockTrigger().disabled && s.button('移到另一屏').disabled && history().disabled);
+  assert.equal(toggleHide().getAttribute('aria-disabled'), 'true');
   assert.equal(currentScreen().getAttribute('aria-label'), '当前 Dock：内建显示器');
 });
 

@@ -9,7 +9,7 @@ import { defaultTransparency, validTransparency } from '../canvas/glass';
 type Material = { enabled: boolean; transparency: number };
 type Context = { plugin: string; url: string; context: Record<string, unknown>; revision?: number; contentRevision?: number; returnToOverview?: boolean; material?: Material };
 type FrameHandle = { dispose(): void; setGlass(enabled: boolean): void; updateContext(context: Record<string, unknown>): void };
-interface FrameBridge { mount(frame: HTMLIFrameElement, options: { detail: true; url: string; context: Record<string, unknown>; rpc: ((params: unknown) => Promise<unknown>) | null; closeDetail?: () => void }): FrameHandle }
+interface FrameBridge { mount(frame: HTMLIFrameElement, options: { detail: true; url: string; context: Record<string, unknown>; rpc: ((params: unknown) => Promise<unknown>) | null; closeDetail?: () => void; navigate?: (action:string,selection?:Record<string,unknown>)=>void }): FrameHandle }
 
 export function PluginDetail() {
   const frame = useRef<HTMLIFrameElement>(null), alive = useRef(true), actionPending = useRef(false);
@@ -104,6 +104,11 @@ export function PluginDetail() {
           const node = frame.current;
           if (!node) return;
           bridge = host.mount(node, { detail: true, url: data.url, context:frameContext, rpc: available ? params => invoke('plugin_widget_rpc', { id: data.plugin, params }) : null,
+            navigate:available && data.plugin==='resource-monitor' ? (action,selection)=>{
+              if(action!=='detail'||typeof selection?.groupId!=='string'||!selection.groupId.startsWith('system:'))return;
+              void invoke('plugin_canvas_api',{action:'switchHistory',payload:{groupId:selection.groupId}})
+                .catch(error=>{if(active)setNotice(String(error));});
+            }:undefined,
             closeDetail:available?()=>void leave(true):undefined });
           currentBridge.current = bridge;
           bridge.setGlass?.(glassActive.current);

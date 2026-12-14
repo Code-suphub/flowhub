@@ -18,6 +18,7 @@
     "dev:web": "vite --config vite.config.mjs",
     "predev:widgets": "pnpm run build:ui",
     "dev:widgets": "node scripts/dev/widget-studio.mjs",
+    "dev:monitor": "node scripts/dev/monitor/build.mjs",
     "dev:machines": "pnpm --dir \"${FLOWHUB_PLUGINS_DIR:-../plugins}/plugins/machines\" run dev",
     "cli": "node scripts/dev/flowhub-cli.mjs",
     "cli:ui": "node scripts/dev/flowhub-ui-test.mjs",

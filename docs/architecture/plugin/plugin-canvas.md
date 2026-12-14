@@ -46,6 +46,10 @@ macOS 完整画布移动时在主线程读取 AppKit 窗口左上角，保存为
 
 ### 桌面组件设计审核
 
+本机概览与资源监控使用独立的浏览器入口。在主程序 `app` 和插件 `plugins/resource-monitor` 分别安装依赖后，在 `app` 运行 `FLOWHUB_PLUGINS_DIR=/path/to/flowhub-plugins npm run dev:monitor`。打开 <http://127.0.0.1:5279/?design=A>，可切换 A 桌面双卡、B 趋势工作台、C 紧凑控制台。修改源码后重启该命令并刷新页面。
+
+入口直接导入正式组件。Dock、应用和服务状态、历史数据及配置使用内存适配器，刷新或重置即可还原。生产包不加载此入口。浏览器不验证系统授权、窗口层级、真实采样或实际进程变更。
+
 在插件仓库的 `plugins/machines` 下执行 `pnpm run build`，再进入主程序仓库的 `app` 目录，执行 `FLOWHUB_PLUGINS_DIR=/path/to/flowhub-plugins npm run dev:widgets`。打开 <http://127.0.0.1:5278/>，使用 `?reset=1` 重置预览布局。点击卡片可进入详情，检查正常、认证失效和采样过期三种状态。
 
 审核页直接加载正式画布、详情窗口和插件构建产物，数据来自本地模拟快照，不连接真实机器。修改宿主组件时可另开终端运行 `pnpm run dev:ui`，修改机器组件后运行 `pnpm run build:react`，刷新页面查看。审核通过后沿用相同组件，在 macOS 上核验真实数据、窗口材质和圆角遮罩。浏览器的壁纸和模糊仅用于预览。

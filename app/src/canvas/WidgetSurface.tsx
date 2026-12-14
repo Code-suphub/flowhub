@@ -2,9 +2,9 @@ import { useEffect, useRef } from 'react';
 import { cardConfig, host, surfaceUrl, type Card, type Config, type FrameHandle, type Invoke, type Source } from './model';
 import type { useCanvasActivity } from './useCanvasActivity';
 
-export function WidgetSurface({ source, card, kind, invoke, preview, inactive = false, glass = false, activity, onNavigate, onEditor, onConfigure }: {
+export function WidgetSurface({ overviewVisible, source, card, kind, invoke, preview, inactive = false, glass = false, activity, onNavigate, onEditor, onConfigure }: {
   source: Source; card?: Card; kind: 'card' | 'editor'; invoke?: Invoke; preview: string | null;
-  inactive?: boolean;
+  inactive?: boolean; overviewVisible?: boolean;
   glass?: boolean;
   activity?: Pick<ReturnType<typeof useCanvasActivity>, 'isActive' | 'subscribe'>;
   onNavigate?: (action: string, selection?: Config) => void;
@@ -13,6 +13,7 @@ export function WidgetSurface({ source, card, kind, invoke, preview, inactive = 
 }) {
   const frame = useRef<HTMLIFrameElement>(null), bridge = useRef<FrameHandle | null>(null);
   const canSaveConfig = kind === 'card' && !!invoke && !!onConfigure && !inactive;
+  const paired = source.id === 'resource-monitor' && overviewVisible === true;
   const latest = useRef({ source, card, onNavigate, onEditor, onConfigure, canSaveConfig });
   latest.current = { source, card, onNavigate, onEditor, onConfigure, canSaveConfig };
   const path = source.widget![kind], revision = JSON.stringify(source.lastLoadedAt);
@@ -22,7 +23,7 @@ export function WidgetSurface({ source, card, kind, invoke, preview, inactive = 
     const handle = host().FlowHubWidgetFrame.mount(node, {
       url: surfaceUrl(current.source, kind, !!invoke, preview),
       persistent: kind === 'card', active: activity?.isActive() ?? true,
-      context: { config: cardConfig(current.card), title: current.card?.title || '', snapshot: current.source.snapshot, preview: !invoke, canSaveConfig: current.canSaveConfig,
+      context: { ...(paired ? { overviewVisible:true } : {}), config: cardConfig(current.card), title: current.card?.title || '', snapshot: current.source.snapshot, preview: !invoke, canSaveConfig: current.canSaveConfig,
         ...(kind === 'editor' && current.card?.width && current.card.height ? { cardSize: { width: current.card.width, height: current.card.height } } : {}) },
       rpc: invoke ? async params => {
         if (params.action !== 'configureCard') return invoke('plugin_widget_rpc', { id: source.id, params });
@@ -34,7 +35,7 @@ export function WidgetSurface({ source, card, kind, invoke, preview, inactive = 
         return { saved: true };
       } : null,
       navigate: kind === 'card' ? (action, selection) => latest.current.onNavigate?.(action, selection) : null,
-      resize: kind === 'editor' && source.id !== 'machines' ? height => { node.style.height = `${height}px`; } : undefined,
+      resize: kind === 'editor' && !['machines','resource-monitor'].includes(source.id) ? height => { node.style.height = `${height}px`; } : undefined,
     });
     bridge.current = handle;
     const unsubscribe = activity?.subscribe(active => handle.setActive(active));
@@ -56,7 +57,7 @@ export function WidgetSurface({ source, card, kind, invoke, preview, inactive = 
   }, [glass, source.id, path, revision, kind, invoke, preview, activity?.isActive, activity?.subscribe]);
   // An editor owns its in-progress draft. A resume cache refresh must not send
   // it another init that could replace form state; source/version changes remount.
-  useEffect(() => { if (kind === 'card') bridge.current?.updateContext({ config: cardConfig(card), title: card?.title || '', snapshot: source.snapshot, preview: !invoke, canSaveConfig }); }, [kind, card, source.snapshot, invoke, canSaveConfig]);
+  useEffect(() => { if (kind === 'card') bridge.current?.updateContext({ ...(paired ? { overviewVisible:true } : {}), config: cardConfig(card), title: card?.title || '', snapshot: source.snapshot, preview: !invoke, canSaveConfig }); }, [kind, card, source.snapshot, invoke, canSaveConfig, paired]);
   return <iframe ref={frame} id={kind === 'editor' ? 'widgetEditor' : undefined} className={kind === 'card' ? 'widget-content' : 'canvas-editor'}
     title={kind === 'editor' ? '插件组件配置' : card?.title || source.title} sandbox="allow-scripts" tabIndex={!inactive && (kind === 'editor' || source.widget?.interactive) ? 0 : -1} />;
 }

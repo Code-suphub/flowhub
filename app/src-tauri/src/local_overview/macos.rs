@@ -3,7 +3,7 @@ use objc2_app_kit::{NSRunningApplication, NSScreen};
 use objc2_core_foundation::{
     kCFPreferencesAnyHost, kCFPreferencesCurrentUser, CFPreferencesAppSynchronize,
     CFPreferencesAppValueIsForced, CFPreferencesCopyAppValue, CFPreferencesCopyValue,
-    CFPreferencesGetAppBooleanValue, CFPreferencesSetValue, CFPreferencesSynchronize, CFString,
+    CFBoolean, CFPreferencesGetAppBooleanValue, CFPreferencesSetValue, CFPreferencesSynchronize, CFString,
 };
 use objc2_foundation::{NSRect, NSString};
 use serde::Serialize;
@@ -65,6 +65,7 @@ struct Dock {
     position: Position,
     managed: bool,
     auto_hide: bool,
+    auto_hide_managed: bool,
 }
 
 fn preference_flag(domain: &CFString, key: &str) -> bool {
@@ -90,6 +91,8 @@ fn read_dock(domain: &CFString, key: &CFString) -> Result<Dock, String> {
         managed: preference_flag(domain, "position-immutable")
             || CFPreferencesAppValueIsForced(key, domain),
         auto_hide: preference_flag(domain, "autohide"),
+        auto_hide_managed: preference_flag(domain, "autohide-immutable")
+            || CFPreferencesAppValueIsForced(&CFString::from_str("autohide"), domain),
     })
 }
 
@@ -257,33 +260,43 @@ fn dock_process() -> Option<(i32, u64, u64)> {
     })
 }
 
-pub(super) fn set_dock(position: &str) -> Result<Value, String> {
-    let position = Position::parse(position)?;
-    let _writer = WRITING.try_lock().map_err(|_| "正在切换 Dock 位置")?;
-    let domain = CFString::from_str(DOCK_ID);
-    let key = CFString::from_str("orientation");
-    let current = read_dock(&domain, &key)?;
-    if current.managed {
-        return Err("Dock 位置由系统策略管理".into());
+pub(super) fn set_dock(position: Option<&str>, auto_hide: Option<bool>) -> Result<Value, String> {
+    let position = position.map(Position::parse).transpose()?;
+    if position.is_some() == auto_hide.is_some() {
+        return Err("一次只能修改一项 Dock 设置".into());
     }
-    if current.position == position {
+    let _writer = WRITING.try_lock().map_err(|_| "正在更新 Dock 设置")?;
+    let domain = CFString::from_str(DOCK_ID);
+    let orientation = CFString::from_str("orientation");
+    let current = read_dock(&domain, &orientation)?;
+    let managed = |d: &Dock| if position.is_some() { d.managed } else { d.auto_hide_managed };
+    let matches = |d: &Dock| position == Some(d.position) || auto_hide == Some(d.auto_hide);
+    if managed(&current) {
+        return Err("此项 Dock 设置由系统策略管理".into());
+    }
+    if matches(&current) {
         return Ok(json!({}));
     }
     if unsafe { libc::geteuid() } == 0 {
         return Err("请从自己的 macOS 桌面会话切换 Dock 位置".into());
     }
     let dock = dock_process().ok_or("当前桌面会话中未找到 Dock")?;
-    let value = CFString::from_str(position.as_str());
+    let key = CFString::from_str(if position.is_some() { "orientation" } else { "autohide" });
     let (user, host) = unsafe { (kCFPreferencesCurrentUser, kCFPreferencesAnyHost) };
     let previous = CFPreferencesCopyValue(&key, &domain, user, host);
-    unsafe { CFPreferencesSetValue(&key, Some(&value), &domain, user, host) };
+    if let Some(value) = auto_hide {
+        unsafe { CFPreferencesSetValue(&key, Some(CFBoolean::new(value)), &domain, user, host) };
+    } else if let Some(position) = position {
+        let value = CFString::from_str(position.as_str());
+        unsafe { CFPreferencesSetValue(&key, Some(&value), &domain, user, host) };
+    }
     let result = (|| {
         if !CFPreferencesSynchronize(&domain, user, host) {
-            return Err("无法保存 Dock 位置");
+            return Err("无法保存 Dock 设置");
         }
-        let saved = read_dock(&domain, &key).map_err(|_| "无法确认 Dock 位置")?;
-        if saved.position != position || saved.managed {
-            return Err("macOS 未接受所选 Dock 位置");
+        let saved = read_dock(&domain, &orientation).map_err(|_| "无法确认 Dock 设置")?;
+        if !matches(&saved) || managed(&saved) {
+            return Err("macOS 未接受所选 Dock 设置");
         }
         if dock_process() != Some(dock) || unsafe { libc::kill(dock.0, libc::SIGTERM) } != 0 {
             return Err("无法重新载入 Dock");
@@ -293,7 +306,7 @@ pub(super) fn set_dock(position: &str) -> Result<Value, String> {
     if let Err(error) = result {
         unsafe { CFPreferencesSetValue(&key, previous.as_deref(), &domain, user, host) };
         if !CFPreferencesSynchronize(&domain, user, host) {
-            return Err(format!("{error}，恢复原位置失败，请在系统设置核对"));
+            return Err(format!("{error}，恢复原设置失败，请在系统设置核对"));
         }
         return Err(error.into());
     }
@@ -304,7 +317,7 @@ pub(super) fn set_dock(position: &str) -> Result<Value, String> {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    Ok(json!({"warning":"位置已保存，尚未确认 Dock 已重新载入。"}))
+    Ok(json!({"warning":"设置已保存，尚未确认 Dock 已重新载入。"}))
 }
 
 #[cfg(test)]
@@ -328,6 +341,7 @@ mod tests {
             position: Position::Bottom,
             managed: false,
             auto_hide: false,
+            auto_hide_managed: false,
         };
         assert_eq!(dock_display(&dock, displays), Some(1));
         assert_eq!(

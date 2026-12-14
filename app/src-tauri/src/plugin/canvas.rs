@@ -362,6 +362,23 @@ fn sync_detail_material(app: &tauri::AppHandle) {
 
 #[tauri::command]
 pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,action:String,payload:Value)->Result<Value,String>{
+    if action=="switchHistory" {
+        let state=app.state::<State>();
+        let mut request=state.details.lock().unwrap().get(window.label())?.request.clone();
+        let title=|id:&str| match id {
+            "system:cpu"=>Some("整机 CPU"),"system:memory"=>Some("物理内存"),
+            "system:swap"=>Some("交换空间"),"system:startup-disk"=>Some("启动盘"),_=>None,
+        };
+        if request.plugin!="resource-monitor" || request.config["selection"]["groupId"].as_str().and_then(title).is_none() {
+            return Err("仅整机历史详情可切换指标".into());
+        }
+        let id=payload["groupId"].as_str().ok_or("整机历史指标无效")?;
+        request.title=title(id).ok_or("整机历史指标无效")?.into();
+        request.config["selection"]=json!({"groupId":id});
+        request.validate(&state.layout.lock().unwrap())?;
+        open_detail(app,request).await?;
+        return Ok(Value::Null);
+    }
     if action=="detailContext" {
         let state=app.state::<State>();
         let entry=state.details.lock().unwrap().get(window.label())?.clone();

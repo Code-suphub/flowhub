@@ -186,6 +186,28 @@ impl Runtime {
             Some((manifest.id,manifest.name))
         }).collect()
     }
+    /// Only aggregate machine readings may leave the plugin through this bridge.
+    pub(crate) async fn overview_trends(&self)->Result<Value,String> {
+        let plugin=self.get("resource-monitor")?;
+        if !plugin.manifest.status_surface || !plugin.manifest.permissions.iter().any(|p|p=="system-process-monitor"){
+            return Err("整机资源历史不可用".into());
+        }
+        let session=self.session("resource-monitor").await?;
+        let mut output=json!({});
+        for (name,id) in [("system","system:cpu"),("disk","system:startup-disk")] {
+            let response=session.call("resource_history".into(),json!({"groupId":id,"recent":true})).await?;
+            if response["groupId"]!=id {return Err("整机采样范围无效".into());}
+            let points=response["points"].as_array().ok_or("整机采样格式无效")?;
+            output[name]=Value::Array(points.iter().skip(points.len().saturating_sub(121)).map(|p|{
+                let mut point=json!({});
+                for key in ["at","cpu","memoryUsed","swapUsed","diskUsed"] {
+                    if p[key].is_number(){point[key]=p[key].clone();}
+                }
+                point
+            }).collect());
+        }
+        Ok(output)
+    }
     pub(crate) async fn status_snapshot(&self,id:&str)->Result<Value,String> {
         if !self.get(id)?.manifest.status_surface {return Err("插件未提供状态组件".into());}
         self.session(id).await?.call("status_snapshot".into(),json!({})).await

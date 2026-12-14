@@ -20,7 +20,7 @@ pub(crate) fn open(app: &AppHandle) -> Result<(), String> {
     }
     WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("local-overview.html".into()))
         .title("FlowHub · 本机概览")
-        .inner_size(680., 560.)
+        .inner_size(820., 600.)
         .min_inner_size(360., 320.)
         .center()
         .build()
@@ -53,6 +53,7 @@ pub(crate) async fn local_overview_api(
     app: AppHandle,
     action: String,
     position: Option<String>,
+    auto_hide: Option<bool>,
     display_id: Option<u32>,
     metric: Option<String>,
     board_id: Option<String>,
@@ -64,7 +65,7 @@ pub(crate) async fn local_overview_api(
     }
     let canvas_source = match window.label() {
         WINDOW => None,
-        "plugin-canvas" if matches!(action.as_str(), "desktop" | "resources") => None,
+        "plugin-canvas" if matches!(action.as_str(), "desktop" | "resources" | "trends") => None,
         "plugin-canvas" => {
             let source = board_id.zip(card_id).ok_or("本机概览组件来源无效")?;
             crate::plugin::canvas::validate_overview_action(&app, &source.0, &source.1)?;
@@ -73,17 +74,20 @@ pub(crate) async fn local_overview_api(
         _ => return Err("本机概览来源无效".into()),
     };
     match action.as_str() {
+        "open" if canvas_source.is_some() => {
+            show(&app).await?;
+            Ok(Value::Null)
+        }
         #[cfg(target_os = "macos")]
         "desktop" => on_main(&app, |_| macos::desktop()).await,
         #[cfg(target_os = "macos")]
         "setDock" => {
-            let position = position.ok_or("Dock 位置无效")?;
-            tauri::async_runtime::spawn_blocking(move || macos::set_dock(&position))
+            tauri::async_runtime::spawn_blocking(move || macos::set_dock(position.as_deref(), auto_hide))
                 .await
                 .map_err(|e| e.to_string())?
         }
         #[cfg(target_os = "macos")]
-        "moveDock" if canvas_source.is_some() => {
+        "moveDock" => {
             let display = display_id.ok_or("请选择目标显示器")?;
             let already_there = on_main(&app, move |_| {
                 if macos::dock_is_on(display)? {
@@ -116,6 +120,7 @@ pub(crate) async fn local_overview_api(
             }
             Err("暂未确认 Dock 已移到所选屏幕。".into())
         }
+        "trends" => app.state::<crate::plugin::runtime::Runtime>().overview_trends().await,
         "resources" => {
             let runtime = app.state::<crate::plugin::runtime::Runtime>();
             let data = runtime.status_snapshot(RESOURCE_MONITOR).await?;

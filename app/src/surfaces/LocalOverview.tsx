@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRightIcon, ChartLineIcon, MonitorIcon } from 'lucide-react';
+import { ArrowUpRightIcon, MonitorIcon } from 'lucide-react';
 import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
 import { Button } from '../shared/ui';
-import { Select } from '../shared/controls';
+import { Select, Switch } from '../shared/controls';
 import { invoke, nativeHost } from '../shared/native';
 import { DockDisplayMap, type DockPosition, type OverviewDisplay } from './DockDisplayMap';
 
@@ -16,7 +16,7 @@ const positions = [
 interface Desktop {
   displays: OverviewDisplay[];
   separateSpaces: boolean;
-  dock: {position: DockPosition; managed: boolean; autoHide: boolean} | null;
+  dock: {position: DockPosition; managed: boolean; autoHide: boolean; autoHideManaged?: boolean} | null;
   dockDisplay: number | null;
   error: string | null;
 }
@@ -32,7 +32,7 @@ interface Resources {
   } | null;
 }
 
-const overview = <T,>(action: string, args?: Record<string, unknown>) => invoke<T>('local_overview_api', {action, ...args});
+const nativeOverview = <T,>(action: string, args?: Record<string, unknown>) => invoke<T>('local_overview_api', {action, ...args});
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 const known = (value: number | undefined): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 function bytes(value?: number) {
@@ -53,17 +53,62 @@ function diskSummary(disk: NonNullable<Resources['system']>['startupDisk']) {
 
 type CanvasCard = { boardId: string; cardId: string; title: string; waitForSave: () => Promise<void> };
 
-export function LocalOverview({ canvas, active = true, readOnly = false }: {
+type Point = {at:number;cpu?:number;memoryUsed?:number;diskUsed?:number;swapUsed?:number};
+type Trends = {system:Point[];disk:Point[]};
+const trendFields = {cpu:'cpu',memory:'memoryUsed',swap:'swapUsed',disk:'diskUsed'} as const;
+function Trend({trends,metric}:{trends?:Trends;metric:string}){
+  const field = trendFields[metric as keyof typeof trendFields];
+  if(!field)return null;
+  const points=trends?.[metric==='disk'?'disk':'system']??[];
+  const values=points.map(point=>point[field]).filter((v):v is number=>typeof v==='number'&&Number.isFinite(v));
+  const min=Math.min(...values),max=Math.max(...values);
+  let previous=0, path='';
+  const end=points.at(-1)?.at??0;
+  for(const point of points){
+    const value=point[field];
+    if(value==null||!Number.isFinite(value)){previous=0;continue;}
+    const x=100-(end-point.at)/72000;
+    const y=max===min?12:21-18*(value-min)/(max-min);
+    path+=(previous&&point.at-previous<=95000?'L':'M')+x.toFixed(2)+','+y.toFixed(2);
+    previous=point.at;
+  }
+  return <svg aria-hidden="true" className="local-trend" data-metric={metric} viewBox="0 0 100 24" preserveAspectRatio="none">
+    <path d={path.includes('L')?path:'M0,12H100'} strokeDasharray={path.includes('L')?undefined:'2 5'} opacity={path.includes('L')?1:.35}
+      stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+  </svg>;
+}
+
+export function LocalOverview({ canvas, active = true, readOnly = false, request }: {
   canvas?: CanvasCard; active?: boolean; readOnly?: boolean;
+  request?: typeof nativeOverview;
 } = {}) {
+  const overview = request ?? nativeOverview;
   const id = useId();
   const Heading = canvas ? 'h2' : 'h1';
   const Container = canvas ? 'div' : 'main';
   const controlsDisabled = readOnly || !active;
   const canvasSource = canvas ? { boardId: canvas.boardId, cardId: canvas.cardId } : undefined;
-  const native = Boolean(nativeHost()?.core?.invoke);
+  const native = Boolean(request || nativeHost()?.core?.invoke);
   const [desktop, setDesktop] = useState<Desktop>();
   const [resources, setResources] = useState<Resources>();
+  const [trends,setTrends] = useState<Trends>();
+  useEffect(()=>{
+    if(!native||!active||!resources?.history)return;
+    let disposed=false, pending=false;
+    const update=async()=>{
+      if(document.hidden||pending)return;
+      pending=true;
+      try{
+        const next=await overview<Trends>('trends');
+        if(!disposed)setTrends(next);
+      }catch{if(!disposed)setTrends(undefined);}
+      finally{pending=false;}
+    };
+    void update();
+    const timer=setInterval(update,60000);
+    document.addEventListener('visibilitychange',update);
+    return ()=>{disposed=true;clearInterval(timer);document.removeEventListener('visibilitychange',update);};
+  },[active,native,overview,resources?.history]);
   const [desktopError, setDesktopError] = useState('');
   const [resourcesError, setResourcesError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -81,7 +126,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false }: {
     ).finally(() => { desktopRead.current = undefined; });
     desktopRead.current = request;
     return request;
-  }, []);
+  }, [overview]);
   const readResources = useCallback(async () => {
     if (resourcesPending.current) return;
     resourcesPending.current = true;
@@ -93,7 +138,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false }: {
     } finally {
       resourcesPending.current = false;
     }
-  }, []);
+  }, [overview]);
   const refresh = useCallback(() => {
     if (native && active && !document.hidden) { void readDesktop(); void readResources(); }
   }, [native, active, readDesktop, readResources]);
@@ -197,6 +242,11 @@ export function LocalOverview({ canvas, active = true, readOnly = false }: {
     (dock?.managed ? 'Dock 停靠位置由系统策略管理' : '');
   const dockLocation = dockScreen?.name || (dock?.autoHide ? '自动隐藏' : dock ? '未定位到显示器' : native && !desktop ? '正在读取…' : '—');
 
+  const autoHideControl = <div className="local-auto-hide"><span>自动隐藏 Dock{dock?.autoHideManaged?' · 由系统管理':''}</span>
+    <Switch label="自动隐藏 Dock" disabled={!native||controlsDisabled||!dock||dock.autoHideManaged||!!dockAction||!!desktopError} checked={!!dock?.autoHide}
+      onChange={autoHide=>void changeDock('setDock',{autoHide})}/></div>;
+  const displayMap = desktop?.displays.length ? <DockDisplayMap displays={desktop.displays} current={dockScreen}
+    position={dock?.position} destinations={destinations} disabled={switchDisabled} onMove={moveDock} /> : null;
   return <Container className={canvas ? 'fh-local-overview local-overview-card' : 'fh-root fh-local-overview'}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <Heading>{canvas?.title || '本机概览'}</Heading>
@@ -206,8 +256,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false }: {
     </header>
     {canvas ? <>
       <section aria-label="桌面与 Dock" className="local-overview-card-dock">
-        {desktop?.displays.length ? <DockDisplayMap displays={desktop.displays} current={dockScreen}
-          position={dock?.position} destinations={destinations} disabled={switchDisabled} onMove={moveDock} /> :
+        {displayMap ??
           <p className="local-display-placeholder fh-muted" role="status">
             {desktopError || (desktop ? '未发现显示器' : native ? '正在读取显示器…' : '浏览器预览')}
           </p>}
@@ -225,27 +274,26 @@ export function LocalOverview({ canvas, active = true, readOnly = false }: {
             onClick={() => moveDock(destinations[0])}>移到另一屏</Button> :
             destinations.length > 1 ? <span className="fh-muted">点选目标屏幕</span> : null}
         </div>
+        {autoHideControl}
         <p className="sr-only" aria-live="polite">Dock 所在屏幕：{dockLocation}</p>
         {!dockScreen && dock ? <p className="fh-muted">Dock {dockLocation}</p> : null}
         {dockStatus || switchHint ? <p className="fh-muted" role="status">{dockStatus || switchHint}</p> : null}
       </section>
       <section aria-label="整机资源" className="local-overview-card-resources">
-        <dl className="local-overview-card-metrics">
+        <div className="local-overview-card-metrics">
           {cardMetrics.map(metric => <div key={metric.id}>
-            <dt>{metric.name}</dt>
-            <dd>
-              <Button size="sm" variant="ghost" className="local-overview-metric-value" disabled={historyDisabled}
-                aria-label={`查看${metric.name}历史曲线`} aria-describedby={id + "-" + metric.id + "-value"}
-                onClick={() => void openResource('history', metric.id)}>
-                <strong id={id + "-" + metric.id + "-value"}>
-                  {metric.value}{metric.unit ? <span className="local-metric-unit"> {metric.unit}</span> : null}
-                </strong>
-                {!historyDisabled ? <ChartLineIcon aria-hidden="true"/> : null}
-              </Button>
+            <Button size="sm" variant="ghost" className="local-overview-metric-value" disabled={historyDisabled}
+              aria-label={`查看${metric.name}历史曲线`} aria-describedby={id + "-" + metric.id + "-value"}
+              onClick={() => void openResource('history', metric.id)}>
+              <span className="local-metric-label">{metric.name}<ArrowUpRightIcon aria-hidden="true" /></span>
+              <strong id={id + "-" + metric.id + "-value"}>
+                {metric.value}{metric.unit ? <span className="local-metric-unit"> {metric.unit}</span> : null}
+              </strong>
+              <Trend trends={trends} metric={metric.id}/>
               {metric.caption ? <small>{metric.caption}</small> : null}
-            </dd>
+            </Button>
           </div>)}
-        </dl>
+        </div>
         <div className="local-overview-card-footer">
           <span>内存压力 <strong className={pressureTone}>{pressure}</strong></span>
           <Button size="xs" variant="ghost" className="local-swap-history" disabled={historyDisabled}
@@ -259,6 +307,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false }: {
     <div className="local-overview-desktop grid gap-3">
       <section aria-labelledby={id + "-displays"} className="local-overview-section">
         <h2 id={id + "-displays"}>显示器</h2>
+        {displayMap}
         {desktop?.displays.length ? <ul className="local-overview-displays">
           {desktop.displays.map((display, index) => <li key={index} className="flex min-w-0 items-start gap-2">
             <MonitorIcon size={16} aria-hidden="true" className="mt-0.5 shrink-0"/>
@@ -281,6 +330,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false }: {
           <Select id={id + "-dock-position"} label="停靠位置" options={positions} value={dock?.position ?? ''}
             valueLabel={dockAction === 'setDock' ? '切换中…' : undefined} disabled={positionDisabled} onChange={setPosition}/>
         </div>
+        {autoHideControl}
         {dockStatus ? <p role="status" className="fh-muted">{dockStatus}</p> : null}
       </section>
     </div>
@@ -294,6 +344,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false }: {
         {overviewMetrics.map(metric => <div key={metric.id}>
           <dt>{metric.name}{metric.hint ? <small>{metric.hint}</small> : null}</dt>
           <dd title={metric.title} className={metric.tone}>{metric.value}</dd>
+          <Trend trends={trends} metric={metric.id}/>
           {metric.id !== 'pressure' ? <Button size="sm" variant="ghost"
             aria-label={`查看${metric.name}历史曲线`} disabled={historyDisabled}
             onClick={() => void openResource('history', metric.id)}>历史曲线</Button> : null}

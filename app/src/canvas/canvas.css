@@ -160,27 +160,17 @@ body:has(.fh-canvas-app) .machine-studio #widgetForm {
   --fh-muted: color-mix(in srgb, var(--fh-text) 62%, var(--fh-control-border));
   --fh-border: color-mix(in srgb, var(--fh-text) 18%, transparent);
 }
-.fh-canvas-app[data-glass="true"] .local-overview-card :is(.local-display-map, .local-display-placeholder, .local-dock-segments) {
+.fh-canvas-app[data-glass="true"] .local-overview-card :is(.local-display-placeholder, .local-dock-segments) {
   background: var(--fh-overview-panel);
   box-shadow: inset 0 1px var(--fh-glass-highlight), inset 0 0 0 1px var(--fh-glass-edge);
 }
-.fh-canvas-app[data-glass="true"] .local-overview-card :is(.local-display-target, .local-dock-segment[aria-pressed="true"]) {
+.fh-canvas-app[data-glass="true"] .local-overview-card .local-dock-segment[aria-pressed="true"] {
   background: var(--fh-overview-control);
   box-shadow: inset 0 1px var(--fh-glass-highlight);
 }
-.fh-canvas-app[data-glass="true"] .local-overview-card :is(.local-display-target[aria-pressed="true"], .local-dock-switch-button) {
+.fh-canvas-app[data-glass="true"] .local-overview-card .local-dock-switch-button {
   background: color-mix(in srgb, var(--fh-accent) 18%, var(--fh-overview-control));
   border-color: var(--fh-accent);
-}
-.fh-canvas-app[data-glass="true"] .local-display-map-tiles[data-arranged="true"] .local-display-tile {
-  container: dock-screen / size;
-}
-@container dock-screen (min-height: 46px) {
-  .local-display-target[aria-pressed="true"] { flex-direction: column; gap: 1px; }
-  .local-display-name { max-width: 100%; }
-}
-@container dock-screen (height < 46px) {
-  .local-display-marker { display: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .fh-canvas-app[data-glass="true"] :is(.canvas-card, .canvas-toolbar) { background: var(--fh-surface); }

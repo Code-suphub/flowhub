@@ -48,6 +48,11 @@ html:root[data-theme] {
   --fh-glass-highlight: rgb(255 255 255 / .13);
   --fh-glass-shadow: 0 8px 24px rgb(17 14 22 / .24);
   --fh-glass-chip: rgb(255 224 179 / .13);
+  /* Desktop controls share the same tint in the host and plugin frames. */
+  --fh-card-rest: color-mix(in srgb, var(--fh-text) 6%, transparent);
+  --fh-card-hover: color-mix(in srgb, var(--fh-text) 12%, transparent);
+  --fh-card-pressed: color-mix(in srgb, var(--fh-text) 19%, transparent);
+  --fh-card-line: color-mix(in srgb, var(--fh-text) 16%, transparent);
   --fh-glass-ink: var(--fh-accent);
   --fh-glass-pane: var(--fh-smoke);
   --fh-glass-fade: .6;
