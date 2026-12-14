@@ -138,7 +138,7 @@ test('detail material only accepts the bound parent and token without managing t
   });
   const toggle=(value,source=parent,token='demo')=>receive({source,data:{token,type:'flowhub:widget-glass',enabled:value}});
   toggle(true,{});toggle(true,parent,'other');toggle('false');toggle(true);toggle(false);
-  assert.deepEqual(enabled,[['data-fh-glass-detail',true],['data-fh-glass-detail',false]]);
+  assert.deepEqual(enabled,[['data-fh-detail',true],['data-fh-glass-detail',true],['data-fh-glass-detail',false]]);
   assert.equal(window.setTimeout,setTimeout);
 });
 function timerSurface(managed=true){

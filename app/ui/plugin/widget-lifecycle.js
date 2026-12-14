@@ -5,6 +5,7 @@
   const token = fragment.get('flowhubWidgetToken');
   if (parent === window || !token) return;
   if (fragment.get('flowhubWidgetDetail') === '1') {
+    document.documentElement.toggleAttribute('data-fh-detail', true);
     // Detail documents opt into material only. Their clocks and RPC lifetime
     // stay independent of the canvas that opened them.
     window.addEventListener('message', event => {
