@@ -31,7 +31,7 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   :root[data-fh-glass-editor] .fh-widget-editor-layout > main {
     background: var(--fh-glass-content);
   }
-  :root[data-fh-glass-editor] .fh-widget-editor-layout :is(.fh-combobox__control, .fh-input, .ant-select, .presets button:not([aria-pressed=true]), .preview-toolbar) {
+  :root[data-fh-glass-editor] .fh-widget-editor-layout :is(.ant-select, .presets button:not([aria-pressed=true]), .preview-toolbar) {
     background: var(--fh-card-rest);
   }
   :root[data-fh-glass-editor] .fh-widget-editor-layout .preview-toolbar button[aria-pressed=true] {
@@ -56,10 +56,12 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   --detail-edge: var(--fh-border);
   --detail-control: var(--fh-card-rest);
 }
-:root[data-fh-detail][data-fh-glass-detail] {
-  --detail-bar: var(--fh-glass-chrome);
-  --detail-tile: color-mix(in srgb, var(--fh-surface) 34%, transparent);
-  --detail-edge: var(--fh-glass-edge);
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-fh-detail][data-fh-glass-detail] {
+    --detail-bar: var(--fh-glass-chrome);
+    --detail-tile: color-mix(in srgb, var(--fh-surface), transparent clamp(0%, calc(var(--fh-card-transparency, 58%) + 10%), 82%));
+    --detail-edge: var(--fh-glass-edge);
+  }
 }
 :root[data-fh-detail] :is(.fh-page-header, .dc-header, .machine-detail-header, .monitor-toolbar, .docker-header, .system-history-header) {
   box-sizing: border-box;
@@ -75,22 +77,19 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   letter-spacing: -.018em;
   margin: 0;
 }
-:root[data-fh-detail] :is(.fh-page-header .fh-toolbar--plain > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button, .machine-actions button,
-  .machine-edit, .monitor-toolbar .compact-button, .system-history-header .system-history-retention) {
+:root[data-fh-detail] :is(.fh-page-header :is(.fh-toolbar--plain, .fh-detail-actions) > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button, .fh-page-header .fh-detail-actions > :is(.fh-icon-button, a), .monitor-toolbar .compact-button, .system-history-header .system-history-retention) {
   min-height: 32px;
   border-radius: 9px;
   font-size: var(--fh-size-caption);
   font-weight: 550;
 }
-:root[data-fh-detail] :is(.fh-page-header .fh-toolbar--plain > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button:last-child, .machine-actions button,
-  .machine-edit, .monitor-sample .compact-button, .system-history-header .system-history-retention) {
+:root[data-fh-detail] :is(.fh-page-header :is(.fh-toolbar--plain, .fh-detail-actions) > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button:last-child, .fh-page-header .fh-detail-actions > :is(.fh-icon-button, a), .monitor-sample .compact-button, .system-history-header .system-history-retention) {
   background: var(--detail-control);
   border: 1px solid var(--fh-card-line);
   color: var(--fh-text);
 }
-:root[data-fh-detail] :is(.fh-page-header .fh-toolbar--plain > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button:last-child, .machine-actions button,
-  .machine-edit, .monitor-sample .compact-button, .system-history-header .system-history-retention):enabled:hover,
-:root[data-fh-detail] .machine-edit:hover { background: var(--fh-card-hover); }
+:root[data-fh-detail] :is(.fh-page-header :is(.fh-toolbar--plain, .fh-detail-actions) > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button:last-child, .fh-page-header .fh-detail-actions > :is(.fh-icon-button, a), .monitor-sample .compact-button, .system-history-header .system-history-retention):enabled:hover,
+:root[data-fh-detail] .fh-page-header .fh-detail-actions > a:hover { background: var(--fh-card-hover); }
 :root[data-fh-detail] :is(.dc-navigation, .history-range, .system-history-toolbar .resource-history-segments) {
   padding: 3px;
   border-radius: 10px;
@@ -103,7 +102,7 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   min-height: 26px;
 }
 :root[data-fh-detail] :is(.dc-navigation .fh-tabs__trigger[aria-selected=true], .history-range input:checked + span,
-  .dc-filters .dc-filter[aria-pressed=true], .docker-scope-nav button.is-active) {
+  .dc-filters .dc-filter[aria-pressed=true]) {
   background: var(--fh-card-pressed);
   box-shadow: inset 0 0 0 1px var(--fh-card-line);
   color: var(--fh-text);
@@ -188,13 +187,15 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   background: var(--fh-card-pressed);
   box-shadow: inset 0 0 0 1px var(--fh-card-line);
 }
-:root[data-fh-glass-detail] .process-detail-modal .ant-modal-container {
-  background: var(--fh-panel-fill);
-  border: 1px solid var(--detail-edge);
-  border-radius: 16px;
-  box-shadow: var(--fh-panel-shadow);
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-fh-glass-detail] .process-detail-modal .ant-modal-container {
+    background: var(--fh-panel-fill);
+    border: 1px solid var(--detail-edge);
+    border-radius: 16px;
+    box-shadow: var(--fh-panel-shadow);
+  }
+  :root[data-fh-glass-detail] .process-detail-modal .ant-modal-header { background: transparent; }
 }
-:root[data-fh-glass-detail] .process-detail-modal .ant-modal-header { background: transparent; }
 
 :root[data-fh-detail] .fh-toolbar--plain {
   gap: 8px 12px;
@@ -209,35 +210,35 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
 :root[data-fh-detail] .fh-table-wrap tbody tr:hover { background: var(--fh-grid-hover); }
 /* Shared detail tables. Paint the material once, behind the entire grid.
    Ant's sticky cells must still mask text sliding underneath them. */
-:root[data-fh-glass-detail] :is(.fh-table-wrap, .ant-table-wrapper .ant-table) {
-  background: var(--detail-tile);
-  border-color: var(--detail-edge);
-  --ant-table-header-bg: var(--fh-grid-header);
-  --ant-table-header-split-color: var(--fh-card-line);
-  --ant-table-header-sort-active-bg: var(--detail-control);
-  --ant-table-header-sort-hover-bg: var(--fh-card-hover);
-  --ant-table-body-sort-bg: transparent;
-  --ant-table-row-hover-bg: var(--fh-grid-hover);
-  --ant-table-border-color: var(--fh-grid-line);
-}
-:root[data-fh-glass-detail] .fh-table-wrap thead { background: var(--fh-grid-header); }
-:root[data-fh-glass-detail] .ant-table-tbody > tr > td.ant-table-cell-fix {
-  background-color: transparent;
-}
-:root[data-fh-glass-detail] .ant-table-tbody > tr:hover > td.ant-table-cell-fix {
-  background-color: var(--fh-card-hover);
-}
-:root[data-fh-glass-detail] .ant-table tr:hover {
-  --pinned-tint: var(--fh-card-hover);
-  --pinned-fallback: var(--fh-highlight-bg);
-}
-:root[data-fh-glass-detail] .ant-table :is(.ant-table-fix-start-shadow-show .ant-table-cell-fix-start,
-  .ant-table-fix-end-shadow-show .ant-table-cell-fix-end) {
-  background-color: var(--pinned-fallback, var(--fh-surface-soft));
-  /* Keep the heading opaque so adjacent sort icons can't bleed through. */
-  &:is(th) { background-color: color-mix(in srgb, var(--fh-text) 10%, var(--fh-surface)); }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    @media not (prefers-reduced-transparency: reduce) {
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-fh-glass-detail] :is(.fh-table-wrap, .ant-table-wrapper .ant-table) {
+    background: var(--detail-tile);
+    border-color: var(--detail-edge);
+    --ant-table-header-bg: var(--fh-grid-header);
+    --ant-table-header-split-color: var(--fh-card-line);
+    --ant-table-header-sort-active-bg: var(--detail-control);
+    --ant-table-header-sort-hover-bg: var(--fh-card-hover);
+    --ant-table-body-sort-bg: transparent;
+    --ant-table-row-hover-bg: var(--fh-grid-hover);
+    --ant-table-border-color: var(--fh-grid-line);
+  }
+  :root[data-fh-glass-detail] .fh-table-wrap thead { background: var(--fh-grid-header); }
+  :root[data-fh-glass-detail] .ant-table-tbody > tr > td.ant-table-cell-fix {
+    background-color: transparent;
+  }
+  :root[data-fh-glass-detail] .ant-table-tbody > tr:hover > td.ant-table-cell-fix {
+    background-color: var(--fh-card-hover);
+  }
+  :root[data-fh-glass-detail] .ant-table tr:hover {
+    --pinned-tint: var(--fh-card-hover);
+    --pinned-fallback: var(--fh-highlight-bg);
+  }
+  :root[data-fh-glass-detail] .ant-table :is(.ant-table-fix-start-shadow-show .ant-table-cell-fix-start,
+    .ant-table-fix-end-shadow-show .ant-table-cell-fix-end) {
+    background-color: var(--pinned-fallback, var(--fh-surface-soft));
+    /* Keep the heading opaque so adjacent sort icons can't bleed through. */
+    &:is(th) { background-color: color-mix(in srgb, var(--fh-text) 10%, var(--fh-surface)); }
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
       &:is(td) {
         background-color: var(--pinned-tint, var(--detail-tile));
         -webkit-backdrop-filter: blur(14px);
@@ -245,13 +246,13 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
       }
     }
   }
+  :root[data-fh-glass-detail] .ant-table-thead > tr > th[aria-sort] {
+    color: var(--fh-text);
+    font-weight: 650;
+  }
+  :root[data-fh-glass-detail] .ant-table-column-sorter .active { color: var(--fh-accent); }
 }
-:root[data-fh-glass-detail] .ant-table-thead > tr > th[aria-sort] {
-  color: var(--fh-text);
-  font-weight: 650;
-}
-:root[data-fh-glass-detail] .ant-table-column-sorter .active { color: var(--fh-accent); }
-:root[data-fh-detail] :is(.dc-filters .dc-filter,.dc-navigation .fh-tabs__trigger,.docker-scope-nav button):focus-visible {
+:root[data-fh-detail] :is(.dc-filters .dc-filter,.dc-navigation .fh-tabs__trigger):focus-visible {
   outline: 2px solid var(--fh-accent);
   outline-offset: -2px;
 }
@@ -347,7 +348,8 @@ html[data-theme] :is(.fh-panel-close, .fh-dialog-shell__content > header > butto
   outline-offset: 1px;
   box-shadow: none;
 }
-html[data-theme] :is(.fh-select__menu, .fh-dropdown-menu, .fh-help__content, .resource-help-popover) {
+/* New controls opt into the shared floating surface. Older plugin bundles still use the menu classes. */
+html[data-theme] :is(.fh-floating-surface, .fh-select__menu, .fh-dropdown-menu, .fh-help__content, .resource-help-popover) {
   background: var(--fh-panel-fill);
   border: 1px solid var(--fh-panel-edge);
   border-radius: 12px;
@@ -366,34 +368,24 @@ html[data-theme] .fh-select__option[aria-selected=true] {
 }
 
 /* The window supplies the backdrop. Only clear the outer layers. */
-:root[data-fh-glass-detail],
-:root[data-fh-glass-detail] :is(body, body > #root, body > #app, body > #widget-root, .widget--detail) {
-  background: transparent !important;
-}
-:root[data-fh-glass-detail] .machine-detail {
-  --fh-divider: color-mix(in srgb, var(--fh-text) 16%, transparent);
-  --fh-border: var(--fh-divider);
-}
-:root[data-fh-glass-detail] .machine-detail-header {
-  background: color-mix(in srgb, var(--fh-glass-pane) 10%, transparent);
-}
-@media (max-width: 560px) {
-  :root[data-fh-glass-detail] .history-toolbar {
-    margin-inline: -12px;
-    padding-inline: 12px;
-    background: color-mix(in srgb, var(--fh-glass-pane) 80%, transparent);
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-fh-glass-detail],
+  :root[data-fh-glass-detail] :is(body, body > #root, body > #app, body > #widget-root, .widget--detail) {
+    background: transparent !important;
   }
-}
-:root[data-fh-glass-detail] .history-detail-charts .chart-card {
-  background: color-mix(in srgb, var(--fh-surface) 30%, transparent);
-  border-color: var(--fh-glass-edge);
-  border-radius: 15px;
-}
-:root[data-fh-glass-detail] :is(.chart-head button, .machine-actions button, .machine-edit) {
-  background: var(--fh-glass-chip);
-}
-:root[data-fh-glass-detail] :is(.chart-head button, .machine-actions button, .machine-edit):hover {
-  background: var(--fh-highlight-bg);
+  :root[data-fh-glass-detail] .machine-detail {
+    --fh-divider: color-mix(in srgb, var(--fh-text) 16%, transparent);
+    --fh-border: var(--fh-divider);
+  }
+  @media (max-width: 560px) {
+    :root[data-fh-glass-detail] .history-toolbar {
+      margin-inline: -12px;
+      padding-inline: 12px;
+      background: var(--fh-panel-fill);
+      -webkit-backdrop-filter: var(--fh-panel-blur);
+      backdrop-filter: var(--fh-panel-blur);
+    }
+  }
+  :root[data-fh-glass-detail] .chart-head button { background: var(--detail-control); }
+  :root[data-fh-glass-detail] .chart-head button:hover { background: var(--fh-card-hover); }
 }
