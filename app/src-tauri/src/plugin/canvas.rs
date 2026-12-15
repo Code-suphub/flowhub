@@ -346,28 +346,17 @@ pub fn restore(app:&tauri::AppHandle){
         if outcome==startup::Outcome::Exhausted {crate::diagnostics::record_event(&app,"canvas_restore_exhausted",json!({"attempts":4}));}
     });
 }
-// Settings uses the same material preference without reading cards or plugin data.
+// The webview only switches between solid and clear. AppKit owns opacity.
 #[cfg(target_os = "macos")]
 pub(crate) fn sync_settings_material(window: &tauri::WebviewWindow) {
-    let state = window.app_handle().state::<State>();
-    let (enabled, transparency) = {
-        let layout = state.layout.lock().unwrap();
-        (layout.glass, layout.glass_transparency)
-    };
+    let enabled = window.app_handle().state::<State>().layout.lock().unwrap().glass;
     let _ = window.eval(format!(
-        "document.documentElement.toggleAttribute('data-fh-glass-settings',{enabled});document.documentElement.style.setProperty('--fh-card-transparency','{transparency}%');"
+        "document.documentElement.toggleAttribute('data-fh-glass-settings',{enabled});"
     ));
 }
 
-// Only the two presentation values travel to detail windows. Never publish the
-// canvas layout or reload the plugin when the user adjusts the slider.
-fn sync_detail_material(app: &tauri::AppHandle) {
-    let state = app.state::<State>();
-    let (enabled, transparency) = {
-        let layout = state.layout.lock().unwrap();
-        (layout.glass, layout.glass_transparency)
-    };
-    let script = format!("window.dispatchEvent(new CustomEvent('flowhub:detail-material',{{detail:{{enabled:{enabled},transparency:{transparency}}}}}))");
+fn sync_glass_enabled(app: &tauri::AppHandle, enabled: bool) {
+    let script = format!("window.dispatchEvent(new CustomEvent('flowhub:detail-material',{{detail:{{enabled:{enabled}}}}}))");
     for (label, window) in app.webview_windows() {
         #[cfg(target_os = "macos")]
         if label == "settings" { sync_settings_material(&window); }
@@ -403,7 +392,7 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         let mut result=json!({"plugin":id,"url":format!("flowhub-plugin://{}/{}?v={}",id,definition.detail,loaded),"context":entry.context,"revision":entry.revision,"contentRevision":entry.content_revision,"source":{"boardId":entry.request.board_id,"cardId":entry.request.card_id}});
         if entry.request.returns_to_overview(){result["returnToOverview"]=json!(true);}
         let layout=state.layout.lock().unwrap();
-        result["material"]=json!({"enabled":layout.glass,"transparency":layout.glass_transparency});
+        result["material"]=json!({"enabled":layout.glass});
         return Ok(result);
     }
     if action=="detailReturn" || action=="detailClose" {
@@ -467,7 +456,6 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
             app.state::<State>().update(|layout|layout.glass_transparency=value)?;
             #[cfg(target_os="macos")]
             crate::macos::canvas_glass::set_transparency(value);
-            sync_detail_material(app);
             if let Some(target)=app.get_webview_window(other) {
                 let _=target.eval(&format!("window.dispatchEvent(new CustomEvent('flowhub:canvas-transparency',{{detail:{value}}}))"));
             }
@@ -477,7 +465,7 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
     else if action=="setGlass" {
         let enabled=payload["enabled"].as_bool().ok_or("桌面材质无效")?;
         state.update(|layout|layout.glass=enabled)?;
-        sync_detail_material(&app);
+        sync_glass_enabled(&app, enabled);
         for label in ["plugin-canvas","settings"] {
             if label!=window.label() {
                 if let Some(w)=app.get_webview_window(label) {let _=w.eval(&format!("window.dispatchEvent(new CustomEvent('flowhub:canvas-glass',{{detail:{enabled}}}))"));}

@@ -44,7 +44,7 @@
 .settings-core-group .settings-row:last-child { border-bottom:0; }
 .settings-core-general .settings-core-group [data-slot="select-trigger"]:not(:disabled):not([aria-invalid="true"]),
 .settings-core-general .settings-core-group .fh-button:not(:disabled) {
-  background-color: var(--fh-settings-card);
+  background-color: var(--fh-settings-control, var(--fh-surface-raised));
 }
 
 .settings-core-general .settings-core-group [data-slot="select-trigger"]:not(:disabled):not([aria-invalid="true"]):hover,

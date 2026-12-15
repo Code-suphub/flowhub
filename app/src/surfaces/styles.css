@@ -70,9 +70,10 @@ html[data-native-glass="true"]:has(#menu-bar-root),html[data-native-glass="true"
 .fh-detail-page iframe[hidden] { display:none; }
 html[data-native-glass="true"]:has(.fh-detail-page[data-detail-glass="true"]),
 body:has(.fh-detail-page[data-detail-glass="true"]),
+.fh-detail-page[data-detail-glass="true"],
 .fh-detail-page[data-detail-glass="true"] iframe { background:transparent; }
-.fh-detail-page[data-detail-glass="true"] {
-  background:var(--fh-widget-material);
+:root[data-widget-studio] .fh-detail-page[data-detail-glass="true"] {
+  background:var(--fh-preview-material);
 }
 .fh-detail-page p { margin:12px; color:var(--fh-danger); }
 .fh-detail-page .fh-detail-loading { color:var(--fh-muted); font-size:var(--fh-size-body); }

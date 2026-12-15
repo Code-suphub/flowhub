@@ -55,8 +55,8 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   --detail-control: var(--fh-card-rest);
 }
 :root[data-fh-detail][data-fh-glass-detail] {
-  --detail-bar: var(--fh-glass-chrome);
-  --detail-tile: color-mix(in srgb, var(--fh-surface), transparent clamp(0%, calc(var(--fh-card-transparency, 58%) + 10%), 82%));
+  --detail-bar: transparent;
+  --detail-tile: transparent;
   --detail-edge: var(--fh-glass-edge);
 }
 :root[data-fh-detail] :is(.fh-page-header, .dc-header, .machine-detail-header, .monitor-toolbar, .docker-header, .system-history-header) {
@@ -202,7 +202,7 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   font-variant-numeric: tabular-nums;
 }
 :root[data-fh-detail] .fh-table-wrap tbody tr:hover { background: var(--fh-grid-hover); }
-/* Shared detail tables. Paint the material once, behind the entire grid.
+/* Detail tables sit directly on the window material.
    Ant's sticky cells must still mask text sliding underneath them. */
 :root[data-fh-glass-detail] :is(.fh-table-wrap, .ant-table-wrapper .ant-table) {
   background: var(--detail-tile);

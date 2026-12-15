@@ -222,12 +222,14 @@ body:has(.fh-canvas-app) .machine-studio #widgetForm {
 .canvas-card[data-folded] { --fold-height: 46px; --fold-radius: 19px; clip-path: inset(0 0 calc(100% - var(--fold-height)) round var(--fold-radius)); }
 .canvas-card[data-folded="small"] { --fold-height: 26px; --fold-radius: 13px; }
 .canvas-card[data-folded] .resize-handle { display: none; }
-/* AppKit supplies the backdrop below each tile. Tint only the shell, never
-   the contents, so text, graphs and focus rings retain their contrast. */
+/* Only the AppKit pane paints the background. Keep the rim and hit targets. */
 .fh-canvas-app[data-glass="true"] :is(.canvas-card, .canvas-toolbar) {
-  background: var(--fh-widget-material);
+  background: transparent;
   border-color: var(--fh-glass-edge);
   box-shadow: inset 0 1px 0 var(--fh-glass-highlight), var(--fh-glass-shadow);
+}
+:root[data-widget-studio] .fh-canvas-app[data-glass="true"] :is(.canvas-card, .canvas-toolbar) {
+  background: var(--fh-preview-material);
 }
 .fh-canvas-app[data-glass="true"] .canvas-toolbar { outline: 1px solid var(--fh-glass-edge); outline-offset: -1px; }
 .fh-canvas-app[data-glass="true"] .canvas-card {
@@ -240,8 +242,8 @@ body:has(.fh-canvas-app) .machine-studio #widgetForm {
 .canvas-card[data-machine] .resize-handle { border-radius: 0 0 18px; }
 .fh-canvas-app[data-glass="true"] .canvas-card :is(.widget-hit, .local-overview-card) { background: transparent; }
 .fh-canvas-app[data-glass="true"] .local-overview-card {
-  --fh-overview-panel: color-mix(in srgb, var(--fh-surface-soft), transparent var(--fh-card-transparency));
-  --fh-overview-control: color-mix(in srgb, var(--fh-surface), transparent calc(var(--fh-card-transparency) * .72));
+  --fh-overview-panel: var(--fh-card-rest);
+  --fh-overview-control: var(--fh-glass-content);
   --fh-muted: color-mix(in srgb, var(--fh-text) 62%, var(--fh-control-border));
   --fh-border: color-mix(in srgb, var(--fh-text) 18%, transparent);
 }

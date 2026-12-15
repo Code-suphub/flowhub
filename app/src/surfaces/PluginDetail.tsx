@@ -4,9 +4,8 @@ import { Button } from '../shared/ui';
 import { AppearancePicker } from '../shared/Appearance';
 import { invoke, nativeHost } from '../shared/native';
 import { canvasReturnUrl, previewDetailUrl, previewDirectory } from '../canvas/detail-navigation';
-import { defaultTransparency, validTransparency } from '../canvas/glass';
 
-type Material = { enabled: boolean; transparency: number };
+type Material = { enabled: boolean };
 type Context = { plugin: string; url: string; context: Record<string, unknown>; revision?: number; contentRevision?: number; returnToOverview?: boolean; material?: Material };
 type FrameHandle = { dispose(): void; setGlass(enabled: boolean): void; updateContext(context: Record<string, unknown>): void };
 interface FrameBridge { mount(frame: HTMLIFrameElement, options: { detail: true; url: string; context: Record<string, unknown>; rpc: ((params: unknown) => Promise<unknown>) | null; closeDetail?: () => void; navigate?: (action:string,selection?:Record<string,unknown>)=>void }): FrameHandle }
@@ -20,7 +19,7 @@ export function PluginDetail() {
   const [failureAction, setFailureAction] = useState<'load' | 'return' | 'close'>('load'), noticeKind = useRef<'load' | 'return' | 'close'>('load');
   const available = Boolean(nativeHost()?.core?.invoke);
   const studio = !available && document.documentElement.hasAttribute('data-widget-studio');
-  const [material, setMaterial] = useState<Material>({enabled: studio, transparency: defaultTransparency});
+  const [material, setMaterial] = useState<Material>({enabled: studio});
   const [backdrop, setBackdrop] = useState(false);
   const materialRevision = useRef(0);
   const currentBridge = useRef<FrameHandle | undefined>(undefined);
@@ -32,7 +31,7 @@ export function PluginDetail() {
     const sync = () => setBackdrop((studio || root.dataset.nativeGlass === 'true') && !reduced?.matches);
     const receive = (event: Event) => {
       const next = (event as CustomEvent<Material>).detail;
-      if (typeof next?.enabled !== 'boolean' || !validTransparency(next.transparency)) return;
+      if (typeof next?.enabled !== 'boolean') return;
       materialRevision.current++;
       setMaterial(next);
     };
@@ -141,8 +140,7 @@ export function PluginDetail() {
     catch (error) { if (alive.current) { noticeKind.current = close ? 'close' : 'return'; setFailureAction(noticeKind.current); setNotice(`无法${close ? '关闭详情' : returnToOverview ? '返回本机概览' : '返回画布'}：${error instanceof Error ? error.message : String(error)}`); } }
     finally { actionPending.current = false; if (alive.current) setBusy(false); }
   }
-  return <main className="fh-root fh-detail-page" data-detail-glass={glass}
-    style={{ '--fh-card-transparency': material.transparency + '%' } as React.CSSProperties}>
+  return <main className="fh-root fh-detail-page" data-detail-glass={glass}>
     {!available || notice ? <header className="fh-detail-toolbar">
       <Button disabled={busy} onClick={() => void leave()}>{returnToOverview ? '返回本机概览' : '返回画布'}</Button>
       <h1>{title}</h1>

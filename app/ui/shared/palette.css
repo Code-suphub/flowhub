@@ -103,17 +103,15 @@ html:root[data-theme="light"] {
   --accent-rgb: 52, 59, 70;
 }
 
-/* Settings, canvas, detail windows and previews share the same tint and opacity floor. */
-:root[data-native-glass="true"][data-fh-glass-settings],
-.fh-canvas-app[data-glass="true"], .fh-detail-page[data-detail-glass="true"],
-:root[data-fh-glass-editor], :root:has(.fh-canvas-app[data-glass="true"]) .machine-studio {
-  --fh-widget-material: linear-gradient(145deg, color-mix(in srgb, var(--fh-glass-highlight) 28%, transparent), transparent 48%),
-    color-mix(in srgb, var(--fh-glass-pane), transparent min(var(--fh-card-transparency, 75%), calc(var(--fh-glass-fade) * 100%)));
+/* Only browser mockups and editor samples lack a native backdrop. */
+:root[data-widget-studio], :root[data-fh-glass-editor],
+:root:has(.fh-canvas-app[data-glass="true"]) .machine-studio {
+  --fh-preview-material: color-mix(in srgb, var(--fh-glass-pane), transparent min(var(--fh-card-transparency, 75%), calc(var(--fh-glass-fade) * 100%)));
 }
 
 /* Native canvas portals and embedded plugin documents live in different roots. */
 [data-fh-glass-card], html:root:is([data-native-glass="true"][data-fh-glass-settings], [data-fh-glass-card], [data-fh-glass-detail], [data-fh-glass-editor], :has(.fh-canvas-app[data-glass="true"])) {
-  --fh-panel-fill: color-mix(in srgb, var(--fh-glass-pane), transparent calc(var(--fh-card-transparency, 58%) * .48));
+  --fh-panel-fill: color-mix(in srgb, var(--fh-glass-pane), transparent 28%);
   --fh-panel-edge: var(--fh-glass-edge);
   --fh-panel-shadow: inset 0 1px var(--fh-glass-highlight), var(--fh-shadow-popover);
   --fh-panel-blur: blur(22px) saturate(125%);
@@ -129,7 +127,7 @@ html:root[data-theme="light"] {
   border-color: var(--fh-card-line);
 }
 :is(:root[data-fh-glass-editor], :root:has(.fh-canvas-app[data-glass="true"]) .machine-studio) .fh-widget-preview-card {
-  background: var(--fh-widget-material);
+  background: var(--fh-preview-material);
   border-color: transparent;
   box-shadow: inset 0 0 0 1px var(--fh-glass-edge), var(--fh-glass-shadow);
   -webkit-backdrop-filter: blur(18px) saturate(125%);

@@ -17,7 +17,12 @@ test('native glass styles do not require WebKit to recognize reduced transparenc
 test('settings share one window material and keep layout independent of its background',()=>{
   const settings=path.join(__dirname,'../../src/settings');
   const glass=fs.readFileSync(path.join(settings,'glass.css'),'utf8');
-  assert.match(glass,/--fh-settings-base:\s*var\(--fh-widget-material\)/);
+  for(const token of ['base','chrome','card'])assert.ok(glass.includes(`--fh-settings-${token}: transparent;`));
+  const canvas=fs.readFileSync(path.join(settings,'../canvas/canvas.css'),'utf8');
+  const detail=fs.readFileSync(path.join(settings,'../surfaces/styles.css'),'utf8');
+  assert.match(canvas,/\.fh-canvas-app\[data-glass="true"\] :is\(\.canvas-card, \.canvas-toolbar\)\s*\{\s*background:\s*transparent;/);
+  assert.match(detail,/\.fh-detail-page\[data-detail-glass="true"\],\s*\.fh-detail-page\[data-detail-glass="true"\] iframe\s*\{\s*background:transparent;/);
+  for(const css of [glass,canvas,detail])assert.doesNotMatch(css,/var\(--fh-(?:widget-material|card-transparency)\b/);
   assert.match(glass,/\.settings-surface\s*\{\s*background:var\(--fh-settings-card\)/);
   for(const file of fs.readdirSync(settings).filter(name=>name.endsWith('.css')&&name!=='glass.css')){
     const css=fs.readFileSync(path.join(settings,file),'utf8');

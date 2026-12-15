@@ -151,7 +151,7 @@ export function Canvas() {
   const board = layout.boards.find(board => board.id === layout.active)!;
   const glass = useCanvasGlass(invoke, loaded && layout.glass === true && activity.active && !presentation.collapsed);
   const transparency = validTransparency(layout.glassTransparency) ? layout.glassTransparency : defaultTransparency;
-  // The layout selector renders in a portal outside the canvas tree.
+  // Only editor samples and browser previews use this variable. The live panes use AppKit.
   useLayoutEffect(() => {
     const root = document.documentElement.style;
     root.setProperty('--fh-card-transparency', transparency + '%');

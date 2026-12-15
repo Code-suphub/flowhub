@@ -25,9 +25,10 @@
 html[data-native-glass="true"]:has(#settings-root),
 html[data-native-glass="true"] body:has(#settings-root) { background:transparent; }
 :root[data-native-glass="true"][data-fh-glass-settings] .settings-stage {
-  --fh-settings-base: var(--fh-widget-material);
-  --fh-settings-chrome: var(--fh-window-chrome);
-  --fh-settings-card: var(--fh-window-content);
+  --fh-settings-base: transparent;
+  --fh-settings-chrome: transparent;
+  --fh-settings-card: transparent;
+  --fh-settings-control: var(--fh-glass-content);
 }
 .settings-shell {
   --fh-text:var(--fh-study-ink);
@@ -63,6 +64,7 @@ html[data-native-glass="true"]:has(#settings-root) .settings-landscape { display
     --fh-settings-base:var(--fh-canvas);
     --fh-settings-chrome:var(--fh-surface);
     --fh-settings-card:var(--fh-surface-raised);
+    --fh-settings-control:var(--fh-surface-raised);
   }
 }
 @media (prefers-contrast:more) {

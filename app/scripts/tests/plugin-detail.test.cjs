@@ -19,7 +19,7 @@ function setup(t,options={}){
 }
 const context=(revision,title='详情',config={selection:{row:'a'}})=>({plugin:'bound',url:'flowhub-plugin://bound/detail.html?v=1',context:{title,config,snapshot:{revision}},revision});
 test('detail glass waits for AppKit, follows canvas changes and preserves the iframe',async t=>{
-  const s=setup(t,{realBridge:true,invoke:async()=>({...context(1),material:{enabled:true,transparency:75}})});
+  const s=setup(t,{realBridge:true,invoke:async()=>({...context(1),material:{enabled:true}})});
   const doc=s.w.document;
   await wait(()=>doc.querySelector('iframe')?.src.includes('flowhubWidgetDetail=1'));
   const frame=doc.querySelector('iframe'), messages=[];
@@ -30,9 +30,9 @@ test('detail glass waits for AppKit, follows canvas changes and preserves the if
   doc.documentElement.dataset.nativeGlass='true';
   await wait(()=>messages.some(m=>m.type==='flowhub:widget-glass'&&m.enabled));
   assert.equal(page.dataset.detailGlass,'true');
-  s.w.dispatchEvent(new s.w.CustomEvent('flowhub:detail-material',{detail:{enabled:false,transparency:50}}));
+  s.w.dispatchEvent(new s.w.CustomEvent('flowhub:detail-material',{detail:{enabled:false}}));
   await wait(()=>messages.some(m=>m.type==='flowhub:widget-glass'&&!m.enabled));
-  assert.equal(page.style.getPropertyValue('--fh-card-transparency'),'50%');
+  assert.equal(page.style.getPropertyValue('--fh-card-transparency'),'');
   assert.equal(page.dataset.detailGlass,'false');
   assert.equal(doc.querySelector('iframe'),frame);
   assert.equal(messages.filter(m=>m.type==='flowhub:widget-lifecycle').length,0);
