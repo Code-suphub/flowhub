@@ -120,7 +120,7 @@ export function Core({ store, section, onLocateStorage }: { store: SettingsStore
   return <><fieldset disabled={s.busy || s.conflict || (readonly() && !previewInspect)} className="settings-fieldset"><section className="settings-core-panel" data-section={activeSection} id={`panel-${activeSection}`} aria-label={sectionLabels[activeSection]}>
     {activeSection === 'general' ? <GeneralSettings store={store} /> : null}
     {activeSection === 'search' ? <>
-      <section className="settings-search-sources" aria-labelledby="search-sources-heading">
+      <section className="settings-search-sources settings-surface" aria-labelledby="search-sources-heading">
         <div className="settings-search-toolbar">
           <div className="settings-search-heading">
             <h2 id="search-sources-heading">搜索来源与顺序</h2>
@@ -178,7 +178,7 @@ export function Core({ store, section, onLocateStorage }: { store: SettingsStore
           })}
         </div>
       </section>
-      <section className="settings-search-behavior" aria-labelledby="search-behavior-heading">
+      <section className="settings-search-behavior settings-surface" aria-labelledby="search-behavior-heading">
         <h2 id="search-behavior-heading">搜索行为</h2>
         <Choice label="分类搜索方式" value={core.searchScopeMode === 'priority' ? 'priority' : 'only'} options={searchScopeModes} disabled={readonly()}
           onChange={value => setCore('searchScopeMode', value)} help="输入关键词时，当前分类优先会先显示所选分类的结果，再显示其他已启用分类的匹配项。" />
@@ -219,7 +219,7 @@ export function Clipboard({ store }: { store: SettingsStore }) {
     : resumePending ? '采集仍处于暂停状态，保存后恢复。' : undefined;
 
   return <div className="fh-clipboard-page grid min-w-0 gap-4">
-    <div className="fh-clipboard-card" data-capture-pending={pausePending || resumePending}>
+    <div className="fh-clipboard-card settings-surface" data-capture-pending={pausePending || resumePending}>
       <SettingsSection title="采集与隐私">
         <Toggle
           label="暂停采集"
@@ -259,7 +259,7 @@ export function Clipboard({ store }: { store: SettingsStore }) {
       </SettingsSection>
     </div>
 
-    <div className="fh-clipboard-card fh-clipboard-retention">
+    <div className="fh-clipboard-card settings-surface fh-clipboard-retention">
       <SettingsSection title="历史保留">
         <p className="fh-copy-note fh-clipboard-retention-note">0 表示不限。超限时优先清理较早复制的记录。</p>
         {retentionFields.map(({ key, label, defaultValue, max, help }) => <TextField
@@ -276,7 +276,7 @@ export function Clipboard({ store }: { store: SettingsStore }) {
       </SettingsSection>
     </div>
 
-    <div className="fh-clipboard-card fh-clipboard-storage">
+    <div className="fh-clipboard-card settings-surface fh-clipboard-storage">
       <SettingsSection title="存储位置"><PathControl store={store} storage /></SettingsSection>
     </div>
   </div>;

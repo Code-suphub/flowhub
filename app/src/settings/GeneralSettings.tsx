@@ -41,11 +41,11 @@ export function GeneralSettings({ store }: { store: SettingsStore }) {
   }
 
   return <div className="settings-core-general">
-    <section className="settings-core-group" aria-labelledby="general-appearance-heading">
+    <section className="settings-core-group settings-surface" aria-labelledby="general-appearance-heading">
       <h2 id="general-appearance-heading" className="settings-core-group-title">外观</h2>
       <Theme />
     </section>
-    <section className="settings-core-group" aria-labelledby="general-launch-heading">
+    <section className="settings-core-group settings-surface" aria-labelledby="general-launch-heading">
       <h2 id="general-launch-heading" className="settings-core-group-title">启动与快捷键</h2>
       <Shortcut label="唤出 FlowHub" value={core.hotkey || 'Alt+Space'} taken={Object.values(core.scopeShortcuts)} disabled={locked}
         onChange={value => store.edit(config => { config.core.hotkey = value; })} />
@@ -53,12 +53,12 @@ export function GeneralSettings({ store }: { store: SettingsStore }) {
         help="登录 macOS 后自动启动 FlowHub。保存后生效。"
         onChange={value => store.edit(config => { config.core.launchAtLogin = value; })} />
     </section>
-    <section className="settings-core-group" aria-labelledby="general-network-heading">
+    <section className="settings-core-group settings-surface" aria-labelledby="general-network-heading">
       <h2 id="general-network-heading" className="settings-core-group-title">网络</h2>
       <Choice label="代理检测适配器" value={plugins.tools.settings.proxyAdapter} options={proxyAdapters}
         onChange={value => store.edit(config => { config.plugins.tools.settings.proxyAdapter = value; })} />
     </section>
-    <section className="settings-core-group" aria-labelledby="general-notifications-heading">
+    <section className="settings-core-group settings-surface" aria-labelledby="general-notifications-heading">
       <h2 id="general-notifications-heading" className="settings-core-group-title">通知</h2>
       <Toggle label="允许通知" checked={notificationsEnabled} disabled={locked} onChange={value => {
         if (!notificationInFlight.current) setTest(null);

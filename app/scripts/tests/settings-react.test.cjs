@@ -124,7 +124,7 @@ test('search workspace opens a reorder popover and shows save actions as needed'
   const view = await h.mount(Settings, { store });
   t.after(async () => { await view.unmount(); store.dispose(); });
   await h.click(view.container.querySelector('[data-page="search"]'));
-  assert.ok(view.container.querySelector('.settings-compact-workspace'));
+  assert.ok(view.container.querySelector('.settings-shell'));
   assert.equal(view.container.querySelector('[aria-label="查找页面"]'), null);
   assert.ok(view.container.querySelector('.settings-topbar [aria-label="搜索设置"]'));
   assert.equal(view.container.querySelector('.settings-footer'), null);
@@ -621,7 +621,7 @@ test('navigation retains scroll and focus across breakpoints without stealing fi
     const scroll=view.container.querySelector('.settings-navigation-scroll');await h.act(async()=>{scroll.scrollTop=180;scroll.dispatchEvent(new window.Event('scroll'));});
     await resize(true);await resize(false);assert.equal(view.container.querySelector('.settings-navigation-scroll').scrollTop,180);
     await h.click(view.container.querySelector('[data-page="clipboard"]'));const input=view.container.querySelector('[aria-label="留存天数"]');input.focus();await h.input(input,'21');
-    assert.ok(view.container.querySelector('.settings-compact-workspace [aria-label="搜索设置"]'));
+    assert.ok(view.container.querySelector('.settings-shell [aria-label="搜索设置"]'));
     await resize(true);assert.equal(document.activeElement,input);await resize(false);assert.equal(document.activeElement,input);assert.equal(store.dirty,true);assert.equal(writes.length,0);
     await h.click(general());
     general().focus();await resize(true);await h.act(async()=>window.switchModule('updates'));

@@ -6,7 +6,6 @@
   padding: 14px 16px 4px;
   border: 1px solid var(--fh-border);
   border-radius: 12px;
-  background: var(--fh-surface-raised);
 }
 
 .fh-clipboard-page .settings-section > legend {

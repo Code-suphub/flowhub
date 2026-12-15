@@ -5,7 +5,7 @@ body.canvas-compact-mode:has(#canvas-root) { padding: 4px; overflow: hidden; }
 .canvas-compact-bar .compact-icon svg { width: 17px; height: 17px; }
 .canvas-compact-bar #expandCanvas { background: var(--fh-accent-soft); color: var(--fh-accent); }
 .compact-favorites { display: flex; gap: 10px; flex: 1; min-width: 48px; overflow-x: auto; scrollbar-width: thin; }
-.compact-favorites:focus-visible { outline: 2px solid var(--fh-accent); outline-offset: 1px; border-radius: 4px; }
+.compact-favorites:focus-visible { outline: 2px solid var(--fh-accent); outline-offset: -2px; border-radius: 4px; }
 .compact-action-menu, .compact-action-menu * { box-sizing: border-box; }
 .compact-action-menu { min-width: 180px; padding: 4px; border: 1px solid var(--fh-border); border-radius: var(--fh-radius-md); background: var(--fh-surface); color: var(--fh-text); box-shadow: var(--fh-shadow-popover); font: var(--fh-size-body)/20px var(--fh-font); }
 .compact-action-menu [role^="menuitem"] { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 5px 8px; border-radius: 4px; outline: none; }

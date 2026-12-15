@@ -43,7 +43,7 @@ export function MenuBar({ store }: { store: SettingsStore }) {
   const change = (key: string, value: boolean) => store.edit(c => { c.core.menuBar[key] = value; });
 
   return <div className="settings-menubar">
-    {preview && <section className="settings-menu-demo" aria-label="菜单栏效果演示">
+    {preview && <section className="settings-menu-demo settings-surface" aria-label="菜单栏效果演示">
       <div><h2>菜单栏预览</h2><small>示例数据，刷新后复原。</small></div>
       <div className="settings-menu-demo-icons">{shown.map(item => {
         const Icon = item.Icon || AppWindowIcon;
@@ -53,7 +53,7 @@ export function MenuBar({ store }: { store: SettingsStore }) {
       })}</div>
       <Button size="sm" variant="ghost" onClick={() => { setDemo(examples.map(item => ({ ...item }))); setFilter('all'); }}>恢复默认</Button>
     </section>}
-    <section className="settings-menubar-card" aria-labelledby="menu-items-heading">
+    <section className="settings-menubar-card settings-surface" aria-labelledby="menu-items-heading">
       <div className="settings-menubar-heading">
         <h2 id="menu-items-heading">菜单栏项目</h2>
         {!preview && hasAccess && <div className="settings-menu-native-actions">
@@ -87,7 +87,7 @@ export function MenuBar({ store }: { store: SettingsStore }) {
         })}{filtered.length === 0 && <p className="settings-menu-empty" role="status">{empty}</p>}</div>
       </> : <p className="settings-menu-empty" role="status">{unavailable}</p>}
     </section>
-    <section className="settings-menubar-card settings-menubar-controls" aria-labelledby="menu-controls-heading">
+    <section className="settings-menubar-card settings-surface settings-menubar-controls" aria-labelledby="menu-controls-heading">
       <div className="settings-menubar-heading"><h2 id="menu-controls-heading">显示设置</h2><Help label="显示设置生效说明">修改后保存设置。</Help></div>
       <fieldset className="settings-fieldset" disabled={preview || locked}>
         <Toggle label="启用菜单栏隐藏分区" checked={draftOrganizer} disabled={!supported} onChange={value => change('organizerEnabled', value)} />

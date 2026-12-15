@@ -155,7 +155,7 @@ export function DataPanel({ store, onLocateStorage }: { store: SettingsStore; on
   </li>;
   return <div className="settings-data-panel">
     <div className="settings-data-grid">
-      <section className="settings-group settings-data-wide" aria-labelledby="settings-storage-title">
+      <section className="settings-group settings-surface settings-data-wide" aria-labelledby="settings-storage-title">
         <header className="settings-data-heading flex flex-wrap items-center gap-2">
           <DatabaseIcon aria-hidden="true" /><h2 id="settings-storage-title">存储位置</h2>
           <Badge variant="outline">保存后生效</Badge>
@@ -163,7 +163,7 @@ export function DataPanel({ store, onLocateStorage }: { store: SettingsStore; on
         </header>
         <div className="settings-storage-list grid min-w-0 grid-cols-1 gap-3"><PathControl store={store} compact /><PathControl store={store} storage compact /></div>
       </section>
-      <section className="settings-group" aria-labelledby="settings-history-title" data-setting-label="配置历史" tabIndex={-1}>
+      <section className="settings-group settings-surface" aria-labelledby="settings-history-title" data-setting-label="配置历史" tabIndex={-1}>
         <header className="settings-data-heading flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2"><HistoryIcon aria-hidden="true" /><h2 id="settings-history-title">配置历史</h2><Help label="配置历史说明">保存前自动备份上一版，最多保留 20 份。</Help></div>
           <Button size="sm" variant="ghost" className="settings-history-secondary" disabled={s.busy || refreshing || s.history.available===false} onClick={()=>void refreshHistory()}>
@@ -182,7 +182,7 @@ export function DataPanel({ store, onLocateStorage }: { store: SettingsStore; on
               </ViewDetails>}
             </>}
       </section>
-      <section className="settings-group" aria-labelledby="settings-transfer-title" data-setting-label="导入与导出" tabIndex={-1}>
+      <section className="settings-group settings-surface" aria-labelledby="settings-transfer-title" data-setting-label="导入与导出" tabIndex={-1}>
         <header className="settings-data-heading flex items-center gap-2"><ArchiveIcon aria-hidden="true" /><h2 id="settings-transfer-title">导入与导出</h2><Help label="配置传输说明">导入和导出仅处理所选范围的设置。导出使用已保存的配置。网页目录数据继续使用当前数据库。</Help></header>
         <div className="settings-data-action-row flex flex-wrap items-center justify-between gap-2" data-setting-label="导出范围" tabIndex={-1}>
           <span id="settings-export-scope-label">导出范围</span>
@@ -198,7 +198,7 @@ export function DataPanel({ store, onLocateStorage }: { store: SettingsStore; on
         </div>
         {transferError && !pending?<Alert className="mt-3" variant="destructive"><AlertDescription>{transferError}</AlertDescription></Alert>:null}
       </section>
-      <section className="settings-group settings-data-wide" aria-labelledby="settings-diagnostics-title" data-setting-label="本地诊断" tabIndex={-1}>
+      <section className="settings-group settings-surface settings-data-wide" aria-labelledby="settings-diagnostics-title" data-setting-label="本地诊断" tabIndex={-1}>
         <header className="settings-data-heading flex items-center gap-2"><ActivityIcon aria-hidden="true" /><h2 id="settings-diagnostics-title">本地诊断</h2><Badge variant="outline">立即生效</Badge><Help label="本地诊断说明">FlowHub 与 WebKit 的资源采样仅存于本机。</Help></header>
         <div className="settings-diagnostics-grid grid min-w-0 grid-cols-1 gap-3">
           <div className="settings-diagnostic-section">

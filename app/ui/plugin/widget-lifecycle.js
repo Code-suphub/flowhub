@@ -43,6 +43,14 @@
   const schedule = window.setTimeout.bind(window), cancel = window.clearTimeout.bind(window);
   const timers = new Map();
   let active = fragment.get('flowhubWidgetActive') !== '0', sequence = 0;
+  // A sandboxed iframe's contextmenu cannot bubble to its canvas card.
+  // Forward coordinates only; the parent owns the identity and available actions.
+  window.addEventListener('contextmenu', event => {
+    if (!active || !event.isTrusted || event.defaultPrevented) return;
+    if (event.target?.closest?.('input, textarea, [contenteditable=true]')) return;
+    event.preventDefault();
+    parent.postMessage({type:'flowhub:widget-context', token, x:event.clientX, y:event.clientY}, '*');
+  }, true);
   const now = () => performance.now();
   function arm(timer) {
     timer.due = now() + timer.remaining;

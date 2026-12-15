@@ -346,6 +346,19 @@ pub fn restore(app:&tauri::AppHandle){
         if outcome==startup::Outcome::Exhausted {crate::diagnostics::record_event(&app,"canvas_restore_exhausted",json!({"attempts":4}));}
     });
 }
+// Settings uses the same material preference without reading cards or plugin data.
+#[cfg(target_os = "macos")]
+pub(crate) fn sync_settings_material(window: &tauri::WebviewWindow) {
+    let state = window.app_handle().state::<State>();
+    let (enabled, transparency) = {
+        let layout = state.layout.lock().unwrap();
+        (layout.glass, layout.glass_transparency)
+    };
+    let _ = window.eval(format!(
+        "document.documentElement.toggleAttribute('data-fh-glass-settings',{enabled});document.documentElement.style.setProperty('--fh-card-transparency','{transparency}%');"
+    ));
+}
+
 // Only the two presentation values travel to detail windows. Never publish the
 // canvas layout or reload the plugin when the user adjusts the slider.
 fn sync_detail_material(app: &tauri::AppHandle) {
@@ -356,6 +369,8 @@ fn sync_detail_material(app: &tauri::AppHandle) {
     };
     let script = format!("window.dispatchEvent(new CustomEvent('flowhub:detail-material',{{detail:{{enabled:{enabled},transparency:{transparency}}}}}))");
     for (label, window) in app.webview_windows() {
+        #[cfg(target_os = "macos")]
+        if label == "settings" { sync_settings_material(&window); }
         if label.starts_with("widget-detail-") { let _ = window.eval(&script); }
     }
 }

@@ -11,7 +11,7 @@ export type Invoke = <T = unknown>(command: string, args: Record<string, unknown
 export type CanvasHost = Window & {
   __flowhubCanvasReturn?: { boardId: string; cardId: string; invalid?: boolean; plugin?: string; requestId?: string };
   __TAURI__?: { core?: { invoke?: Invoke } };
-  FlowHubWidgetFrame: { mount(frame: HTMLIFrameElement, options: { url: string; context: FrameContext; rpc: ((params: Config) => Promise<unknown>) | null; navigate: ((action: string, selection?: Config) => void) | null; resize?: (height: number) => void; active?: boolean; persistent?: boolean; editor?: boolean }): FrameHandle };
+  FlowHubWidgetFrame: { mount(frame: HTMLIFrameElement, options: { url: string; context: FrameContext; rpc: ((params: Config) => Promise<unknown>) | null; contextMenu?: (x: number, y: number) => void; navigate: ((action: string, selection?: Config) => void) | null; resize?: (height: number) => void; active?: boolean; persistent?: boolean; editor?: boolean }): FrameHandle };
   WidgetLayout: { arrange(cards: Card[], moving?: string | null, wanted?: Point | null, target?: string | null): Position[]; swapTarget(cards: Card[], moving: string, point: Point): string | null };
 };
 export const host = () => window as unknown as CanvasHost;

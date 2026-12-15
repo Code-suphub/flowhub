@@ -182,7 +182,7 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
     if (target >= 0) view.ref.current?.querySelectorAll<HTMLElement>('[role=treeitem]')[target]?.focus();
   }
   return <div ref={pane.ref} className="settings-catalog settings-collection-page">
-    <div className="settings-collection grid" data-detail-open={pane.detailOpen} style={{ '--settings-tree-width': `${width}px` } as CSSProperties}>
+    <div className="settings-collection settings-surface grid" data-detail-open={pane.detailOpen} style={{ '--settings-tree-width': `${width}px` } as CSSProperties}>
       <aside className="settings-catalog-nav min-w-0" data-collection-list onFocusCapture={pane.onListFocus}>
         <div className="settings-catalog-actions flex items-center justify-between gap-2">
           <Button variant="default" size="default" disabled={preview} onClick={() => add('root')}><PlusIcon data-icon="inline-start" aria-hidden="true" />新建节点</Button>
@@ -388,7 +388,7 @@ export function Memos({ store }: { store: SettingsStore }) {
     setFilter('');setSelected(id);setCategory(null);setTags(null);setCollapsed(previous=>{const next=new Set(previous);next.delete('其他');return next;});pane.openDetail(true);
   }
   return <div ref={pane.ref} className="settings-collection-page settings-memos">
-    <div className="settings-memo-workspace grid" data-detail-open={pane.detailOpen}>
+    <div className="settings-memo-workspace settings-surface grid" data-detail-open={pane.detailOpen}>
       <aside className="settings-memo-nav min-w-0" aria-label="备忘录库" data-collection-list onFocusCapture={pane.onListFocus}>
         <div className="settings-memo-nav-header flex flex-wrap items-center justify-between gap-2">
           <span className="settings-memo-library-count" role="status">

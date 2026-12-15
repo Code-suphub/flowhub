@@ -73,7 +73,7 @@ export function Updates({store, install}: {store:SettingsStore; install:()=>Prom
 
   return <div className="settings-updates">
     <div className="settings-updates-grid">
-      <section className="settings-update-card" aria-label="版本状态" data-setting-label="版本状态" tabIndex={-1}>
+      <section className="settings-update-card settings-surface" aria-label="版本状态" data-setting-label="版本状态" tabIndex={-1}>
         <div className="settings-update-head">
           <div>
             <h2>当前版本</h2>
@@ -104,7 +104,7 @@ export function Updates({store, install}: {store:SettingsStore; install:()=>Prom
           <div>{notes}</div>
         </ViewDetails>}
       </section>
-      <section className="settings-update-card settings-update-preferences" aria-labelledby="update-preferences">
+      <section className="settings-update-card settings-surface settings-update-preferences" aria-labelledby="update-preferences">
         <div className="settings-update-preferences-heading">
           <h2 id="update-preferences">自动更新</h2>
           {!preview && <span className="settings-update-save-tag" data-dirty={preferencesDirty || undefined}>

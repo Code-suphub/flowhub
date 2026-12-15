@@ -5,7 +5,6 @@
   overflow: hidden;
   border: 1px solid var(--fh-border);
   border-radius: 12px;
-  background: var(--fh-surface-raised);
 }
 
 .settings-memo-nav {
@@ -208,7 +207,7 @@
 
 .settings-memo-editor .settings-collection-heading:has([data-collection-heading]:focus-visible) {
   outline: none;
-  box-shadow: 0 0 0 2px var(--fh-focus-ring);
+  box-shadow: inset 0 0 0 2px var(--fh-focus-ring);
   border-radius: 6px;
 }
 

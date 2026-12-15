@@ -1,6 +1,6 @@
 (() => {
   // The frame identity binds RPC to its installed plugin, never to a child-supplied ID.
-  window.FlowHubWidgetFrame={mount(frame,{url,context,rpc,navigate,resize,closeDetail,active=true,persistent=false,detail=false,editor=false}){
+  window.FlowHubWidgetFrame={mount(frame,{url,context,rpc,navigate,contextMenu,resize,closeDetail,active=true,persistent=false,detail=false,editor=false}){
     let disposed=false,sequence=0,glass=false,transparency,ready=false;const pending=new Map();
     const token=crypto.randomUUID(),target=new URL(url,location.href);target.hash=new URLSearchParams({flowhubWidgetToken:token,...(persistent?{flowhubWidgetLifecycle:'1',flowhubWidgetActive:active?'1':'0'}:detail?{flowhubWidgetDetail:'1'}:editor?{flowhubWidgetEditor:'1'}:{})});
     const send=data=>frame.contentWindow?.postMessage({...data,token},'*');
@@ -13,6 +13,14 @@
         ready=true;
         if(glass)material();
         initialize();
+      }
+      if (persistent && active && contextMenu && d.type === 'flowhub:widget-context') {
+        if (!Number.isFinite(d.x) || !Number.isFinite(d.y)) return;
+        const rect = frame.getBoundingClientRect();
+        const width = frame.clientWidth, height = frame.clientHeight;
+        if (!width || !height || !rect.width || !rect.height ||
+            d.x < 0 || d.y < 0 || d.x > width || d.y > height) return;
+        contextMenu(rect.left + d.x * rect.width / width, rect.top + d.y * rect.height / height);
       }
       if(active&&d.type==='flowhub:widget-detail-close')closeDetail?.();
       if(d.type==='flowhub:widget-size'&&typeof d.height==='number'&&Number.isFinite(d.height)&&d.height>0&&d.height<=2000)resize?.(Math.ceil(d.height));

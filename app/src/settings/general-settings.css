@@ -35,16 +35,16 @@
 }
 
 .settings-core-panel .settings-core-general .settings-core-group {
+  min-width: 0;
   padding: 13px 16px 4px;
   border: 1px solid var(--fh-border);
   border-radius: 12px;
-  background: var(--fh-surface-raised);
 }
 
-/* 白色分组卡片内的可交互按钮/下拉保持亮面底色，避免与灰绿底混同像禁用态。 */
+.settings-core-group .settings-row:last-child { border-bottom:0; }
 .settings-core-general .settings-core-group [data-slot="select-trigger"]:not(:disabled):not([aria-invalid="true"]),
 .settings-core-general .settings-core-group .fh-button:not(:disabled) {
-  background-color: var(--fh-surface-raised);
+  background-color: var(--fh-settings-card);
 }
 
 .settings-core-general .settings-core-group [data-slot="select-trigger"]:not(:disabled):not([aria-invalid="true"]):hover,

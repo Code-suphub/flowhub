@@ -103,7 +103,7 @@ export function CanvasSettings() {
   const visibilityUnavailable = !invoke || (loaded && visible === null);
 
   return <section className="settings-canvas max-w-2xl min-w-0 grid gap-3 max-sm:[&_[data-slot=switch]]:after:-inset-y-3.5" aria-label="桌面组件设置">
-    <div className="rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface-raised)] px-3 sm:px-4">
+    <div className="rounded-xl border border-[var(--fh-border)] settings-surface px-3 sm:px-4">
       <div className="settings-section">
         <Toggle
           label="显示桌面组件"
@@ -114,7 +114,7 @@ export function CanvasSettings() {
         />
         <Toggle
           label="玻璃质感"
-          note="为桌面卡片和工具栏添加磨砂背景。开启系统「减少透明度」时使用实色。"
+          note="设置窗口、桌面组件和详情共用磨砂背景。系统开启「减少透明度」时使用实色。"
           checked={glass}
           disabled={controlsDisabled}
           onChange={value => void operate('setGlass', value)}
@@ -124,7 +124,7 @@ export function CanvasSettings() {
         </Row>}
       </div>
     </div>
-    <section className="rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface-raised)] px-3 pt-3 sm:px-4" aria-labelledby="canvas-layout-heading">
+    <section className="rounded-xl border border-[var(--fh-border)] settings-surface px-3 pt-3 sm:px-4" aria-labelledby="canvas-layout-heading">
       <h2 id="canvas-layout-heading" className="m-0 text-[length:var(--fh-size-section)] leading-[22px] font-semibold">布局与操作</h2>
       <div className="settings-section">
         <Toggle

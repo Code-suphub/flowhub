@@ -65,6 +65,9 @@ pub(crate) fn page_ready(window: &WebviewWindow) {
         _ => return,
     };
     if let Err(error) = &result { eprintln!("[flowhub-tauri] 原生窗口材质：{error}"); }
+    if result.is_ok() && window.label() == "settings" {
+        crate::plugin::canvas::sync_settings_material(window);
+    }
     // Only expose translucent CSS after the native layer has been installed.
     // Other platforms and failed native effects retain solid, readable panes.
     let available = if result.is_ok() { "true" } else { "false" };

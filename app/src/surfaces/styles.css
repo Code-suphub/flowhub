@@ -21,7 +21,7 @@ html[data-native-glass="true"]:has(#menu-bar-root),html[data-native-glass="true"
 .fh-status-page > [data-slot="tabs"] { margin-top:12px; }
 .fh-status-page [role="tab"] { height:36px; padding:6px 12px; background:transparent; border:0; border-bottom:2px solid transparent; color:var(--fh-muted); }
 .fh-status-page [role="tab"][aria-selected="true"] { color:var(--fh-text); border-bottom-color:var(--fh-accent); }
-.fh-status-page [role="tab"]:focus-visible { outline:none; box-shadow:0 0 0 2px var(--fh-focus-ring); border-radius:6px; }
+.fh-status-page [role="tab"]:focus-visible { outline:none; box-shadow:inset 0 0 0 2px var(--fh-focus-ring); border-radius:6px; }
 .fh-status-activity, .fh-status-scope-note, .fh-status-empty { color:var(--fh-muted); font-size:var(--fh-size-caption); line-height:1.6; }
 .fh-status-page p[role="alert"] { color:var(--fh-danger); font-size:var(--fh-size-body); overflow-wrap:anywhere; }
 .fh-status-activity:empty { display:none; }
@@ -182,11 +182,11 @@ body:has(.fh-detail-page[data-detail-glass="true"]),
   font-size:var(--fh-size-caption);
   overflow:visible;
 }
-.local-display-tile .local-display-target:not(:disabled):not([aria-disabled=true]):hover{outline:2px solid var(--fh-accent);outline-offset:1px}
+.local-display-tile .local-display-target:not(:disabled):not([aria-disabled=true]):hover{outline:2px solid var(--fh-accent);outline-offset:-2px}
 .local-display-tile .local-display-target[aria-pressed=true],
 .local-display-target[aria-pressed=true] .local-display-screen {
   background:radial-gradient(ellipse at 70% 105%,#ffdd9b,transparent 56%),linear-gradient(145deg,#285679,#5e9daf 53%,#387588 54%,#5b8798);
-  outline:2px solid #fffe;outline-offset:1px;opacity:1;
+  outline:2px solid #fffe;outline-offset:-2px;opacity:1;
 }
 .local-display-target::before{content:'';position:absolute;bottom:-11px;left:39%;width:22%;height:9px;border-radius:0 0 3px 3px;background:linear-gradient(#acb6c0,#7e8d9c);box-shadow:0 3px 5px #1b2f4233}
 .local-display-tile[data-built-in=true] .local-display-target::before{bottom:-7px;left:-4%;width:108%;height:4px;border-radius:2px 2px 6px 6px}

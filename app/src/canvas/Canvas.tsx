@@ -664,6 +664,10 @@ export function Canvas() {
           {demo ? <div className="canvas-demo-card"><strong>{compactStatus(card, source).label}</strong><span>{compactStatus(card, source).metric}</span><span>只读演示</span></div> : source?.builtin === 'local-overview'
             ? <LocalOverview active={activity.active && framesReady} readOnly={viewOnly || viewOnlyBusy} canvas={{ boardId: board.id, cardId: card.id, title, config: card.config, waitForSave: () => saveTail.current }} />
             : source?.widget ? framesReady ? <WidgetSurface source={source} card={card} kind="card" overviewVisible={overviewVisible} invoke={invoke} preview={preview} inactive={viewOnly} activity={activity} glass={glass}
+            onContextMenu={(x, y) => {
+              if (modalOpen() || layoutRef.current.active !== board.id) return;
+              context(card, x, y);
+            }}
             onConfigure={editingDisabled ? undefined : patch => configureCard(board.id, card, patch)}
             onNavigate={(action, selection) => { if (layoutRef.current.viewOnly) return; const current = layoutRef.current.boards.find(board => board.id === layoutRef.current.active)?.cards.find(item => item.id === card.id); if (current) { if (action === 'detail') actions.current.openCard(current, selection); else if (action === 'editor') actions.current.add(current); } }} /> : <div className="canvas-suspended-card" role="status">{activity.active ? refreshError ? '等待重试更新组件' : '正在恢复最新状态…' : '窗口未显示，组件已暂停'}</div> : <EmptyState>插件未启用或尚未提供组件页面 · 布局已保留</EmptyState>}
           <div className="widget-hit absolute" aria-hidden="true">{interactive ? '⠿' : ''}</div>

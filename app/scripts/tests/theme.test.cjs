@@ -8,6 +8,16 @@ test('React styles only reference defined shared theme tokens',()=>{
   const defined=new Set([...css.matchAll(/(--fh-[\w-]+)\s*:/g)].map(match=>match[1]));
   for(const file of files)for(const match of fs.readFileSync(file,'utf8').matchAll(/var\((--fh-[\w-]+)/g))assert.ok(defined.has(match[1]),`${path.relative(root,file)} references undefined ${match[1]}`);
 });
+test('settings share one window material and keep layout independent of its background',()=>{
+  const settings=path.join(__dirname,'../../src/settings');
+  const glass=fs.readFileSync(path.join(settings,'glass.css'),'utf8');
+  assert.match(glass,/--fh-settings-base:\s*var\(--fh-widget-material\)/);
+  assert.match(glass,/\.settings-surface\s*\{\s*background:var\(--fh-settings-card\)/);
+  for(const file of fs.readdirSync(settings).filter(name=>name.endsWith('.css')&&name!=='glass.css')){
+    const css=fs.readFileSync(path.join(settings,file),'utf8');
+    assert.doesNotMatch(css,/\.(?:settings-shell|settings-topbar|settings-sidebar|settings-footer|settings-surface)\s*\{[^}]*\bbackground(?:-color)?:/,file);
+  }
+});
 test('theme colors keep switch states, icons and supporting text legible',()=>{
   const palette=fs.readFileSync(path.join(__dirname,'../../ui/shared/palette.css'),'utf8');
   const luminance=hex=>hex.match(/[a-f\d]{2}/gi).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);

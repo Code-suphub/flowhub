@@ -1,5 +1,4 @@
-/* The landscape is part of the approved design, shared by native and web.
-   Native windows retain desktop vibrancy beneath these translucent washes. */
+/* Browser previews supply a landscape. Native settings use the actual desktop. */
 :root:has(#settings-root, #plugin-workspace-root) {
   --fh-study-ink: var(--fh-text);
   --fh-study-muted: var(--fh-muted);
@@ -15,17 +14,34 @@
   --fh-study-shadow: color-mix(in srgb,var(--fh-smoke) 18%,transparent);
   --fh-study-reading-pane: color-mix(in srgb,var(--fh-study-pane) 20%,var(--fh-surface));
 }
-.settings-stage { position:relative; isolation:isolate; min-height:100dvh; color:var(--fh-study-ink); box-sizing:border-box; overflow:clip; }
+/* All settings pages consume these three surfaces. Density and breakpoints
+   belong to the layout files and never choose the window material. */
+.settings-stage {
+  --fh-settings-base: var(--fh-canvas);
+  --fh-settings-chrome: var(--fh-surface);
+  --fh-settings-card: var(--fh-surface-raised);
+  color: var(--fh-study-ink);
+}
+html[data-native-glass="true"]:has(#settings-root),
+html[data-native-glass="true"] body:has(#settings-root) { background:transparent; }
+:root[data-native-glass="true"][data-fh-glass-settings] .settings-stage {
+  --fh-settings-base: var(--fh-widget-material);
+  --fh-settings-chrome: var(--fh-window-chrome);
+  --fh-settings-card: var(--fh-window-content);
+}
+.settings-shell {
+  --fh-text:var(--fh-study-ink);
+  --fh-muted:var(--fh-study-muted);
+  --fh-border:var(--fh-study-line);
+  color:var(--fh-text);
+  background:var(--fh-settings-base);
+}
+.settings-topbar, .settings-sidebar, .settings-footer { background:var(--fh-settings-chrome); }
+.settings-surface { background:var(--fh-settings-card); }
 .settings-landscape { position:absolute; inset:0; overflow:hidden; z-index:-1; background:radial-gradient(ellipse at 90% 5%,var(--fh-study-sand),transparent 65%),var(--fh-study-sky); }
 .settings-landscape::before,.settings-landscape::after { content:""; position:absolute; border-radius:50%; pointer-events:none; }
 .settings-landscape::before { width:135%; height:85%; left:-65%; top:48%; transform:rotate(18deg); background:var(--fh-study-hill); }
 .settings-landscape::after { width:110%; height:80%; right:-65%; top:28%; transform:rotate(-25deg); background:var(--fh-study-deep); }
-.settings-stage .settings-shell { --fh-text:var(--fh-study-ink); --fh-muted:var(--fh-study-muted); --fh-border:var(--fh-study-line); position:relative; color:var(--fh-text); background:var(--fh-study-pane); box-shadow:inset 0 1px 0 var(--fh-study-rim); -webkit-backdrop-filter:blur(36px) saturate(135%); backdrop-filter:blur(36px) saturate(135%); }
-.settings-core-group { background:var(--fh-study-card); border:1px solid var(--fh-study-rim); border-radius:16px; padding:16px 20px; }
-.settings-core-group:last-child { border:1px solid var(--fh-study-rim); padding:16px 20px; }
-.settings-core-group-title { margin-bottom:8px; }
-.settings-core-group .settings-row:last-child { border-bottom:0; }
-.settings-core-group .settings-row { min-height:54px; }
 .settings-plugin-dock { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; width:max-content; max-width:min(640px,calc(100vw - 48px)); box-sizing:border-box; padding:7px; border:1px solid var(--fh-study-rim); border-radius:30px; background:var(--fh-study-selected); color:var(--fh-study-ink); backdrop-filter:blur(32px) saturate(130%); -webkit-backdrop-filter:blur(32px) saturate(130%); box-shadow:0 10px 28px var(--fh-study-shadow),inset 0 1px 0 var(--fh-study-rim); z-index:20; }
 .settings-plugin-dock .fh-button { border:0; border-radius:22px; height:38px; background:transparent; color:inherit; font-weight:500; gap:9px; padding:8px 12px; flex:none; }
 .settings-plugin-dock .fh-button:hover { background:var(--fh-study-card); }
@@ -35,18 +51,20 @@
 .settings-plugin-dock svg { width:19px; height:19px; }
 .settings-dock-divider { width:1px; height:20px; background:var(--fh-study-line); flex:none; }
 html[data-weborg-runtime="browser"]:has(#settings-root) body::before { display:none; }
-/* AppKit blurs the desktop, not DOM siblings. Soften the in-window washes
-   separately; web previews already blur these through the glass shell. */
-html[data-native-glass="true"] .settings-landscape { opacity:.72; filter:blur(44px); transform:scale(1.18); }
-html[data-native-glass="true"] .settings-shell { background:var(--fh-study-reading-pane); -webkit-backdrop-filter:none; backdrop-filter:none; }
+html[data-native-glass="true"]:has(#settings-root) .settings-landscape { display:none; }
 @media(max-width:767px) {
-  .settings-core-group,.settings-core-group:last-child { padding:14px; }
   .settings-plugin-dock { max-width:calc(100vw - 24px); bottom:14px; }
   .settings-dock-label { display:none; }
   .settings-plugin-dock .fh-button { padding-inline:9px; font-size:var(--fh-size-caption); gap:6px; }
 }
-@media(prefers-reduced-transparency:reduce) { .settings-stage .settings-shell,html[data-native-glass="true"] .settings-shell { background:var(--fh-surface); backdrop-filter:none; -webkit-backdrop-filter:none; } .settings-landscape { display:none; } }
-@media(prefers-contrast:more) {
-  .settings-stage .settings-shell,html[data-native-glass="true"] .settings-shell {background:var(--fh-surface);backdrop-filter:none;-webkit-backdrop-filter:none;--fh-muted:var(--fh-text);--fh-border:color-mix(in srgb,var(--fh-text) 55%,var(--fh-surface));}
-  .settings-landscape {display:none;}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
+  .settings-landscape { display:none; }
+  .settings-shell {
+    --fh-settings-base:var(--fh-canvas);
+    --fh-settings-chrome:var(--fh-surface);
+    --fh-settings-card:var(--fh-surface-raised);
+  }
+}
+@media (prefers-contrast:more) {
+  .settings-shell { --fh-muted:var(--fh-text); --fh-border:color-mix(in srgb,var(--fh-text) 55%,var(--fh-surface)); }
 }

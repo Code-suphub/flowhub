@@ -2,11 +2,12 @@ import { useEffect, useRef } from 'react';
 import { cardConfig, host, surfaceUrl, type Card, type Config, type FrameHandle, type Invoke, type Source } from './model';
 import type { useCanvasActivity } from './useCanvasActivity';
 
-export function WidgetSurface({ overviewVisible, source, card, kind, invoke, preview, inactive = false, glass = false, transparency, activity, onNavigate, onEditor, onConfigure, onDraft }: {
+export function WidgetSurface({ overviewVisible, source, card, kind, invoke, preview, inactive = false, glass = false, transparency, activity, onContextMenu, onNavigate, onEditor, onConfigure, onDraft }: {
   source: Source; card?: Card; kind: 'card' | 'editor'; invoke?: Invoke; preview: string | null;
   inactive?: boolean; overviewVisible?: boolean;
   glass?: boolean; transparency?: number;
   activity?: Pick<ReturnType<typeof useCanvasActivity>, 'isActive' | 'subscribe'>;
+  onContextMenu?: (x: number, y: number) => void;
   onNavigate?: (action: string, selection?: Config) => void;
   onEditor?: (handle: FrameHandle | null, ready: boolean) => void;
   onDraft?: (config: Config) => void;
@@ -15,8 +16,8 @@ export function WidgetSurface({ overviewVisible, source, card, kind, invoke, pre
   const frame = useRef<HTMLIFrameElement>(null), bridge = useRef<FrameHandle | null>(null);
   const canSaveConfig = kind === 'card' && !!invoke && !!onConfigure && !inactive;
   const paired = source.id === 'resource-monitor' && overviewVisible === true;
-  const latest = useRef({ source, card, onNavigate, onEditor, onConfigure, onDraft, canSaveConfig });
-  latest.current = { source, card, onNavigate, onEditor, onConfigure, onDraft, canSaveConfig };
+  const latest = useRef({ source, card, onContextMenu, onNavigate, onEditor, onConfigure, onDraft, canSaveConfig });
+  latest.current = { source, card, onContextMenu, onNavigate, onEditor, onConfigure, onDraft, canSaveConfig };
   const path = source.widget![kind], revision = JSON.stringify(source.lastLoadedAt);
   useEffect(() => {
     const node = frame.current!;
@@ -35,6 +36,7 @@ export function WidgetSurface({ overviewVisible, source, card, kind, invoke, pre
         await target.onConfigure(patch as Config);
         return { saved: true };
       } : null,
+      contextMenu: kind === 'card' ? (x, y) => latest.current.onContextMenu?.(x, y) : undefined,
       navigate: kind === 'card' ? (action, selection) => latest.current.onNavigate?.(action, selection) : null,
       resize: kind === 'editor' && !current.onDraft && !['machines','resource-monitor'].includes(source.id) ? height => { node.style.height = `${height}px`; } : undefined,
     });

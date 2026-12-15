@@ -72,7 +72,7 @@ export function Applications({ store }: { store: SettingsStore }) {
     }
   }
 
-  return <section className="settings-applications max-w-2xl min-w-0 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface-raised)] px-3 sm:px-4 max-sm:[&_[data-slot=switch]]:after:-inset-y-3.5" aria-label="应用设置">
+  return <section className="settings-applications max-w-2xl min-w-0 rounded-xl border border-[var(--fh-border)] settings-surface px-3 sm:px-4 max-sm:[&_[data-slot=switch]]:after:-inset-y-3.5" aria-label="应用设置">
     <div className="settings-section">
       <Toggle
         label="启用应用搜索"

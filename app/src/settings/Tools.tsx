@@ -81,14 +81,14 @@ export function Tools({ store }: { store: SettingsStore }) {
 
   return <>
     <div className="settings-tool-sections">
-      {toolSections.map(section => <div key={section.title} className="settings-tools-card">
+      {toolSections.map(section => <div key={section.title} className="settings-tools-card settings-surface">
         <SettingsSection title={section.title}>
           <div className="settings-tools-grid">
             {section.keys.map(key => <Toggle key={key} label={tools[key]} checked={settings[key] !== false} disabled={locked} onChange={value => setEnabled(key, value)} />)}
           </div>
         </SettingsSection>
       </div>)}
-      <div className="settings-tools-card">
+      <div className="settings-tools-card settings-surface">
         <SettingsSection title="历史与模板">
           <div className="settings-tools-grid">
             <Toggle label={tools.commandHistory} checked={settings.commandHistory !== false} disabled={locked} note="保存后生效，关闭会保留已有数据。" onChange={value => setEnabled('commandHistory', value)} />

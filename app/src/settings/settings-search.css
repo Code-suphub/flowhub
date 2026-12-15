@@ -11,6 +11,6 @@
 .settings-search-help { color:var(--fh-muted); font-size:var(--fh-size-caption); }
 .settings-search-help kbd { padding:1px 4px; margin-inline-end:2px; border:1px solid var(--fh-border); border-radius:4px; font:inherit; }
 .settings-search-empty { min-height:0; padding:20px; }
-.settings-row[data-setting-highlight=true], [data-setting-label][data-setting-highlight=true] { outline:2px solid var(--fh-accent); outline-offset:5px; border-radius:6px; background:var(--fh-accent-soft); }
-[data-setting-label]:focus-visible { outline:2px solid var(--fh-accent); outline-offset:3px; border-radius:5px; }
+.settings-row[data-setting-highlight=true], [data-setting-label][data-setting-highlight=true] { outline:2px solid var(--fh-accent); outline-offset:-2px; border-radius:6px; background:var(--fh-accent-soft); }
+[data-setting-label]:focus-visible { outline:2px solid var(--fh-accent); outline-offset:-2px; border-radius:5px; }
 @media(max-width:440px) { .settings-search-result-icon { display:none; } .settings-search-result-arrow { display:none; } .settings-search-dialog .fh-command-item { gap:8px; padding-inline:8px; } }

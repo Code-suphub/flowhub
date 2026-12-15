@@ -1,6 +1,6 @@
 .settings-updates { container: settings-updates / inline-size; }
 .settings-updates-grid { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:14px; }
-.settings-update-card { display:grid; gap:12px; min-width:0; padding:16px; border:1px solid var(--fh-border); border-radius:12px; background:var(--fh-surface-raised); }
+.settings-update-card { display:grid; gap:12px; min-width:0; padding:16px; border:1px solid var(--fh-border); border-radius:12px; }
 .settings-update-card h2 { margin:0; font-size:var(--fh-size-section); font-weight:600; line-height:22px; }
 .settings-update-head,.settings-update-preferences-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:8px 12px; }
 .settings-update-head>div { min-width:0; }
@@ -20,7 +20,7 @@
 .settings-update-notes { padding-top:8px; border-top:1px solid var(--fh-border); }
 .settings-update-notes summary { width:fit-content; cursor:pointer; color:var(--fh-accent-strong); font-size:var(--fh-size-body); }
 .settings-update-notes summary span { margin-inline-start:4px; color:var(--fh-muted); }
-.settings-update-notes summary:focus-visible { outline:none; box-shadow:0 0 0 2px var(--fh-focus-ring); border-radius:4px; }
+.settings-update-notes summary:focus-visible { outline:none; box-shadow:inset 0 0 0 2px var(--fh-focus-ring); border-radius:4px; }
 .settings-update-notes>div { margin-top:8px; max-height:280px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--fh-size-body); }
 .settings-update-preferences { gap:0; }
 .settings-update-preferences-heading { align-items:baseline; margin-bottom:6px; }

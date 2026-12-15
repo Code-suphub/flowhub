@@ -9,6 +9,24 @@ function setup(){
   const frame={isConnected:true,contentWindow:{postMessage:m=>messages.push(m)},setAttribute(k,v){this[k]=v;}};
   return {frame,messages,mount:options=>window.FlowHubWidgetFrame.mount(frame,{url:'https://plugin/card.html',context:{},...options}),async emit(data,source=frame.contentWindow){await Promise.all([...listeners].map(fn=>fn({source,data})));},token:()=>new URLSearchParams(new URL(frame.src).hash.slice(1)).get('flowhubWidgetToken')};
 }
+test('card context menu maps iframe coordinates and rejects stale or out-of-bounds requests',async()=>{
+  for(const persistent of [true,false]){
+    const s=setup(),calls=[];
+    Object.assign(s.frame,{clientWidth:200,clientHeight:100,getBoundingClientRect:()=>({left:30,top:40,width:150,height:75})});
+    const handle=s.mount({persistent,contextMenu:(x,y)=>calls.push([x,y])});
+    const msg={type:'flowhub:widget-context',token:s.token(),x:80,y:40};
+    await s.emit(msg,{});
+    for(const patch of [{token:'stale'},{x:-1},{x:201},{y:101},{y:NaN},{x:'80'}])await s.emit({...msg,...patch});
+    handle.setActive(false);
+    await s.emit(msg);
+    assert.deepEqual(calls,[]);
+    handle.setActive(true);
+    await s.emit(msg);
+    handle.dispose();
+    await s.emit(msg);
+    assert.deepEqual(calls,persistent?[[90,70]]:[]);
+  }
+});
 test('glass waits for a bound card, never reinitializes it or reaches unmarked frames',async()=>{
   for(const persistent of [true,false]){
     const s=setup(),handle=s.mount({persistent}),token=s.token();

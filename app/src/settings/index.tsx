@@ -22,7 +22,6 @@ import { signature } from './model';
 import './settings.css';
 import './glass.css';
 import './layout.css';
-import './compact-workspace.css';
 import { Market } from '../market/Market';
 import { workspaceCall } from '../plugin-workspace/native';
 import { bindNativeSettings } from './native';
@@ -123,7 +122,7 @@ export function Settings({ store }: { store: SettingsStore }) {
       valueLabel={<><span className="settings-mobile-group">{page.group} · </span><span>{page.label}</span></>}
       onChange={id=>{navigationFocus.current='page';navigate(id);}} disabled={s.busy}/>
   </div> : null;
-  return <ViewStateContext.Provider value={viewMemory}><div className={`settings-stage${readonly() ? '' : ' settings-detached-workspace'}`}><div className="settings-landscape" aria-hidden="true" /><div className="fh-root settings-shell settings-compact-workspace flex flex-col" aria-busy={s.busy} onFocusCapture={event=>{
+  return <ViewStateContext.Provider value={viewMemory}><div className={`settings-stage${readonly() ? '' : ' settings-detached-workspace'}`}><div className="settings-landscape" aria-hidden="true" /><div className="fh-root settings-shell flex flex-col" aria-busy={s.busy} onFocusCapture={event=>{
     const target=event.target as HTMLElement;
     if(!transferringNavigation.current)navigationFocus.current=target.closest('.settings-sidebar')?(target.matches('input')?'lookup':'page'):target.closest('.settings-mobile-navigation')?'page':null;
   }}>
@@ -162,7 +161,7 @@ export function Settings({ store }: { store: SettingsStore }) {
     </header>
     <div className={`settings-workspace grid${narrow?' settings-workspace-narrow':''}`}>
       {!narrow?<Navigation key={sourceKey} page={module} busy={s.busy} preview={readonly()} installedCount={installed.length} useGlobalSearch onNavigate={navigate}/>:null}
-      <main ref={main} id="settings-content" aria-labelledby="settings-page-title" tabIndex={-1} className="settings-main min-w-0" onScroll={()=>{if(main.current)positions.set(journeyRef.current.pages[journeyRef.current.index],main.current.scrollTop);}}><div key={`${sourceKey}:${marketView ? 'plugin-market' : module}`} className={`settings-page${marketView || module==='web' || module==='memo'?' settings-page-wide':''}`}>
+      <main ref={main} id="settings-content" aria-labelledby="settings-page-title" tabIndex={-1} className="settings-main min-w-0" onScroll={()=>{if(main.current)positions.set(journeyRef.current.pages[journeyRef.current.index],main.current.scrollTop);}}><div key={`${sourceKey}:${marketView ? 'plugin-market' : module}`} className="settings-page">
         {!s.config ? <EmptyState error={!s.busy}>{s.busy ? '正在读取配置…' : '配置未能加载'}<Button disabled={s.busy} onClick={() => void store.run(() => store.load())}>重试</Button></EmptyState> : <>
           {marketView ? <Market readOnly={readonly()} section={{view:marketView,onChange:view=>navigate(view==='installed'?'plugins-installed':'plugins-discover')}}/> : module === 'canvas' ? <CanvasSettings /> : <>
             {['core', 'data', 'updates', 'search', 'menubar'].includes(module) ? <Core store={store} section={module === 'core' ? 'general' : module} onLocateStorage={()=>requestLocation('data',{label:'数据库与剪贴板目录',control:'选择位置…'})} /> : <fieldset disabled={s.busy || s.conflict || (readonly() && module !== 'web' && module !== 'memo' && module !== 'tools')} className="settings-fieldset">{module === 'web' ? <WebCatalog store={store} /> : module === 'memo' ? <Memos store={store} /> : module === 'clipboard' ? <Clipboard store={store} /> : module === 'tools' ? <Tools store={store} /> : <Applications store={store} />}</fieldset>}
