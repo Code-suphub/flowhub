@@ -360,12 +360,15 @@ fn show_alert(app: &tauri::AppHandle, source: Option<&tauri::WebviewWindow>) -> 
             .map_err(|error| error.to_string())?;
         window
     } else {
-        WebviewWindowBuilder::new(app, ALERT, WebviewUrl::App("script-alert.html".into()))
+        let builder=WebviewWindowBuilder::new(app, ALERT, WebviewUrl::App("script-alert.html".into()))
             .title("FlowHub · 认证窗口")
             .decorations(false).resizable(false).skip_taskbar(true)
             .always_on_top(true).focused(false).focusable(false).visible(false)
             .visible_on_all_workspaces(true).accept_first_mouse(true)
-            .inner_size(288., 96.).build().map_err(|error| error.to_string())?
+            .inner_size(288., 96.);
+        #[cfg(target_os="macos")]
+        let builder=builder.transparent(true);
+        builder.build().map_err(|error| error.to_string())?
     };
     #[cfg(target_os = "macos")]
     return native::present_alert(&window, source, center);

@@ -4,7 +4,7 @@ use super::*;
 use block2::RcBlock;
 use objc2::runtime::AnyObject;
 use objc2::{AnyThread, Message};
-use crate::macos::material::rounded_mask;
+use crate::macos::material::{rounded_mask, MenuBackdrop};
 use objc2_app_kit::{
     NSBackingStoreType, NSButton, NSEventMask, NSEventType, NSPanel, NSScreen, NSScrollView,
     NSStatusBarButton, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
@@ -138,6 +138,7 @@ define_class!(
     #[unsafe(super = NSPanel)]
     #[name = "FlowHubItemCascadePanel"]
     #[thread_kind = MainThreadOnly]
+    #[ivars = MenuBackdrop]
     struct MenuPanel;
     unsafe impl NSObjectProtocol for MenuPanel {}
     impl MenuPanel {
@@ -300,8 +301,19 @@ fn observe(event: &NSEvent, global: bool) -> bool {
     false
 }
 
+pub(crate) fn refresh_material() {
+    SESSION.with_borrow(|state| {
+        if let Some(session) = state {
+            for panel in &session.panels {
+                panel.ivars().refresh(&session.app);
+            }
+        }
+    });
+}
+
 fn panel(frame: NSRect, content: &NSView, mtm: MainThreadMarker) -> Retained<MenuPanel> {
-    let allocated = MenuPanel::alloc(mtm).set_ivars(());
+    let bounds = rect(0.0, 0.0, frame.size.width, frame.size.height);
+    let allocated = MenuPanel::alloc(mtm).set_ivars(MenuBackdrop::new(mtm, bounds));
     let panel: Retained<MenuPanel> = unsafe {
         msg_send![super(allocated),
         initWithContentRect: frame,
@@ -317,20 +329,14 @@ fn panel(frame: NSRect, content: &NSView, mtm: MainThreadMarker) -> Retained<Men
     panel.setHasShadow(true);
     panel.setOpaque(false);
     panel.setBackgroundColor(Some(&NSColor::clearColor()));
-    let background = NSVisualEffectView::initWithFrame(
-        NSVisualEffectView::alloc(mtm),
-        rect(0.0, 0.0, frame.size.width, frame.size.height),
-    );
-    background.setMaterial(NSVisualEffectMaterial::Menu);
-    background.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
-    background.setState(NSVisualEffectState::Active);
-    background.setMaskImage(Some(&rounded_mask(frame.size, 8.0)));
+    let background = NSView::initWithFrame(NSView::alloc(mtm), bounds);
     background.setWantsLayer(true);
     let layer: Option<Retained<AnyObject>> = unsafe { msg_send![&background, layer] };
     if let Some(layer) = layer {
         let _: () = unsafe { msg_send![&layer, setCornerRadius: 8.0_f64] };
         let _: () = unsafe { msg_send![&layer, setMasksToBounds: true] };
     }
+    panel.ivars().install(&background);
     background.addSubview(content);
     panel.setContentView(Some(&background));
     panel
@@ -527,6 +533,9 @@ fn show_cascade(header: &ItemMenuView, menu: &NSMenu, initial_depth: usize) {
         panel(frames[1], &parent_view, mtm),
         panel(frames[2], &scroll, mtm),
     ];
+    for panel in &panels {
+        panel.ivars().refresh(&header.ivars().app);
+    }
     ACTION_ROWS.with(|rows| {
         for row in rows.borrow().iter().filter_map(Weak::load) {
             let iv = row.ivars();

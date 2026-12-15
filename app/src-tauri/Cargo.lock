@@ -1297,7 +1297,6 @@ dependencies = [
  "tokio",
  "tray-icon",
  "url",
- "window-vibrancy",
  "zeroize",
 ]
 

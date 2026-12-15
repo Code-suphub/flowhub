@@ -4,18 +4,17 @@ use std::{path::PathBuf, sync::Mutex};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[cfg(target_os = "macos")]
-pub(crate) fn sync_window_material(window: &tauri::WebviewWindow) -> Result<(), String> {
-    let state = window.app_handle().state::<State>();
-    let presentation = state.compact.presentation(&state.layout.lock().unwrap());
-    crate::macos::material::set(window, (presentation.enabled && presentation.collapsed)
-        .then_some(crate::macos::material::Surface::Compact))
+pub(crate) fn glass_preference(app:&tauri::AppHandle)->(bool,u8) {
+    let state=app.state::<State>();
+    let layout=state.layout.lock().unwrap();
+    (layout.glass,layout.glass_transparency)
 }
 #[cfg(target_os = "macos")]
 pub(crate) fn sync_window_backdrop(window: &tauri::WebviewWindow) -> Result<(), String> {
     let target = window.clone();
     compact::on_main(window.app_handle(), move |app| {
-        let transparency = app.state::<State>().layout.lock().unwrap().glass_transparency;
-        crate::macos::canvas_glass::attach_window(&target, transparency)
+        let (_,transparency) = glass_preference(app);
+        crate::macos::material::attach_window(&target, transparency)
     })
 }
 
@@ -111,7 +110,7 @@ pub struct Card { id:String, plugin:String, title:String, view:String, size:Stri
 pub struct Board { id:String, title:String, cards:Vec<Card> }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Layout { boards:Vec<Board>, active:String, pinned:bool, #[serde(default)] glass:bool, #[serde(default="default_glass_transparency",rename="glassTransparency")] glass_transparency:u8, #[serde(default,rename="viewOnly")] view_only:bool, #[serde(default,rename="layoutLocked")] layout_locked:bool, #[serde(default)] desktop:bool, #[serde(default,rename="windowPosition",skip_serializing_if="Option::is_none")] window_position:Option<(i32,i32)>, #[serde(default,rename="windowPositionAppKit",skip_serializing_if="Option::is_none")] window_position_appkit:Option<(f64,f64)>, #[serde(default)] version:u32 }
-fn default_glass_transparency()->u8 {75}
+fn default_glass_transparency()->u8 {30}
 impl Default for Layout {fn default()->Self{Self{boards:vec![Board{id:"default".into(),title:"我的工作台".into(),cards:vec![]}],active:"default".into(),pinned:false,glass:false,glass_transparency:default_glass_transparency(),view_only:false,layout_locked:false,desktop:false,window_position:None,window_position_appkit:None,version:2}}}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -346,20 +345,9 @@ pub fn restore(app:&tauri::AppHandle){
         if outcome==startup::Outcome::Exhausted {crate::diagnostics::record_event(&app,"canvas_restore_exhausted",json!({"attempts":4}));}
     });
 }
-// The webview only switches between solid and clear. AppKit owns opacity.
-#[cfg(target_os = "macos")]
-pub(crate) fn sync_glass_preference(window: &tauri::WebviewWindow) {
-    let enabled = window.app_handle().state::<State>().layout.lock().unwrap().glass;
-    let _ = window.eval(format!(
-        "document.documentElement.toggleAttribute('data-fh-glass-window',{enabled});"
-    ));
-}
-
 fn sync_glass_enabled(app: &tauri::AppHandle, enabled: bool) {
     let script = format!("window.dispatchEvent(new CustomEvent('flowhub:detail-material',{{detail:{{enabled:{enabled}}}}}))");
     for (label, window) in app.webview_windows() {
-        #[cfg(target_os = "macos")]
-        if crate::macos::material::shared_radius(&label).is_some() { sync_glass_preference(&window); }
         if label.starts_with("widget-detail-") { let _ = window.eval(&script); }
     }
 }
@@ -423,12 +411,11 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
     #[cfg(target_os="macos")]
     if action=="glassRegions" {
         if window.label()!="plugin-canvas" {return Err("仅桌面组件可更新材质区域".into());}
-        let panes:Vec<crate::macos::canvas_glass::Pane>=serde_json::from_value(payload).map_err(|e|e.to_string())?;
+        let panes:Vec<crate::macos::material::Pane>=serde_json::from_value(payload).map_err(|e|e.to_string())?;
         return compact::on_main(&app,move|app|{
-            let state=app.state::<State>();
-            let (glass,transparency)={let layout=state.layout.lock().unwrap();(layout.glass,layout.glass_transparency)};
-            let enabled=glass && !state.compact.busy_or_compact() && !crate::macos::material::reduce_transparency();
-            crate::macos::canvas_glass::sync(&window,if enabled {&panes} else {&[]},transparency)?;
+            let (glass,transparency)=glass_preference(app);
+            let enabled=glass && !crate::macos::material::needs_solid_background();
+            crate::macos::material::sync_regions(&window,if enabled {&panes} else {&[]},transparency)?;
             Ok(json!(enabled))
         });
     }
@@ -455,7 +442,7 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         return compact::on_main(&app, move |app| {
             app.state::<State>().update(|layout|layout.glass_transparency=value)?;
             #[cfg(target_os="macos")]
-            crate::macos::canvas_glass::set_transparency(value);
+            crate::macos::material::set_transparency(value);
             if let Some(target)=app.get_webview_window(other) {
                 let _=target.eval(&format!("window.dispatchEvent(new CustomEvent('flowhub:canvas-transparency',{{detail:{value}}}))"));
             }
@@ -466,6 +453,8 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         let enabled=payload["enabled"].as_bool().ok_or("桌面材质无效")?;
         state.update(|layout|layout.glass=enabled)?;
         sync_glass_enabled(&app, enabled);
+        #[cfg(target_os="macos")]
+        crate::macos::material::preference_changed(&app);
         for label in ["plugin-canvas","settings"] {
             if label!=window.label() {
                 if let Some(w)=app.get_webview_window(label) {let _=w.eval(&format!("window.dispatchEvent(new CustomEvent('flowhub:canvas-glass',{{detail:{enabled}}}))"));}
@@ -535,7 +524,7 @@ fn view_only_and_glass_default_off_and_survive_canvas_layout_saves(){
     let legacy:Layout=serde_json::from_value(old).unwrap();
     assert!(!legacy.view_only);
     assert!(!legacy.glass);
-    assert_eq!(legacy.glass_transparency,75);
+    assert_eq!(legacy.glass_transparency,30);
     let root=std::env::temp_dir().join(format!("canvas-view-only-{}",chrono::Utc::now().timestamp_nanos_opt().unwrap()));
     std::fs::create_dir_all(&root).unwrap();
     let state=State::new(&root).unwrap();

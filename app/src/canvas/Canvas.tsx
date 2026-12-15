@@ -149,7 +149,7 @@ export function Canvas() {
   const restoredGeometryFit = useRef(false);
   const activity = useCanvasActivity(invoke, () => { cancelGesture(); setMenu(null); }, message => { setRefreshError(message); setNotice(message); });
   const board = layout.boards.find(board => board.id === layout.active)!;
-  const glass = useCanvasGlass(invoke, loaded && layout.glass === true && activity.active && !presentation.collapsed);
+  const glass = useCanvasGlass(invoke, loaded && layout.glass === true && activity.active, presentation.collapsed);
   const transparency = validTransparency(layout.glassTransparency) ? layout.glassTransparency : defaultTransparency;
   // Only editor samples and browser previews use this variable. The live panes use AppKit.
   useLayoutEffect(() => {

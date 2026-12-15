@@ -18,12 +18,14 @@ pub(crate) fn open(app: &AppHandle) -> Result<(), String> {
         }
         return window.set_focus().map_err(|e| e.to_string());
     }
-    WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("local-overview.html".into()))
+    let builder = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("local-overview.html".into()))
         .title("FlowHub · 本机概览")
         .inner_size(820., 600.)
         .min_inner_size(360., 320.)
-        .center()
-        .build()
+        .center();
+    #[cfg(target_os = "macos")]
+    let builder = builder.transparent(true);
+    builder.build()
         .map_err(|e| e.to_string())?;
     Ok(())
 }

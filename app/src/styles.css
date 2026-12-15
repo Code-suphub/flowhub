@@ -9,6 +9,16 @@
   appearance:none; -webkit-appearance:none; cursor:pointer; min-width:0; flex:1; width:100%; height:28px;
   padding:0; margin:0; border:0; background:transparent; border-radius:9px; color:var(--fh-accent);
 }
+
+/* Portals float above a webview, not directly above the desktop. */
+html:root:is([data-native-glass="true"][data-fh-glass-window], :has(.fh-canvas-app[data-glass="true"]))
+  :is(.fh-select-popup, .fh-help-popup, .fh-dialog, .compact-action-menu, [data-slot="dropdown-menu-content"]) {
+  border: 1px solid var(--fh-panel-edge);
+  background: var(--fh-panel-fill);
+  -webkit-backdrop-filter: var(--fh-panel-blur);
+  backdrop-filter: var(--fh-panel-blur);
+  box-shadow: var(--fh-panel-shadow);
+}
 .fh-transparency input[type=range]:focus { outline:none; box-shadow:none; }
 .fh-transparency input[type=range]:focus-visible { outline:2px solid var(--fh-focus-ring); outline-offset:-2px; }
 .fh-transparency input[type=range]:disabled { opacity:.6; cursor:default; }

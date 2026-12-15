@@ -1,6 +1,7 @@
-.fh-surface-body { margin:0; background:var(--fh-canvas); }
-html[data-native-glass="true"]:has(#menu-bar-root),html[data-native-glass="true"] body:has(#menu-bar-root) { background:transparent; }
-.fh-menubar-panel { min-height:100vh; border:1px solid var(--fh-window-edge); border-radius:18px; background:var(--fh-window-surface); box-shadow:inset 0 1px 0 var(--fh-window-highlight); }
+.fh-surface-body { margin:0; background:var(--fh-native-pane,var(--fh-canvas)); }
+html[data-native-glass="true"]:has(.fh-surface-body),
+html[data-native-glass="true"] body:has(#menu-bar-root, #script-alert-root) { background:transparent; }
+.fh-menubar-panel { min-height:100vh; border:1px solid var(--fh-window-edge); border-radius:18px; background:var(--fh-native-pane,var(--fh-surface)); box-shadow:inset 0 1px 0 var(--fh-window-highlight); }
 .fh-menubar-panel,.fh-status-page { padding:16px; }
 .fh-menubar-panel header,.fh-status-page header,.fh-menubar-panel footer { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .fh-menubar-panel h1,.fh-status-page h1 { font-size:var(--fh-size-title); font-weight:600; margin:0; }
@@ -11,7 +12,7 @@ html[data-native-glass="true"]:has(#menu-bar-root),html[data-native-glass="true"
 .fh-menubar-panel .fh-row-copy strong { font-size:var(--fh-size-label); font-weight:550; }
 .fh-menubar-panel small { display:block; color:var(--fh-muted); }
 .fh-menubar-panel footer { padding-top:12px; font-size:var(--fh-size-caption); color:var(--fh-muted); }
-.fh-menubar-panel main { margin-top:16px; padding:0 12px; border:1px solid var(--fh-window-edge); border-radius:var(--fh-radius-lg); background:var(--fh-window-content); }
+.fh-menubar-panel main { margin-top:16px; padding:0 12px; border:1px solid var(--fh-window-edge); border-radius:var(--fh-radius-lg); background:transparent; }
 .fh-menubar-panel .fh-row { min-height:60px; gap:12px; }
 .fh-menubar-panel .fh-row:last-child { border-bottom:0; }
 .fh-status-page { max-width:960px; margin:0 auto; }
@@ -81,7 +82,7 @@ body:has(.fh-detail-page[data-detail-glass="true"]),
 .fh-detail-error p { margin:0 0 12px; overflow-wrap:anywhere; }
 .fh-script-alert {
   height:100vh; box-sizing:border-box; display:grid; grid-template-rows:auto minmax(0,1fr); gap:6px;
-  padding:9px 12px; background:var(--fh-surface); border:1px solid var(--fh-border);
+  padding:9px 12px; background:var(--fh-native-pane,var(--fh-surface)); border:1px solid var(--fh-border);
   border-radius:14px; color:var(--fh-text);
 }
 .fh-script-alert header { display:flex; align-items:center; gap:7px; }
@@ -388,7 +389,7 @@ body:has(.fh-detail-page[data-detail-glass="true"]),
   .local-overview-card-metrics small{display:none}
 }
 #local-overview-root .fh-local-overview{max-width:970px;padding:18px;gap:14px;background:transparent}
-#local-overview-root .local-overview-section{background:color-mix(in srgb,var(--fh-surface) 72%,transparent);border:1px solid var(--fh-glass-edge);border-radius:17px;gap:12px;padding:16px;font-size:var(--fh-size-body)}
+#local-overview-root .local-overview-section{background:var(--fh-native-pane,var(--fh-surface));border:1px solid var(--fh-glass-edge);border-radius:17px;gap:12px;padding:16px;font-size:var(--fh-size-body)}
 #local-overview-root .local-overview-desktop{gap:14px}
 #local-overview-root .local-overview-desktop>section:last-child{align-content:center;gap:24px}
 #local-overview-root .local-overview-section h2{font-size:var(--fh-size-section)}
@@ -396,7 +397,7 @@ body:has(.fh-detail-page[data-detail-glass="true"]),
 #local-overview-root .local-overview-metrics dt{min-height:34px}
 #local-overview-root .local-overview-metrics dd{text-wrap:balance}
 #local-overview-root .local-trend{align-self:end;height:28px}
-body:has(#local-overview-root){background:radial-gradient(ellipse at top left,#63adcd36,transparent 67%),linear-gradient(125deg,var(--fh-canvas),color-mix(in srgb,#e9a779 22%,var(--fh-canvas)));min-height:100dvh}
+body:has(#local-overview-root){min-height:100dvh}
 @media(max-width:610px){
   #local-overview-root .local-overview-desktop{grid-template-columns:1fr}
   #local-overview-root .local-overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}

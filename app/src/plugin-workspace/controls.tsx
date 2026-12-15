@@ -1,3 +1,4 @@
+import { solidMaterialQuery } from '../shared/material';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EllipsisIcon, PuzzleIcon, GripVerticalIcon, XIcon } from 'lucide-react';
 import { FeatureIcon, PluginIcon } from '../shared/FeatureIcon';
@@ -49,7 +50,7 @@ function PluginFrameContent({ module, onManage }: PluginFrameProps) {
     // documents need an explicit, presentation-only signal across origins.
     if (module === 'extensions') return detach;
     const root = document.documentElement;
-    const reduced = window.matchMedia?.('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)');
+    const reduced = window.matchMedia?.(solidMaterialQuery);
     const sync = () => {
       const enabled = root.dataset.nativeGlass === 'true' && root.hasAttribute('data-fh-glass-window') && !reduced?.matches;
       node.contentWindow?.postMessage({type: 'flowhub:panel-glass', enabled}, '*');

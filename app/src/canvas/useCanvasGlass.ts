@@ -1,3 +1,4 @@
+import { solidMaterialQuery } from '../shared/material';
 import { useEffect, useRef, useState } from 'react';
 import type { Invoke } from './model';
 
@@ -15,14 +16,14 @@ function measure(node: Element): Region[] {
   return [{ x, y, width, height, radius }];
 }
 
-export function useCanvasGlass(invoke: Invoke | undefined, enabled: boolean) {
+export function useCanvasGlass(invoke: Invoke | undefined, enabled: boolean, compact: boolean) {
   const [ready, setReady] = useState(false);
   const tail = useRef(Promise.resolve());
   useEffect(() => {
     const root = document.querySelector('.fh-canvas-app');
     setReady(false);
     if (!enabled || !invoke || !root) return;
-    const reduce = window.matchMedia('(prefers-reduced-transparency: reduce)');
+    const reduce = window.matchMedia(solidMaterialQuery);
     let disposed = false, frame = 0, revision = 0, previous = '';
     const observed = new Set<Element>();
     // Coalesce drag frames and serialize teardown with the next presentation.
@@ -47,7 +48,7 @@ export function useCanvasGlass(invoke: Invoke | undefined, enabled: boolean) {
       if (disposed || frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const surfaces = Array.from(root!.querySelectorAll('.canvas-toolbar, .canvas-card'));
+        const surfaces = Array.from(root!.querySelectorAll(compact ? '.canvas-compact-bar' : '.canvas-toolbar, .canvas-card'));
         for (const node of observed) {
           if (!node.isConnected) { resize.unobserve(node); observed.delete(node); }
         }
@@ -64,7 +65,7 @@ export function useCanvasGlass(invoke: Invoke | undefined, enabled: boolean) {
     resize.observe(root);
     const changes = new MutationObserver(records => {
       if (records.some(record => record.target instanceof Element &&
-        (record.target === root || record.target.matches('.canvas-toolbar, .canvas-card, #canvas') ||
+        (record.target === root || record.target.matches('.canvas-toolbar, .canvas-card, .canvas-compact-bar, #canvas') ||
          (record.type === 'childList' && !record.target.closest('.canvas-card'))))) schedule();
     });
     changes.observe(root, { subtree: true, childList: true, attributeFilter: ['class', 'style', 'data-folded', 'data-view-only'] });
@@ -83,7 +84,7 @@ export function useCanvasGlass(invoke: Invoke | undefined, enabled: boolean) {
       reduce.removeEventListener('change', schedule);
       send([]);
     };
-  }, [enabled, invoke]);
+  }, [enabled, invoke, compact]);
   const studio = !invoke && document.documentElement.hasAttribute('data-widget-studio');
-  return enabled && (ready || (studio && !window.matchMedia('(prefers-reduced-transparency: reduce)').matches));
+  return enabled && (ready || (studio && !window.matchMedia(solidMaterialQuery).matches));
 }

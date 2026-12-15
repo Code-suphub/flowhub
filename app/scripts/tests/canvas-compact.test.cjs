@@ -27,6 +27,36 @@ test('compact demo switches, configures favorites and returns without native cal
   assert.equal(s.w.localStorage.getItem('flowhub-canvas-preview'),before);assert.equal(requests,0);assert.equal(s.calls.length,0);assert.equal(s.w.document.querySelectorAll('iframe').length,0);
 });
 
+test('compact bar replaces tile backdrops and releases them when glass is disabled',async t=>{
+  const saved={...layout(),glass:true};
+  const s=setup(t,{layout:saved,sources:[source],installClock(w){
+    const rect=w.HTMLElement.prototype.getBoundingClientRect;
+    w.HTMLElement.prototype.getBoundingClientRect=function(){
+      if(this.classList.contains('canvas-compact-bar'))return {x:4,y:4,width:412,height:48};
+      return rect.call(this);
+    };
+    w.ResizeObserver=class {observe(){}unobserve(){}disconnect(){}};
+    w.matchMedia=()=>Object.assign(new w.EventTarget(),{matches:false});
+  },invoke:(_,args)=>{
+    if(args.action==='get')return {layout:saved,sources:[source],presentation:presentation()};
+    if(args.action==='glassRegions')return true;
+    if(args.action==='setCompact')return {presentation:presentation({collapsed:args.payload.collapsed,revision:args.payload.collapsed?2:3})};
+  }});
+  const regions=()=>s.calls.filter(c=>c.action==='glassRegions').at(-1)?.payload;
+  const toggle=detail=>s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-glass',{detail}));
+  await wait(()=>regions()?.[0]?.width===200);
+  s.w.document.getElementById('collapseCanvas').click();
+  await wait(()=>regions()?.[0]?.width===412);
+  assert.equal(regions().length,1);
+  assert.equal(regions()[0].height,48);
+  toggle(false);
+  await wait(()=>regions()?.length===0);
+  toggle(true);
+  await wait(()=>regions()?.[0]?.width===412);
+  s.w.document.getElementById('expandCanvas').click();
+  await wait(()=>regions()?.[0]?.width===200);
+});
+
 test('compact mode preserves layout and restrictions, ignores stale presentation polls and restores full canvas',async t=>{
   const saved=layout(),state=presentation();
   const s=setup(t,{layout:saved,sources:[source],invoke:(command,args)=>{

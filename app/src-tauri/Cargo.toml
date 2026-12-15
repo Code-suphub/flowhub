@@ -83,4 +83,3 @@ objc2-web-kit = { version = "0.3", default-features = false, features = ["std", 
 # activation-prevention state as well as the public nonactivating style flag.
 tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", rev = "854634cc4b4a6a01caef464d2de83efae42403a2" }
 tray-icon = "0.24.2"
-window-vibrancy = "0.6"

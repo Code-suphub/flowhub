@@ -53,12 +53,12 @@ impl Pane {
 }
 
 // The web content sits above these views. Fade only the native material,
-// retaining some blur even at the most transparent setting.
-fn material_alpha(transparency: u8) -> f64 {
-    1.0 - f64::from(transparency) * 0.004
+// leaving text and icons at full opacity. The slider is a percentage.
+pub(super) fn material_alpha(transparency: u8) -> f64 {
+    f64::from(100 - transparency.min(90)) / 100.0
 }
 
-fn backdrop(mtm: MainThreadMarker, rect: NSRect, transparency: u8) -> Retained<NSVisualEffectView> {
+pub(super) fn backdrop(mtm: MainThreadMarker, rect: NSRect, transparency: u8) -> Retained<NSVisualEffectView> {
     let view = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), rect);
     view.setMaterial(NSVisualEffectMaterial::Popover);
     view.setAlphaValue(material_alpha(transparency));
@@ -87,7 +87,7 @@ pub(crate) fn attach_window(window: &tauri::WebviewWindow, transparency: u8) -> 
             true
         });
         let view = backdrop(mtm, parent.bounds(), transparency);
-        if let Some(radius) = super::material::shared_radius(window.label()).filter(|r| *r > 0.) {
+        if let Some(radius) = super::shared_radius(window.label()).filter(|r| *r > 0.) {
             // Clip the layer so resizing the launcher or dock never stretches a bitmap mask.
             view.setWantsLayer(true);
             let layer: Option<Retained<AnyObject>> = unsafe { msg_send![&view, layer] };
@@ -190,7 +190,7 @@ pub(crate) fn sync(
             }
             if tile.mask != Some((rect.size, r)) {
                 let (size, scale) = bitmap_size(rect.size);
-                let mask = super::material::rounded_mask(size, r * scale);
+                let mask = super::rounded_mask(size, r * scale);
                 if scale < 1. {
                     mask.setSize(rect.size);
                 }
@@ -213,6 +213,13 @@ pub(crate) fn sync(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slider_percent_is_the_transparency_of_every_native_backdrop() {
+        for (level, alpha) in [(0, 1.), (15, 0.85), (50, 0.5), (90, 0.1)] {
+            assert_eq!(material_alpha(level), alpha);
+        }
+    }
 
     #[test]
     fn wide_masks_keep_tile_geometry_and_bound_large_bitmaps() {

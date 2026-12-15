@@ -7,4 +7,3 @@ pub(crate) mod launcher_position;
 pub(crate) mod launcher_focus;
 pub(crate) mod launcher_activation;
 pub(crate) mod material;
-pub(crate) mod canvas_glass;

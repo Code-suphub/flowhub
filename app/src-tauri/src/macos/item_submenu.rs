@@ -26,6 +26,7 @@ use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 #[path = "item_overlay.rs"]
 mod overlay;
 pub use overlay::synthetic_marker;
+pub(crate) use overlay::refresh_material;
 
 const WIDTH: f64 = 304.0;
 const HEIGHT: f64 = 34.0;

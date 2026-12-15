@@ -114,12 +114,12 @@ export function CanvasSettings() {
         />
         <Toggle
           label="玻璃质感"
-          note="搜索、设置、插件面板、桌面组件和详情共用 macOS 原生毛玻璃。系统开启「减少透明度」时使用实色。"
+          note="FlowHub 各窗口和桌面组件共用 macOS 原生毛玻璃。开启「减少透明度」或「增强对比度」时使用实色。"
           checked={glass}
           disabled={controlsDisabled}
           onChange={value => void operate('setGlass', value)}
         />
-        {glass && <Row label="背景透明度" note="向右调节，桌面更清晰。文字和图标保持不透明。">
+        {glass && <Row label="背景透明度" note="数值越高，背景越透明。仅调整原生材质，文字和图标保持不透明。">
           <GlassTransparency value={transparency} invoke={invoke} disabled={controlsDisabled} onError={setError} />
         </Row>}
       </div>

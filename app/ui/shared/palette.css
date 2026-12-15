@@ -41,7 +41,6 @@ html:root[data-theme] {
   --fh-radius-md: 10px;
   --fh-radius-lg: 14px;
   --fh-radius-xl: 20px;
-  --fh-glass-tint: rgb(25 26 32 / .54);
   --fh-glass-chrome: rgb(29 28 34 / .28);
   --fh-glass-content: rgb(37 36 42 / .32);
   --fh-glass-edge: rgb(255 255 255 / .2);
@@ -59,7 +58,6 @@ html:root[data-theme] {
   --fh-panel-blur: none;
   --fh-glass-ink: var(--fh-accent);
   --fh-glass-pane: var(--fh-smoke);
-  --fh-glass-fade: .6;
   --fh-focus-ring: color-mix(in srgb, var(--fh-accent) 40%, transparent);
   --fh-shadow-popover: 0 12px 30px rgb(0 0 0 / .25), 0 2px 8px rgb(0 0 0 / .14);
   --fh-popover-shadow: var(--fh-shadow-popover);
@@ -89,7 +87,6 @@ html:root[data-theme="light"] {
   --fh-warning: #905712;
   --fh-warning-soft: #fff5e4;
   --fh-positive: #20775b;
-  --fh-glass-tint: rgb(244 247 250 / .42);
   --fh-glass-chrome: rgb(247 249 253 / .2);
   --fh-glass-content: rgb(255 255 255 / .35);
   --fh-glass-edge: rgb(255 255 255 / .65);
@@ -98,7 +95,6 @@ html:root[data-theme="light"] {
   --fh-glass-chip: rgb(255 255 255 / .34);
   --fh-glass-ink: var(--fh-text);
   --fh-glass-pane: var(--fh-silver);
-  --fh-glass-fade: .84;
   --fh-shadow-popover: 0 12px 30px rgb(28 34 47 / .15), 0 2px 8px rgb(28 34 47 / .08);
   --accent-rgb: 52, 59, 70;
 }
@@ -106,7 +102,7 @@ html:root[data-theme="light"] {
 /* Only browser mockups and editor samples lack a native backdrop. */
 :root[data-widget-studio], :root[data-fh-glass-editor],
 :root:has(.fh-canvas-app[data-glass="true"]) .machine-studio {
-  --fh-preview-material: color-mix(in srgb, var(--fh-glass-pane), transparent min(var(--fh-card-transparency, 75%), calc(var(--fh-glass-fade) * 100%)));
+  --fh-preview-material: color-mix(in srgb, var(--fh-glass-pane), transparent var(--fh-card-transparency, 30%));
 }
 
 /* Native canvas portals and embedded plugin documents live in different roots. */
@@ -115,6 +111,8 @@ html:root[data-theme="light"] {
   --fh-panel-edge: var(--fh-glass-edge);
   --fh-panel-shadow: inset 0 1px var(--fh-glass-highlight), var(--fh-shadow-popover);
   --fh-panel-blur: blur(22px) saturate(125%);
+  --fh-window-edge: var(--fh-glass-edge);
+  --fh-window-highlight: var(--fh-glass-highlight);
 }
 
 /* The editor portal and isolated plugin frames both load this palette. */
@@ -176,32 +174,22 @@ html:root[data-theme] {
   --text-xl: var(--fh-size-display);
 }
 
-/* Opaque by default: browsers and platforms without a native material must
-   never expose text directly to an arbitrary background. */
+/* Windows are opaque until the native backdrop is ready and enabled.
+   Floating controls stay legible above other content, even at 90%. */
 :root[data-theme] {
-  --fh-window-surface: var(--fh-surface);
-  --fh-window-chrome: var(--fh-surface);
-  --fh-window-content: transparent;
   --fh-window-edge: var(--fh-border);
   --fh-window-highlight: transparent;
 }
-:root[data-native-glass="true"] {
-  --fh-window-surface: var(--fh-glass-tint);
-  --fh-window-chrome: var(--fh-glass-chrome);
-  --fh-window-content: var(--fh-glass-content);
-  --fh-window-edge: var(--fh-glass-edge);
-  --fh-window-highlight: var(--fh-glass-highlight);
-}
-/* Unset means the consuming window must paint its own solid fallback. */
 :root[data-native-glass="true"][data-fh-glass-window] {
   --fh-native-pane: transparent;
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  :root[data-native-glass="true"][data-fh-glass-window] { --fh-native-pane: initial; }
-  :root[data-native-glass="true"] {
-    --fh-window-surface: var(--fh-surface);
-    --fh-window-chrome: var(--fh-surface);
-    --fh-window-content: var(--fh-surface);
+  html:root[data-theme]:is([data-native-glass], [data-fh-glass-panel], [data-fh-glass-editor], [data-fh-glass-detail], [data-fh-glass-card]) {
+    --fh-native-pane: initial;
+    --fh-panel-fill: var(--fh-surface-raised);
+    --fh-panel-edge: var(--fh-border);
+    --fh-panel-shadow: var(--fh-shadow-popover);
+    --fh-panel-blur: none;
     --fh-window-edge: var(--fh-border);
     --fh-window-highlight: transparent;
   }

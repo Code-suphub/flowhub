@@ -52,6 +52,8 @@ fn open_legacy(app:&tauri::AppHandle,id:&str)->Result<(),String> {
     let mut builder=WebviewWindowBuilder::new(app,&name,WebviewUrl::App(format!("plugin-status.html?id={id}").into()))
         .title("FlowHub · 插件状态").inner_size(360.,480.).min_inner_size(300.,260.)
         .always_on_top(prefs.pinned).skip_taskbar(true);
+    #[cfg(target_os="macos")]
+    { builder=builder.transparent(true); }
     if let Some((x,y))=prefs.position.filter(|(x,y)|x.is_finite()&&y.is_finite()) {
         // Ignore positions from disconnected monitors.
         let visible=app.available_monitors().unwrap_or_default().iter().any(|m| {

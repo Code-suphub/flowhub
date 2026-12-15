@@ -1,3 +1,4 @@
+import { solidMaterialQuery } from '../shared/material';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Button } from '../shared/ui';
@@ -27,7 +28,7 @@ export function PluginDetail() {
   const glassActive = useRef(false);
   useEffect(() => {
     const root = document.documentElement;
-    const reduced = window.matchMedia?.('(prefers-reduced-transparency: reduce)');
+    const reduced = window.matchMedia?.(solidMaterialQuery);
     const sync = () => setBackdrop((studio || root.dataset.nativeGlass === 'true') && !reduced?.matches);
     const receive = (event: Event) => {
       const next = (event as CustomEvent<Material>).detail;

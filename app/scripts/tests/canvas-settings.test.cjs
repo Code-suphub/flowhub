@@ -22,7 +22,7 @@ test('background transparency follows glass, saves the final drag value and rest
   await h.act(() => new Promise(resolve => setTimeout(resolve, 150)));
   assert.equal(layout.glassTransparency, 85);
   await h.click(view.container.querySelector('[aria-label="恢复默认透明度"]'));
-  assert.equal(layout.glassTransparency, 75);
+  assert.equal(layout.glassTransparency, 30);
   await h.click(toggle('玻璃质感'));
   assert.equal(slider(), null);
   await view.unmount();
