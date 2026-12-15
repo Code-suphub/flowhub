@@ -375,6 +375,10 @@ test('More keyboard navigation skips disabled actions, restores focus and stays 
   await wait(() => !s.w.document.getElementById('canvasMenu'));
   assert.equal(s.w.document.activeElement, trigger);
   assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  trigger.dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowUp' }));
+  await wait(() => s.w.document.activeElement === s.button('桌面组件设置'));
+  s.w.document.activeElement.dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key:'Escape' }));
+  await wait(() => s.w.document.activeElement === trigger);
   await more(s);
   s.w.document.querySelector('.canvas-card').dispatchEvent(new s.w.MouseEvent('contextmenu', { bubbles: true, clientX: 20, clientY: 20 }));
   await wait(() => s.button('编辑组件'));

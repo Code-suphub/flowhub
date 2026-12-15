@@ -265,7 +265,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
             {desktopError || (desktop ? '未发现显示器' : native ? '正在读取显示器…' : '浏览器预览')}
           </p>}
         <div className="local-dock-actions">
-          <ToggleGroup<DockPosition> className="local-dock-segments" aria-label="停靠位置"
+          <ToggleGroup<DockPosition> className="local-dock-segments fh-segments" aria-label="停靠位置"
             value={dock ? [dock.position] : []} disabled={positionDisabled}
             onValueChange={([position]) => { if (position) setPosition(position); }}>
             {positions.map(({value, label}) => <Toggle key={value} value={value} className="local-dock-segment">

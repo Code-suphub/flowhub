@@ -28,7 +28,7 @@ test('clipboard delete: cancel button, close button and Escape never dispatch de
     () => cancelEvent(s),
   ]) {
     await open(s);
-    assert.equal(s.w.document.activeElement, button(s, '取消'));
+    assert.ok(s.w.document.activeElement === button(s, '取消'), 'initial focus must be on cancel');
     assert.equal(button(s, '确认删除').type, 'button');
     cancel();
     await wait(() => !dialog(s));

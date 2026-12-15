@@ -103,7 +103,7 @@ test('compact settings groups sources and data; unsupported updates have no prog
   assert.equal(view.container.querySelector('.settings-search-item[data-source=tools] .settings-search-rank').textContent, '');
   assert.match(view.container.querySelector('.settings-search-item[data-source=tools] .settings-search-name').textContent, /按命令匹配/);
   for (const grip of view.container.querySelectorAll('.settings-search-grip')) {
-    assert.equal(grip.getAttribute('aria-keyshortcuts'), 'Alt+ArrowUp Alt+ArrowDown');
+    assert.equal(grip.getAttribute('aria-keyshortcuts'), 'ArrowUp ArrowDown Home End Alt+ArrowUp Alt+ArrowDown');
     assert.ok(grip.querySelector('svg[aria-hidden="true"]'));
   }
   assert.equal(view.container.querySelectorAll('.settings-search-item .fh-help').length, 0);
@@ -154,7 +154,12 @@ test('search source row keeps priority, toggle, and shortcut together; keyboard 
   const rows = () => [...view.container.querySelectorAll('.settings-search-item')];
   const initial = ['app', 'web', 'clipboard', 'memo'];
   assert.deepEqual(rows().slice(0, 4).map(row => row.dataset.source), initial);
-  await h.key(rows()[0].querySelector('.settings-search-grip'), 'ArrowDown', { altKey: true });
+  const grip = rows()[0].querySelector('.settings-search-grip');
+  await h.key(grip, 'End');
+  assert.equal(rows()[3].dataset.source, initial[0]);
+  await h.key(grip, 'Home');
+  assert.equal(rows()[0].dataset.source, initial[0]);
+  await h.key(grip, 'ArrowDown', { altKey: true });
   assert.deepEqual(store.snapshot().config.core.searchResultOrder.slice(0, 2), [initial[1], initial[0]]);
   assert.deepEqual(rows().slice(0, 2).map(row => row.dataset.source), [initial[1], initial[0]]);
   const source = rows()[1], target = rows()[0], handle = source.querySelector('.settings-search-grip');

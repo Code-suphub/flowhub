@@ -1,7 +1,7 @@
 html:has(#plugin-workspace-root),html:has(#plugin-workspace-root) body { background:transparent; overflow:hidden; margin:0; }
-#plugin-workspace-root { --fh-text:var(--fh-study-ink); --fh-muted:var(--fh-study-muted); --fh-border:var(--fh-study-line); color:var(--fh-text); height:100dvh; }
+#plugin-workspace-root {color:var(--fh-text); height:100dvh; }
 .workspace-dock-window { height:60px; display:flex; align-items:center; }
-.workspace-dock-window .settings-plugin-dock { position:relative; inset:auto; transform:none; width:max-content; min-width:180px; max-width:640px; height:60px; padding:9px; gap:4px; justify-content:center; box-shadow:inset 0 1px 0 var(--fh-study-rim); background:var(--fh-native-pane,var(--fh-surface)); backdrop-filter:none; -webkit-backdrop-filter:none; }
+.workspace-dock-window .settings-plugin-dock { position:relative; inset:auto; transform:none; width:max-content; min-width:180px; max-width:640px; height:60px; padding:9px; gap:4px; justify-content:center; box-shadow:inset 0 1px 0 var(--fh-panel-edge); background:var(--fh-native-pane,var(--fh-surface)); backdrop-filter:none; -webkit-backdrop-filter:none; }
 .workspace-dock-window .settings-plugin-dock .fh-button { padding-inline:10px; }
 .workspace-dock-window .settings-dock-label { display:block; max-width:80px; }
 .workspace-dock-window .settings-plugin-dock .workspace-drag-handle { padding:8px 4px; cursor:grab; color:var(--fh-muted); }

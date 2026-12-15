@@ -23,7 +23,7 @@ import { host, initialLayout, isLayout, minimum, normalize, cardConfig, hasCardS
 type Editor = { boardId: string; card?: Card };
 type ReturnTarget = { boardId: string; cardId: string; invalid?: boolean; plugin?: string; requestId?: string };
 type DetailFailure = ReturnTarget & { selection?: Config; message: string };
-type Menu = { kind: 'context' | 'toolbar'; card?: Card; x: number; y: number; pointer: boolean; glassPanel?: boolean };
+type Menu = { kind: 'context' | 'toolbar'; card?: Card; x: number; y: number; pointer: boolean; lastItem?: boolean; glassPanel?: boolean };
 
 function ToolbarToggle({ id, label, checked, disabled, icon, onChange }: {
   id: string; label: string; checked: boolean; disabled: boolean; icon: React.ReactElement; onChange(value: boolean): void;
@@ -551,7 +551,8 @@ export function Canvas() {
       node.style.top = `${Math.max(8, Math.min(top, innerHeight - height - 8))}px`;
     };
     position();
-    (node.querySelector<HTMLElement>('input[type="range"]:not(:disabled)') ?? node.querySelector<HTMLButtonElement>('button:not(:disabled)'))?.focus();
+    const actions = node.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+    (node.querySelector<HTMLElement>('input[type="range"]:not(:disabled)') ?? actions[menu.lastItem && !menu.glassPanel ? actions.length - 1 : 0])?.focus();
     const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(position);
     resize?.observe(node);
     window.addEventListener('resize', position);
@@ -605,9 +606,9 @@ export function Canvas() {
     fitted.current = ''; requestAnimationFrame(() => actions.current.fitSurface());
   }
   const context = (card: Card | undefined, x: number, y: number, pointer = true) => setMenu({ kind: 'context', card, x, y, pointer });
-  const openMore = () => {
+  const openMore = (lastItem = false) => {
     const rect = moreButton()?.getBoundingClientRect();
-    if (rect && loaded && !viewOnly) setMenu({ kind: 'toolbar', x: rect.left, y: rect.bottom + 4, pointer: false });
+    if (rect && loaded && !viewOnly) setMenu({ kind: 'toolbar', x: rect.left, y: rect.bottom + 4, pointer: false, lastItem });
   };
   return <div className="fh-canvas-app" data-glass={glass} data-view-only={viewOnly} data-layout-locked={layoutLocked} data-compact={presentation.collapsed} data-presentation-active={activity.active}>
     {presentation.collapsed ? <><CompactBar layout={layout} sources={sources} presentation={presentation} busy={compactBusy} native={Boolean(invoke)} demo={demo}
@@ -629,7 +630,7 @@ export function Canvas() {
       <span className="toolbar-divider" aria-hidden="true" />
       {presentation.enabled && !viewOnly ? <Tooltip content="收起为状态条"><Button id="collapseCanvas" variant="ghost" aria-label="收起为状态条" disabled={!loaded || compactBusy || layoutLockBusy || viewOnlyBusy} onClick={() => { void changeCompact('setCompact', { collapsed: true }); }}><Minimize2 aria-hidden="true" /></Button></Tooltip> : null}
       <Button id="canvasMore" variant="ghost" aria-label="更多" aria-haspopup="menu" aria-expanded={menu?.kind === 'toolbar'} aria-controls={menu?.kind === 'toolbar' ? 'canvasMenu' : undefined} disabled={!loaded} onClick={() => { if (menu?.kind === 'toolbar') closeMenu(true); else openMore(); }} onKeyDown={event => {
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); openMore(); }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); openMore(event.key === 'ArrowUp'); }
       }}><Ellipsis aria-hidden="true" /></Button>
       <Tooltip content="关闭组件区域"><Button id="closeSurface" variant="ghost" size="icon-sm" aria-label="关闭组件区域" disabled={!invoke} onClick={() => { if (invoke) void api('close').catch(error => setNotice(String(error))); }}><XIcon aria-hidden="true" /></Button></Tooltip>
     </header>
@@ -692,7 +693,7 @@ export function Canvas() {
     </main>
     {menu?.glassPanel ? <div id="canvasMenu" ref={menuNode} className="canvas-glass-panel fixed grid" role="dialog" aria-label="玻璃质感" style={{ left: menu.x, top: menu.y }}>
       <div className="flex items-center gap-2">
-        <Button size="icon-sm" variant="ghost" aria-label="返回更多操作" onClick={openMore}><ChevronLeft aria-hidden="true" /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label="返回更多操作" onClick={() => openMore()}><ChevronLeft aria-hidden="true" /></Button>
         <label htmlFor="canvas-glass" className="flex-1 font-semibold">玻璃质感</label>
         <Switch id="canvas-glass" label="玻璃质感" checked={layout.glass === true} disabled={glassBusy || !invoke || demo} onChange={enabled => void changeGlassMode(enabled)} />
       </div>
@@ -756,7 +757,7 @@ export function Canvas() {
     {deleting ? <Dialog className="canvas-board-dialog" title="删除此布局？" busy={false} onClose={() => setDeleting(false)}>
       <p>将移除「<strong>{board.title}</strong>」及其中的 {board.cards.length} 个组件。<br />插件配置会保留。</p>
       <div className="canvas-board-actions">
-        <Button variant="ghost" onClick={() => setDeleting(false)}>取消</Button>
+        <Button data-fh-cancel variant="ghost" onClick={() => setDeleting(false)}>取消</Button>
         <Button id="confirmDelete" variant="destructive" onClick={() => {
           if (layoutRef.current.boards.length > 1) commit(draft => {
             draft.boards = draft.boards.filter(board => board.id !== draft.active);

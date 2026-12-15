@@ -97,3 +97,27 @@ test('memo desktop drag creates an undoable draft',async()=>{
  assert.deepEqual(store.snapshot().config.plugins.memo.settings.items.map(entry=>entry.id),['m1','m2']);
  await view.unmount();store.dispose();
 });
+
+test('memo handle reorders siblings by keyboard without changing category, row arrows still navigate',async()=>{
+ const {store}=await h.loaded(),{Memos}=require('../../src/settings/Collections.tsx'),view=await h.mount(Memos,{store});
+ const row=id=>view.container.querySelector('[data-memo-key="'+id+'"]');
+ const handle=id=>row(id).querySelector('.settings-memo-drag-handle');
+ await h.key(handle('m1'),'End');
+ assert.equal(store.dirty,false);
+ await h.key(handle('编程 / 数据库 / MySQL'),'ArrowDown');
+ assert.deepEqual(store.snapshot().config.plugins.memo.settings.items.map(item=>item.id),['m2','m1']);
+ await h.act(async()=>store.travel('undo'));
+ await h.act(async()=>store.edit(c=>{const list=c.plugins.memo.settings.items;list[1].category=list[0].category;}));
+ const grip=handle('m1');
+ const items=()=>store.snapshot().config.plugins.memo.settings.items;
+ const category=items()[0].category;
+ await h.key(grip,'End');
+ assert.deepEqual(items().map(item=>item.id),['m2','m1']);
+ assert.equal(items()[1].category,category);
+ await h.key(grip,'ArrowUp');
+ assert.deepEqual(items().map(item=>item.id),['m1','m2']);
+ await h.key(row('m1'),'ArrowDown');
+ assert.equal(document.activeElement,row('m2'));
+ assert.deepEqual(items().map(item=>item.id),['m1','m2']);
+ await view.unmount();store.dispose();
+});

@@ -7,11 +7,11 @@ import { Tabs as ShadcnTabs, TabsList, TabsTrigger } from '../components/ui/tabs
 import { Dialog as ShadcnDialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { cn } from '../lib/utils';
 
-type ButtonProps = ComponentProps<'button'> & Pick<ComponentProps<typeof ShadcnButton>, 'variant' | 'size'>;
+type ButtonProps = { 'data-fh-cancel'?: boolean } & ComponentProps<'button'> & Pick<ComponentProps<typeof ShadcnButton>, 'variant' | 'size'>;
 export function Button({ className = '', variant, size = 'lg', type = 'button', ...props }: ButtonProps) {
   const classes = className.split(/\s+/);
   const legacyVariant = classes.includes('primary') ? 'default' : classes.includes('danger') ? 'destructive' : 'outline';
-  return <ShadcnButton type={type} variant={variant ?? legacyVariant} size={size}
+  return <ShadcnButton autoFocus={props['data-fh-cancel']} type={type} variant={variant ?? legacyVariant} size={size}
     className={cn('fh-button', classes.filter(name => name !== 'primary' && name !== 'danger').join(' '))} {...props} />;
 }
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
@@ -29,6 +29,7 @@ export function Dialog({ title, onClose, busy, children, notice, className, moda
   title: ReactNode; onClose: () => void; busy: boolean; children: ReactNode; notice?: string; className?: string; modal?: boolean;
   initialFocus?: ComponentProps<typeof DialogContent>['initialFocus']; restoreFocus?: boolean; fixedHeight?: boolean; footer?: ReactNode;
 }) {
+  const panel = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
   useEffect(() => () => {
     if(!restoreFocus)return;
@@ -40,7 +41,7 @@ export function Dialog({ title, onClose, busy, children, notice, className, moda
   }, [restoreFocus]);
   const message = notice ? <p role="alert" className="fh-dialog-notice whitespace-pre-wrap">{notice}</p> : null;
   return <ShadcnDialog open modal={modal} onOpenChange={open => { if (!open && !busy) onClose(); }} disablePointerDismissal>
-    <DialogContent className={cn('fh-dialog gap-0', fixedHeight && 'fh-dialog-fixed', className)} showCloseButton={false} showBackdrop={modal} aria-busy={busy} initialFocus={initialFocus} finalFocus={false}>
+    <DialogContent ref={panel} className={cn('fh-dialog gap-0', fixedHeight && 'fh-dialog-fixed', className)} showCloseButton={false} showBackdrop={modal} aria-busy={busy} initialFocus={initialFocus ?? (() => panel.current?.querySelector<HTMLElement>('[data-fh-cancel]:not(:disabled)') ?? true)} finalFocus={false}>
       <DialogHeader className="mb-4 flex-row items-center justify-between gap-4">
         <DialogTitle>{title}</DialogTitle>
         <DialogClose render={<Button variant="ghost" size="icon-sm" className="fh-dialog-close fh-panel-close" disabled={busy} aria-label="关闭" />}>

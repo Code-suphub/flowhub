@@ -1,3 +1,4 @@
+import { orderKey, orderShortcuts } from '../shared/order';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon } from 'lucide-react';
@@ -153,11 +154,8 @@ export function Core({ store, section, onLocateStorage }: { store: SettingsStore
                   // A drag can end back over the handle and emit a pointer click.
                   if (open && draggedHandle.current && details.event instanceof MouseEvent && details.event.detail > 0) details.cancel();
                 }}>
-                  <Popover.Trigger className="settings-search-grip" draggable={false} disabled={s.busy || s.conflict} aria-label={`调整${label}顺序`} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onPointerDown={e => beginSearchDrag(plugin.id, e)} onKeyDown={e => {
-                    if (e.altKey && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
-                      e.preventDefault();
-                      moveOrder(plugin.id, index + (e.key === 'ArrowUp' ? -1 : 1));
-                    }
+                  <Popover.Trigger className="settings-search-grip" draggable={false} disabled={s.busy || s.conflict} aria-label={`调整${label}顺序`} aria-keyshortcuts={orderShortcuts} aria-description="拖动排序，方向键移动，Home 和 End 移到首尾" onPointerDown={e => beginSearchDrag(plugin.id, e)} onKeyDown={e => {
+                    orderKey(e, index, displayOrder.length, to => moveOrder(plugin.id, to));
                   }}><GripVerticalIcon aria-hidden="true" /></Popover.Trigger>
                   <Popover.Portal>
                     <Popover.Positioner sideOffset={5} align="start" className="settings-order-positioner">

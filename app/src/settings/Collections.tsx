@@ -1,5 +1,6 @@
+import { orderKey, orderShortcuts } from '../shared/order';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { FolderIcon, FolderOpenIcon, Globe2Icon, TerminalSquareIcon, MoreHorizontalIcon, PlusIcon, MoveRightIcon, Trash2Icon, ListChecksIcon, SearchIcon, ChevronRightIcon, XIcon } from 'lucide-react';
+import { GripVerticalIcon, FolderIcon, FolderOpenIcon, Globe2Icon, TerminalSquareIcon, MoreHorizontalIcon, PlusIcon, MoveRightIcon, Trash2Icon, ListChecksIcon, SearchIcon, ChevronRightIcon, XIcon } from 'lucide-react';
 import { Button, Dialog, Input } from '../shared/ui';
 import { Field, FieldGroup, FieldLabel } from '../components/ui/field';
 import { ActionMenu } from '../shared/ActionMenu';
@@ -254,7 +255,7 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
       <p>{action.kind==='delete'?`将删除 ${action.titles.length} 个分支，共 ${action.count} 个节点（含 ${action.descendants} 个子节点）。保存前可撤销。`:`将移动 ${action.titles.length} 个分支，子节点保持原有层级。`}</p>
       <ul className="settings-confirm-list">{action.titles.map((title,i)=><li key={action.ids[i]}>{title}</li>)}</ul>
       {action.kind==='move'?<FieldGroup><Field><FieldLabel>目标目录</FieldLabel><Select label="目标目录" value={moveTarget} onChange={setMoveTarget} options={[{value:'root',label:'根目录'},...all.filter(entry=>!action.blocked.has(entry.node.id)&&(!entry.node.url || entry.node.children?.length)).map(entry=>({value:`node:${entry.node.id}`,label:path(entry.node.id)}))]} /></Field></FieldGroup>:null}
-      <div className="settings-dialog-actions"><Button onClick={()=>setAction(null)}>取消</Button><Button variant={action.kind==='delete'?'destructive':'default'} disabled={Boolean(actionError)} onClick={applyAction}>{action.kind==='delete'?'确认删除':'确认移动'}</Button></div>
+      <div className="settings-dialog-actions"><Button data-fh-cancel onClick={()=>setAction(null)}>取消</Button><Button variant={action.kind==='delete'?'destructive':'default'} disabled={Boolean(actionError)} onClick={applyAction}>{action.kind==='delete'?'确认删除':'确认移动'}</Button></div>
     </Dialog> : null}
     {pending && plan ? <Dialog title="核对目录导入" busy={false} onClose={() => setPending(null)} fixedHeight
       footer={<div className="settings-dialog-actions"><Button onClick={() => { editNodes(plan.nodes); setPending(null); }}>应用为草稿</Button></div>}>
@@ -267,6 +268,7 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
 interface MemoDropTarget extends MemoMoveRef { position: MemoDropPosition }
 interface MemoDragControls {
   target: MemoDropTarget | null;
+  move: (source: MemoMoveRef, target: MemoDropTarget) => void;
   start: (entry: MemoMoveRef, transfer?: DataTransfer) => void;
   over: (row: HTMLElement, y: number) => boolean;
   drop: (row: HTMLElement, y: number) => void;
@@ -274,7 +276,20 @@ interface MemoDragControls {
   end: () => void;
 }
 function MemoDragHandle({ entry, drag }: { entry: MemoMoveRef; drag: MemoDragControls }) {
-  return <Button className="settings-memo-drag-handle" aria-label={'拖动' + (entry.kind === 'category' ? '分类 ' : '备忘 ') + entry.id} draggable={false} onClick={event => event.stopPropagation()} onDragStart={event => { event.preventDefault(); event.stopPropagation(); }} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); drag.start(entry); event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={event => {
+  return <Button className="settings-memo-drag-handle" aria-label={'拖动' + (entry.kind === 'category' ? '分类 ' : '备忘 ') + entry.id} draggable={false} aria-keyshortcuts={orderShortcuts}
+    aria-description="拖动排序，方向键在同级移动，Home 和 End 移到首尾"
+    onKeyDown={event => {
+      const row = event.currentTarget.closest<HTMLElement>('[data-memo-kind]');
+      if (!row) return;
+      const parent = entry.kind === 'category' ? row.parentElement?.parentElement : row.parentElement;
+      const selector = entry.kind === 'category' ? ':scope > .settings-memo-branch > [data-memo-kind="category"]' : ':scope > [data-memo-kind="item"]';
+      const rows = Array.from(parent?.querySelectorAll<HTMLElement>(selector) ?? []);
+      const index = rows.indexOf(row);
+      orderKey(event, index, rows.length, to => {
+        const id = rows[to].dataset.memoKey;
+        if (id) drag.move(entry, {kind:entry.kind, id, position:to < index ? 'before' : 'after'});
+      });
+    }} onClick={event => event.stopPropagation()} onDragStart={event => { event.preventDefault(); event.stopPropagation(); }} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); if (event.button !== 0) return; event.currentTarget.focus({preventScroll:true}); drag.start(entry); event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={event => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
     const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-memo-kind]');
     if (row && event.currentTarget.closest('.settings-memo-tree')?.contains(row)) drag.over(row, event.clientY);
@@ -284,7 +299,7 @@ function MemoDragHandle({ entry, drag }: { entry: MemoMoveRef; drag: MemoDragCon
     const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-memo-kind]');
     if (row && event.currentTarget.closest('.settings-memo-tree')?.contains(row)) drag.drop(row, event.clientY);
     drag.end();
-  }} onPointerCancel={drag.end}>⠿</Button>;
+  }} onPointerCancel={drag.end} onLostPointerCapture={drag.end}><GripVerticalIcon aria-hidden="true" size={14}/></Button>;
 }
 function MemoTreeRow({ entry, depth, label, count, expanded, selected, onActivate, onSetOpen, drag }: {
   entry: MemoMoveRef; depth: number; label: string; count?: number; expanded?: boolean; selected?: boolean;
@@ -348,6 +363,15 @@ export function Memos({ store }: { store: SettingsStore }) {
   function selectMemo(id: string) { setSelected(id); setCategory(null); setTags(null);pane.openDetail(); }
   function edit(action: (items: Memo[]) => void, key?: string) { store.edit(c => { c.plugins.memo.settings.items ||= clone(defaults); action(c.plugins.memo.settings.items); }, key); }
   function finishDrag() { dragging.current = null; setDropTarget(null); }
+  useEffect(() => {
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !dragging.current) return;
+      event.preventDefault(); event.stopPropagation(); finishDrag();
+    };
+    window.addEventListener('keydown', cancel, true);
+    window.addEventListener('blur', finishDrag);
+    return () => { window.removeEventListener('keydown', cancel, true); window.removeEventListener('blur', finishDrag); };
+  }, []);
   function dropAt(row: HTMLElement, y: number): MemoDropTarget | null {
     const source = dragging.current, kind = row.dataset.memoKind as MemoMoveRef['kind'], id = row.dataset.memoKey;
     if (!source || !id || !['category', 'item'].includes(kind) || source.kind === kind && source.id === id || source.kind === 'category' && kind === 'item') { setDropTarget(null); return null; }
@@ -369,15 +393,16 @@ export function Memos({ store }: { store: SettingsStore }) {
     over(row, y) { return Boolean(dropAt(row, y)); },
     drop(row, y) {
       const source = dragging.current, target = dropAt(row, y);
-      if (source && target) {
-        const next = moveMemo(items, source, target, target.position);
-        if (next !== items) {
-          if (preview) setPreviewItems(next);
-          else store.edit(c => { c.plugins.memo.settings.items = next; });
-          setCategory(null); setTags(null);
-        }
-      }
+      if (source && target) drag.move(source, target);
       finishDrag();
+    },
+    move(source, target) {
+      if (s.busy || s.conflict) return;
+      const next = moveMemo(items, source, target, target.position);
+      if (next === items) return;
+      if (preview) setPreviewItems(next);
+      else store.edit(c => { c.plugins.memo.settings.items = next; });
+      setCategory(null); setTags(null);
     },
     clearTarget() { setDropTarget(null); },
     end: finishDrag
@@ -434,7 +459,7 @@ export function Memos({ store }: { store: SettingsStore }) {
     </div>
     {confirm ? <Dialog title={confirm.kind==='reset'?'恢复内置备忘录':'删除备忘'} busy={false} onClose={()=>setConfirm(null)} notice={confirmError}>
       <p>{confirm.kind==='reset'?`当前 ${confirm.count} 条自定义备忘将替换为内置库；保存前可撤销。`:`删除“${confirm.title}”？保存前可撤销。`}</p>
-      <div className="settings-dialog-actions"><Button onClick={()=>setConfirm(null)}>取消</Button><Button variant="destructive" disabled={Boolean(confirmError)} onClick={()=>{
+      <div className="settings-dialog-actions"><Button data-fh-cancel onClick={()=>setConfirm(null)}>取消</Button><Button variant="destructive" disabled={Boolean(confirmError)} onClick={()=>{
         const currentItems=store.snapshot().config!.plugins.memo.settings.items || defaults;
         if(JSON.stringify(currentItems)!==confirm.snapshot){setConfirmError('备忘录已变化，请关闭并重新选择后再试。');return;}
         if(confirm.kind==='reset')store.edit(c=>{delete c.plugins.memo.settings.items;});
