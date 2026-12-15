@@ -13,6 +13,32 @@ test('refresh reloads only the changed active plugin and discards replies from i
  const slow=listeners.message({source:frame.contentWindow,data:{type:'flowhub:request',id:'old',method:'slow'}});revision++;await bridge.refresh();assert.equal(navigations,2,'same-version reload refreshes frontend resources');finish();await slow;assert.equal(responses.length,0);
  await bridge.refresh();assert.equal(navigations,2,'unchanged scans do not keep reloading the page');
 });
+test('plugin settings follow the native window without reloading drafts',async()=>{
+ h.environment();
+ const plugins=[{enabled:true,manifest:{id:'example',name:'Example',ui:'ui/index.html'}}];
+ let frame,loads=0;
+ window.FlowHubPluginIntegration={getSnapshot:()=>plugins,attach:node=>{frame=node;return()=>{};},show:()=>{loads++;}};
+ const {PluginFrame}=require('../../src/plugin-workspace/controls.tsx');
+ const view=await h.mount(PluginFrame,{module:'plugin:example'});
+ const root=document.documentElement, messages=[];
+ frame.contentWindow.postMessage=data=>messages.push(data);
+ frame.dispatchEvent(new window.Event('load'));
+ root.toggleAttribute('data-fh-glass-window',true);
+ await Promise.resolve();
+ root.dataset.nativeGlass='true';
+ await Promise.resolve();
+ frame.dispatchEvent(new window.Event('load'));
+ root.dataset.nativeGlass='false';
+ await Promise.resolve();
+ assert.deepEqual(messages.map(m=>m.enabled),[false,false,true,true,false]);
+ assert.ok(messages.every(m=>m.type==='flowhub:panel-glass'));
+ assert.equal(loads,1);
+ await view.unmount();
+ root.dataset.nativeGlass='true';
+ await Promise.resolve();
+ assert.equal(messages.length,5);
+ delete window.FlowHubPluginIntegration;
+});
 test('React ref attach enables sandboxed plugins; RPC identity is frame-bound and stale replies are dropped',async()=>{
  const listeners={},calls=[],responses=[];let gate;
  const frame={src:'',contentWindow:{postMessage:value=>responses.push(value)},setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];}};

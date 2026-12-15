@@ -67,7 +67,7 @@ fn backdrop(mtm: MainThreadMarker, rect: NSRect, transparency: u8) -> Retained<N
     view
 }
 
-// Settings and detail windows each have their own content view. Match the tile's
+// Each host window has its own content view. Match the tile's
 // behind-window material even while the user is adjusting another window.
 pub(crate) fn attach_window(window: &tauri::WebviewWindow, transparency: u8) -> Result<(), String> {
     let mtm = MainThreadMarker::new().ok_or("窗口材质只能在主线程更新")?;
@@ -87,6 +87,15 @@ pub(crate) fn attach_window(window: &tauri::WebviewWindow, transparency: u8) -> 
             true
         });
         let view = backdrop(mtm, parent.bounds(), transparency);
+        if let Some(radius) = super::material::shared_radius(window.label()).filter(|r| *r > 0.) {
+            // Clip the layer so resizing the launcher or dock never stretches a bitmap mask.
+            view.setWantsLayer(true);
+            let layer: Option<Retained<AnyObject>> = unsafe { msg_send![&view, layer] };
+            if let Some(layer) = layer {
+                let _: () = unsafe { msg_send![&layer, setCornerRadius: radius] };
+                let _: () = unsafe { msg_send![&layer, setMasksToBounds: true] };
+            }
+        }
         view.setAutoresizingMask(
             NSAutoresizingMaskOptions::ViewWidthSizable
                 | NSAutoresizingMaskOptions::ViewHeightSizable,

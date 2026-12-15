@@ -3,7 +3,6 @@
   --fh-study-ink: var(--fh-text);
   --fh-study-muted: var(--fh-muted);
   --fh-study-line: color-mix(in srgb,var(--fh-text) 14%, transparent);
-  --fh-study-pane: color-mix(in srgb,var(--fh-surface) 76%,transparent);
   --fh-study-card: color-mix(in srgb,var(--fh-surface-raised) 50%,transparent);
   --fh-study-selected: color-mix(in srgb,var(--fh-selected-bg) 72%,transparent);
   --fh-study-rim: var(--fh-glass-edge);
@@ -12,7 +11,6 @@
   --fh-study-hill: var(--fh-surface-soft);
   --fh-study-deep: var(--fh-border);
   --fh-study-shadow: color-mix(in srgb,var(--fh-smoke) 18%,transparent);
-  --fh-study-reading-pane: color-mix(in srgb,var(--fh-study-pane) 20%,var(--fh-surface));
 }
 /* All settings pages consume these three surfaces. Density and breakpoints
    belong to the layout files and never choose the window material. */
@@ -24,7 +22,7 @@
 }
 html[data-native-glass="true"]:has(#settings-root),
 html[data-native-glass="true"] body:has(#settings-root) { background:transparent; }
-:root[data-native-glass="true"][data-fh-glass-settings] .settings-stage {
+:root[data-native-glass="true"][data-fh-glass-window] .settings-stage {
   --fh-settings-base: transparent;
   --fh-settings-chrome: transparent;
   --fh-settings-card: transparent;

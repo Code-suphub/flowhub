@@ -114,7 +114,7 @@ export function CanvasSettings() {
         />
         <Toggle
           label="玻璃质感"
-          note="设置窗口、桌面组件和详情共用 macOS 原生毛玻璃。系统开启「减少透明度」时使用实色。"
+          note="搜索、设置、插件面板、桌面组件和详情共用 macOS 原生毛玻璃。系统开启「减少透明度」时使用实色。"
           checked={glass}
           disabled={controlsDisabled}
           onChange={value => void operate('setGlass', value)}

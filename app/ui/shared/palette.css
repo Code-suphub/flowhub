@@ -110,7 +110,7 @@ html:root[data-theme="light"] {
 }
 
 /* Native canvas portals and embedded plugin documents live in different roots. */
-[data-fh-glass-card], html:root:is([data-native-glass="true"][data-fh-glass-settings], [data-fh-glass-card], [data-fh-glass-detail], [data-fh-glass-editor], :has(.fh-canvas-app[data-glass="true"])) {
+[data-fh-glass-card], html:root:is([data-native-glass="true"][data-fh-glass-window], [data-fh-glass-panel], [data-fh-glass-card], [data-fh-glass-detail], [data-fh-glass-editor], :has(.fh-canvas-app[data-glass="true"])) {
   --fh-panel-fill: color-mix(in srgb, var(--fh-glass-pane), transparent 28%);
   --fh-panel-edge: var(--fh-glass-edge);
   --fh-panel-shadow: inset 0 1px var(--fh-glass-highlight), var(--fh-shadow-popover);
@@ -192,7 +192,12 @@ html:root[data-theme] {
   --fh-window-edge: var(--fh-glass-edge);
   --fh-window-highlight: var(--fh-glass-highlight);
 }
-@media (prefers-reduced-transparency: reduce) {
+/* Unset means the consuming window must paint its own solid fallback. */
+:root[data-native-glass="true"][data-fh-glass-window] {
+  --fh-native-pane: transparent;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-native-glass="true"][data-fh-glass-window] { --fh-native-pane: initial; }
   :root[data-native-glass="true"] {
     --fh-window-surface: var(--fh-surface);
     --fh-window-chrome: var(--fh-surface);

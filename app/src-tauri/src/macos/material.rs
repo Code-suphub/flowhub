@@ -1,4 +1,4 @@
-//! Native, behind-window glass. CSS supplies only tint and edge highlights;
+//! Native, behind-window glass. Shared surfaces use one AppKit backdrop.
 //! NSVisualEffectView samples the desktop and honors Reduce transparency.
 use tauri::{Manager, WebviewWindow};
 use objc2::{AnyThread, rc::Retained};
@@ -19,16 +19,13 @@ pub(super) fn rounded_mask(size: NSSize, radius: f64) -> Retained<NSImage> {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum Surface { Launcher, Menu, Compact, Dock, PluginPanel }
+pub(crate) enum Surface { Menu, Compact }
 
 impl Surface {
     fn appearance(self) -> (NSVisualEffectMaterial, NSVisualEffectState, f64) {
         match self {
-            Self::Launcher => (NSVisualEffectMaterial::HudWindow, NSVisualEffectState::Active, 20.0),
             Self::Menu => (NSVisualEffectMaterial::Popover, NSVisualEffectState::Active, 18.0),
             Self::Compact => (NSVisualEffectMaterial::HudWindow, NSVisualEffectState::Active, 18.0),
-            Self::Dock => (NSVisualEffectMaterial::HudWindow, NSVisualEffectState::Active, 30.0),
-            Self::PluginPanel => (NSVisualEffectMaterial::Popover, NSVisualEffectState::Active, 24.0),
         }
     }
 }
@@ -52,20 +49,28 @@ pub(crate) fn set(window: &WebviewWindow, surface: Option<Surface>) -> Result<()
     rx.recv().map_err(|_| "原生窗口材质更新中断".to_string())?
 }
 
+// Match the CSS shell radius for borderless windows. AppKit clips titled windows.
+pub(crate) fn shared_radius(label: &str) -> Option<f64> {
+    match label {
+        "main" => Some(20.0),
+        "plugin-dock" => Some(30.0),
+        "plugin-panel" => Some(16.0),
+        "settings" => Some(0.0),
+        _ => None,
+    }
+}
+
 pub(crate) fn page_ready(window: &WebviewWindow) {
     let result = match window.label() {
-        "main" => set(window, Some(Surface::Launcher)),
-        "plugin-dock" => set(window, Some(Surface::Dock)),
-        "plugin-panel" => set(window, Some(Surface::PluginPanel)),
         "menu-bar-panel" => set(window, Some(Surface::Menu)),
         "plugin-canvas" => crate::plugin::canvas::sync_window_material(window),
-        label if label == "settings" || label.starts_with("widget-detail-") =>
+        label if shared_radius(label).is_some() || label.starts_with("widget-detail-") =>
             crate::plugin::canvas::sync_window_backdrop(window),
         _ => return,
     };
     if let Err(error) = &result { eprintln!("[flowhub-tauri] 原生窗口材质：{error}"); }
-    if result.is_ok() && window.label() == "settings" {
-        crate::plugin::canvas::sync_settings_material(window);
+    if result.is_ok() && shared_radius(window.label()).is_some() {
+        crate::plugin::canvas::sync_glass_preference(window);
     }
     // Only expose translucent CSS after the native layer has been installed.
     // Other platforms and failed native effects retain solid, readable panes.
@@ -87,7 +92,7 @@ pub(crate) fn display_options_changed(app: &tauri::AppHandle) {
             "plugin-canvas" => {
                 let _ = window.eval("window.dispatchEvent(new Event('flowhub:display-options'))");
             }
-            label if label == "settings" || label.starts_with("widget-detail-") => {
+            label if shared_radius(label).is_some() || label.starts_with("widget-detail-") => {
                 // Keep the installed view and any open editor intact.
                 let _ = window.eval(format!("if (document.documentElement.hasAttribute('data-native-material-ready')) document.documentElement.dataset.nativeGlass = '{allowed}';"));
             }
@@ -100,8 +105,17 @@ pub(crate) fn display_options_changed(app: &tauri::AppHandle) {
 mod tests {
     use super::*;
     #[test]
+    fn shared_glass_tracks_only_the_host_window_shells() {
+        for (label, radius) in [("main", 20.), ("plugin-dock", 30.), ("plugin-panel", 16.), ("settings", 0.)] {
+            assert_eq!(shared_radius(label), Some(radius));
+        }
+        for label in ["plugin-canvas", "plugin-panel-copy", "menu-bar-panel", "widget-detail-1"] {
+            assert_eq!(shared_radius(label), None);
+        }
+    }
+    #[test]
     fn floating_surfaces_stay_active() {
-        for surface in [Surface::Launcher, Surface::Menu, Surface::Compact] {
+        for surface in [Surface::Menu, Surface::Compact] {
             let (_, state, radius) = surface.appearance();
             assert!(matches!(state, NSVisualEffectState::Active));
             assert!(radius >= 18.0);

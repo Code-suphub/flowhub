@@ -348,10 +348,10 @@ pub fn restore(app:&tauri::AppHandle){
 }
 // The webview only switches between solid and clear. AppKit owns opacity.
 #[cfg(target_os = "macos")]
-pub(crate) fn sync_settings_material(window: &tauri::WebviewWindow) {
+pub(crate) fn sync_glass_preference(window: &tauri::WebviewWindow) {
     let enabled = window.app_handle().state::<State>().layout.lock().unwrap().glass;
     let _ = window.eval(format!(
-        "document.documentElement.toggleAttribute('data-fh-glass-settings',{enabled});"
+        "document.documentElement.toggleAttribute('data-fh-glass-window',{enabled});"
     ));
 }
 
@@ -359,7 +359,7 @@ fn sync_glass_enabled(app: &tauri::AppHandle, enabled: bool) {
     let script = format!("window.dispatchEvent(new CustomEvent('flowhub:detail-material',{{detail:{{enabled:{enabled}}}}}))");
     for (label, window) in app.webview_windows() {
         #[cfg(target_os = "macos")]
-        if label == "settings" { sync_settings_material(&window); }
+        if crate::macos::material::shared_radius(&label).is_some() { sync_glass_preference(&window); }
         if label.starts_with("widget-detail-") { let _ = window.eval(&script); }
     }
 }

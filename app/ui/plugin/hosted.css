@@ -22,6 +22,13 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   font-size: var(--fh-size-body);
 }
 
+/* The plugin workspace has one native background. Preserve local control,
+   menu and dialog surfaces, including sticky table cells. */
+html:root[data-fh-glass-panel],
+html:root[data-fh-glass-panel] :is(body, body > #root, body > #app, .dc-app, .social-hub) {
+  background: transparent;
+}
+
 /* The editor dialog provides the backdrop. Keep the controls and menus legible. */
 :root[data-fh-glass-editor],
 :root[data-fh-glass-editor] :is(body, body > #root, body > #app, body > #widget-root, .fh-widget-editor-layout, .docker-widget-editor) {

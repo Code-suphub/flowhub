@@ -3,7 +3,19 @@
   // opt in; plugin panels, details and editors retain their own lifecycles.
   const fragment = new URLSearchParams(location.hash.slice(1));
   const token = fragment.get('flowhubWidgetToken');
-  if (parent === window || !token) return;
+  if (parent === window) return;
+  if (!token) {
+    // Workspace frames get only the host's presentation flag. Never opt
+    // them into the canvas lifecycle or replace an in-progress settings form.
+    if (new URLSearchParams(location.search).get('embedded') === '1') {
+      window.addEventListener('message', event => {
+        if (event.source !== parent || event.data?.type !== 'flowhub:panel-glass' ||
+            typeof event.data.enabled !== 'boolean') return;
+        document.documentElement.toggleAttribute('data-fh-glass-panel', event.data.enabled);
+      });
+    }
+    return;
+  }
   let glassStyle;
   function cardStyle(enabled) {
     if (enabled && !glassStyle) {

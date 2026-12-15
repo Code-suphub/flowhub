@@ -45,7 +45,25 @@ function PluginFrameContent({ module, onManage }: PluginFrameProps) {
     if (status !== 'ready' || !node || !integration) return;
     const detach = integration.attach(node);
     integration.show(module);
-    return detach;
+    // The built-in market is transparent when embedded. Sandboxed plugin
+    // documents need an explicit, presentation-only signal across origins.
+    if (module === 'extensions') return detach;
+    const root = document.documentElement;
+    const reduced = window.matchMedia?.('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)');
+    const sync = () => {
+      const enabled = root.dataset.nativeGlass === 'true' && root.hasAttribute('data-fh-glass-window') && !reduced?.matches;
+      node.contentWindow?.postMessage({type: 'flowhub:panel-glass', enabled}, '*');
+    };
+    const observer = new window.MutationObserver(sync);
+    observer.observe(root, {attributes: true, attributeFilter: ['data-native-glass', 'data-fh-glass-window']});
+    node.addEventListener('load', sync);
+    reduced?.addEventListener?.('change', sync);
+    return () => {
+      node.removeEventListener('load', sync);
+      reduced?.removeEventListener?.('change', sync);
+      observer.disconnect();
+      detach();
+    };
   }, [integration, module, status]);
   if (status === 'checking') return <p className="workspace-frame-loading" role="status">正在读取插件…</p>;
   if (status === 'error') {

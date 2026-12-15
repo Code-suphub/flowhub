@@ -27,6 +27,19 @@ test('card context menu maps iframe coordinates and rejects stale or out-of-boun
     assert.deepEqual(calls,persistent?[[90,70]]:[]);
   }
 });
+test('only a parent boolean can change embedded plugin glass without a widget lifecycle',()=>{
+  const parent={}, flags=new Set(), listeners=[];
+  const window={addEventListener:(name,cb)=>{if(name==='message')listeners.push(cb);}};
+  const document={documentElement:{toggleAttribute:(key,on)=>on?flags.add(key):flags.delete(key)}};
+  const source=fs.readFileSync(require('node:path').join(__dirname,'../../ui/plugin/widget-lifecycle.js'),'utf8');
+  const run=search=>vm.runInNewContext(source,{window,parent,document,URLSearchParams,location:{hash:'',search}});
+  run('');assert.equal(listeners.length,0);
+  run('?embedded=1');assert.equal(listeners.length,1);
+  const send=(enabled,source=parent)=>listeners[0]({source,data:{type:'flowhub:panel-glass',enabled}});
+  send(true,{});send('true');assert.equal(flags.size,0);
+  send(true);assert.deepEqual([...flags],['data-fh-glass-panel']);
+  send(false);assert.equal(flags.size,0);
+});
 test('glass waits for a bound card, never reinitializes it or reaches unmarked frames',async()=>{
   for(const persistent of [true,false]){
     const s=setup(),handle=s.mount({persistent}),token=s.token();
