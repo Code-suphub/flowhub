@@ -8,6 +8,12 @@ test('React styles only reference defined shared theme tokens',()=>{
   const defined=new Set([...css.matchAll(/(--fh-[\w-]+)\s*:/g)].map(match=>match[1]));
   for(const file of files)for(const match of fs.readFileSync(file,'utf8').matchAll(/var\((--fh-[\w-]+)/g))assert.ok(defined.has(match[1]),`${path.relative(root,file)} references undefined ${match[1]}`);
 });
+test('native glass styles do not require WebKit to recognize reduced transparency',()=>{
+  for(const file of ['ui/plugin/hosted.css','ui/shared/palette.css','src/canvas/canvas.css']){
+    const css=fs.readFileSync(path.join(__dirname,'../..',file),'utf8');
+    assert.doesNotMatch(css,/@media\s+not\s+(?:all\s+and\s+)?\(prefers-reduced-transparency/,file);
+  }
+});
 test('settings share one window material and keep layout independent of its background',()=>{
   const settings=path.join(__dirname,'../../src/settings');
   const glass=fs.readFileSync(path.join(settings,'glass.css'),'utf8');

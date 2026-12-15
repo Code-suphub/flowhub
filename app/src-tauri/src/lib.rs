@@ -1245,8 +1245,18 @@ fn install_launcher_activation_observer(app: &tauri::AppHandle) {
             Some(NSWorkspaceActiveSpaceDidChangeNotification), None, Some(&queue), &space_change,
         )
     };
+    let display_app = app.clone();
+    let display_change = RcBlock::new(move |_: NonNull<NSNotification>| {
+        crate::macos::material::display_options_changed(&display_app);
+    });
+    let display_observer = unsafe {
+        center.addObserverForName_object_queue_usingBlock(
+            Some(objc2_app_kit::NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification),
+            None, Some(&queue), &display_change,
+        )
+    };
     // The tokens retain the process-lifetime workspace observer blocks.
-    std::mem::forget((activation_observer, space_observer));
+    std::mem::forget((activation_observer, space_observer, display_observer));
 }
 
 fn register_hotkey(app: &tauri::AppHandle, hotkey: &str) -> Value {

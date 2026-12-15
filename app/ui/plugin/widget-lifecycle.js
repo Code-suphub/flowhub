@@ -10,7 +10,8 @@
       glassStyle = document.createElement('link');
       glassStyle.rel = 'stylesheet';
       glassStyle.href = '/__flowhub_widget_glass.css';
-      glassStyle.media = 'not (prefers-reduced-transparency: reduce)';
+      // The parent already applies the system preference. WebKit can treat
+      // both an unsupported media feature and its negation as non-matching.
       document.head.append(glassStyle);
     } else if (!enabled) {
       glassStyle?.remove();

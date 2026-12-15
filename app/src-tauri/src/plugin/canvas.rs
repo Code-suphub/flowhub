@@ -11,11 +11,11 @@ pub(crate) fn sync_window_material(window: &tauri::WebviewWindow) -> Result<(), 
         .then_some(crate::macos::material::Surface::Compact))
 }
 #[cfg(target_os = "macos")]
-pub(crate) fn sync_detail_backdrop(window: &tauri::WebviewWindow) -> Result<(), String> {
-    let detail = window.clone();
+pub(crate) fn sync_window_backdrop(window: &tauri::WebviewWindow) -> Result<(), String> {
+    let target = window.clone();
     compact::on_main(window.app_handle(), move |app| {
         let transparency = app.state::<State>().layout.lock().unwrap().glass_transparency;
-        crate::macos::canvas_glass::attach_detail(&detail, transparency)
+        crate::macos::canvas_glass::attach_window(&target, transparency)
     })
 }
 
@@ -438,7 +438,7 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         return compact::on_main(&app,move|app|{
             let state=app.state::<State>();
             let (glass,transparency)={let layout=state.layout.lock().unwrap();(layout.glass,layout.glass_transparency)};
-            let enabled=glass && !state.compact.busy_or_compact();
+            let enabled=glass && !state.compact.busy_or_compact() && !crate::macos::material::reduce_transparency();
             crate::macos::canvas_glass::sync(&window,if enabled {&panes} else {&[]},transparency)?;
             Ok(json!(enabled))
         });

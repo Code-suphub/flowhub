@@ -57,6 +57,9 @@ export function useCanvasGlass(invoke: Invoke | undefined, enabled: boolean) {
         send(reduce.matches ? [] : surfaces.flatMap(measure));
       });
     }
+    // AppKit can change its transparency preference without a media event.
+    const refreshMaterial = () => { previous = ''; schedule(); };
+    window.addEventListener('flowhub:display-options', refreshMaterial);
     const resize = new ResizeObserver(schedule);
     resize.observe(root);
     const changes = new MutationObserver(records => {
@@ -70,6 +73,7 @@ export function useCanvasGlass(invoke: Invoke | undefined, enabled: boolean) {
     reduce.addEventListener('change', schedule);
     schedule();
     return () => {
+      window.removeEventListener('flowhub:display-options', refreshMaterial);
       disposed = true;
       cancelAnimationFrame(frame);
       resize.disconnect();

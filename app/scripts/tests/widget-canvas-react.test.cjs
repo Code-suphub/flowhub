@@ -84,6 +84,14 @@ test('glass follows native region availability and reduced transparency without 
   root.querySelector('.canvas-card').style.width = '420px';
   await wait(() => root.dataset.glass === 'true');
   assert.equal(regions()[0].width, 420);
+  // WKWebView does not necessarily expose the native preference to matchMedia.
+  available = false;
+  s.w.dispatchEvent(new s.w.Event('flowhub:display-options'));
+  await wait(() => root.dataset.glass === 'false');
+  available = true;
+  s.w.dispatchEvent(new s.w.Event('flowhub:display-options'));
+  await wait(() => root.dataset.glass === 'true');
+  assert.equal(root.querySelector('iframe'), frame);
   const adjust = detail => s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-transparency', {detail}));
   adjust(85);
   const rootStyle = s.w.document.documentElement.style;

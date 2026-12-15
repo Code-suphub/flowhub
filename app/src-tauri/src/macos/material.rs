@@ -1,6 +1,6 @@
 //! Native, behind-window glass. CSS supplies only tint and edge highlights;
 //! NSVisualEffectView samples the desktop and honors Reduce transparency.
-use tauri::WebviewWindow;
+use tauri::{Manager, WebviewWindow};
 use objc2::{AnyThread, rc::Retained};
 use objc2_app_kit::{NSBezierPath, NSColor, NSImage};
 use objc2_foundation::{NSRect, NSPoint, NSSize};
@@ -19,13 +19,12 @@ pub(super) fn rounded_mask(size: NSSize, radius: f64) -> Retained<NSImage> {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum Surface { Launcher, Settings, Menu, Compact, Dock, PluginPanel }
+pub(crate) enum Surface { Launcher, Menu, Compact, Dock, PluginPanel }
 
 impl Surface {
     fn appearance(self) -> (NSVisualEffectMaterial, NSVisualEffectState, f64) {
         match self {
             Self::Launcher => (NSVisualEffectMaterial::HudWindow, NSVisualEffectState::Active, 20.0),
-            Self::Settings => (NSVisualEffectMaterial::Sidebar, NSVisualEffectState::FollowsWindowActiveState, 0.0),
             Self::Menu => (NSVisualEffectMaterial::Popover, NSVisualEffectState::Active, 18.0),
             Self::Compact => (NSVisualEffectMaterial::HudWindow, NSVisualEffectState::Active, 18.0),
             Self::Dock => (NSVisualEffectMaterial::HudWindow, NSVisualEffectState::Active, 30.0),
@@ -56,12 +55,12 @@ pub(crate) fn set(window: &WebviewWindow, surface: Option<Surface>) -> Result<()
 pub(crate) fn page_ready(window: &WebviewWindow) {
     let result = match window.label() {
         "main" => set(window, Some(Surface::Launcher)),
-        "settings" => set(window, Some(Surface::Settings)),
         "plugin-dock" => set(window, Some(Surface::Dock)),
         "plugin-panel" => set(window, Some(Surface::PluginPanel)),
         "menu-bar-panel" => set(window, Some(Surface::Menu)),
         "plugin-canvas" => crate::plugin::canvas::sync_window_material(window),
-        label if label.starts_with("widget-detail-") => crate::plugin::canvas::sync_detail_backdrop(window),
+        label if label == "settings" || label.starts_with("widget-detail-") =>
+            crate::plugin::canvas::sync_window_backdrop(window),
         _ => return,
     };
     if let Err(error) = &result { eprintln!("[flowhub-tauri] 原生窗口材质：{error}"); }
@@ -70,20 +69,42 @@ pub(crate) fn page_ready(window: &WebviewWindow) {
     }
     // Only expose translucent CSS after the native layer has been installed.
     // Other platforms and failed native effects retain solid, readable panes.
-    let available = if result.is_ok() { "true" } else { "false" };
-    let _ = window.eval(format!("document.documentElement.dataset.nativeWindow = 'macos'; document.documentElement.dataset.nativeGlass = '{available}';"));
+    let installed = result.is_ok();
+    let available = installed && !reduce_transparency();
+    let _ = window.eval(format!("document.documentElement.dataset.nativeWindow = 'macos'; document.documentElement.toggleAttribute('data-native-material-ready', {installed}); document.documentElement.dataset.nativeGlass = '{available}';"));
+}
+
+// WKWebView may not expose prefers-reduced-transparency. Keep AppKit as
+// the source of truth even when the web engine doesn't recognize the query.
+pub(crate) fn reduce_transparency() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
+}
+
+pub(crate) fn display_options_changed(app: &tauri::AppHandle) {
+    let allowed = !reduce_transparency();
+    for (label, window) in app.webview_windows() {
+        match label.as_str() {
+            "plugin-canvas" => {
+                let _ = window.eval("window.dispatchEvent(new Event('flowhub:display-options'))");
+            }
+            label if label == "settings" || label.starts_with("widget-detail-") => {
+                // Keep the installed view and any open editor intact.
+                let _ = window.eval(format!("if (document.documentElement.hasAttribute('data-native-material-ready')) document.documentElement.dataset.nativeGlass = '{allowed}';"));
+            }
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn floating_surfaces_stay_active_while_settings_follow_window_focus() {
+    fn floating_surfaces_stay_active() {
         for surface in [Surface::Launcher, Surface::Menu, Surface::Compact] {
             let (_, state, radius) = surface.appearance();
             assert!(matches!(state, NSVisualEffectState::Active));
             assert!(radius >= 18.0);
         }
-        assert!(matches!(Surface::Settings.appearance().1, NSVisualEffectState::FollowsWindowActiveState));
     }
 }

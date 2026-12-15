@@ -16,7 +16,7 @@ use std::cell::RefCell;
 // AppKit owns these views. Weak references do not keep a closed canvas alive.
 thread_local! {
     static PANES: RefCell<Vec<Tile>> = const { RefCell::new(Vec::new()) };
-    static DETAILS: RefCell<Vec<(String, Weak<NSVisualEffectView>)>> = const { RefCell::new(Vec::new()) };
+    static WINDOW_BACKDROPS: RefCell<Vec<(String, Weak<NSVisualEffectView>)>> = const { RefCell::new(Vec::new()) };
 }
 
 #[derive(Default)]
@@ -67,15 +67,15 @@ fn backdrop(mtm: MainThreadMarker, rect: NSRect, transparency: u8) -> Retained<N
     view
 }
 
-// A decorated detail window has its own content view. Match the tile's
+// Settings and detail windows each have their own content view. Match the tile's
 // behind-window material even while the user is adjusting another window.
-pub(crate) fn attach_detail(window: &tauri::WebviewWindow, transparency: u8) -> Result<(), String> {
-    let mtm = MainThreadMarker::new().ok_or("详情材质只能在主线程更新")?;
+pub(crate) fn attach_window(window: &tauri::WebviewWindow, transparency: u8) -> Result<(), String> {
+    let mtm = MainThreadMarker::new().ok_or("窗口材质只能在主线程更新")?;
     // Borrow Tauri's view for this main-thread call. Wry owns its parent
     // through window teardown. The transparent builder configures NSWindow.
     let raw = window.ns_view().map_err(|e| e.to_string())?;
     let parent = unsafe { &*raw.cast::<NSView>() };
-    DETAILS.with_borrow_mut(|views| {
+    WINDOW_BACKDROPS.with_borrow_mut(|views| {
         views.retain(|(label, weak)| {
             let Some(view) = weak.load() else {
                 return false;
@@ -98,7 +98,7 @@ pub(crate) fn attach_detail(window: &tauri::WebviewWindow, transparency: u8) -> 
 }
 
 pub(crate) fn set_transparency(transparency: u8) {
-    DETAILS.with_borrow_mut(|views| {
+    WINDOW_BACKDROPS.with_borrow_mut(|views| {
         views.retain(|(_, weak)| {
             let Some(view) = weak.load() else {
                 return false;

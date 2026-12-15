@@ -112,36 +112,32 @@ html:root[data-theme="light"] {
 }
 
 /* Native canvas portals and embedded plugin documents live in different roots. */
-@media not (prefers-reduced-transparency: reduce) {
-  [data-fh-glass-card], html:root:is([data-native-glass="true"][data-fh-glass-settings], [data-fh-glass-card], [data-fh-glass-detail], [data-fh-glass-editor], :has(.fh-canvas-app[data-glass="true"])) {
-    --fh-panel-fill: color-mix(in srgb, var(--fh-glass-pane), transparent calc(var(--fh-card-transparency, 58%) * .48));
-    --fh-panel-edge: var(--fh-glass-edge);
-    --fh-panel-shadow: inset 0 1px var(--fh-glass-highlight), var(--fh-shadow-popover);
-    --fh-panel-blur: blur(22px) saturate(125%);
-  }
+[data-fh-glass-card], html:root:is([data-native-glass="true"][data-fh-glass-settings], [data-fh-glass-card], [data-fh-glass-detail], [data-fh-glass-editor], :has(.fh-canvas-app[data-glass="true"])) {
+  --fh-panel-fill: color-mix(in srgb, var(--fh-glass-pane), transparent calc(var(--fh-card-transparency, 58%) * .48));
+  --fh-panel-edge: var(--fh-glass-edge);
+  --fh-panel-shadow: inset 0 1px var(--fh-glass-highlight), var(--fh-shadow-popover);
+  --fh-panel-blur: blur(22px) saturate(125%);
 }
 
 /* The editor portal and isolated plugin frames both load this palette. */
-@media not (prefers-reduced-transparency: reduce) {
-  :is(:root[data-fh-glass-editor], :root:has(.fh-canvas-app[data-glass="true"]) .machine-studio) .fh-widget-preview {
-    background:
-      radial-gradient(var(--fh-card-line) .7px, transparent .9px) 0 0 / 15px 15px,
-      radial-gradient(ellipse at 0 10%, color-mix(in srgb, var(--fh-positive) 23%, transparent), transparent 69%),
-      radial-gradient(ellipse at 100% 88%, color-mix(in srgb, var(--fh-warning) 20%, transparent), transparent 64%),
-      var(--fh-glass-chrome);
-    border-color: var(--fh-card-line);
-  }
-  :is(:root[data-fh-glass-editor], :root:has(.fh-canvas-app[data-glass="true"]) .machine-studio) .fh-widget-preview-card {
-    background: var(--fh-widget-material);
-    border-color: transparent;
-    box-shadow: inset 0 0 0 1px var(--fh-glass-edge), var(--fh-glass-shadow);
-    -webkit-backdrop-filter: blur(18px) saturate(125%);
-    backdrop-filter: blur(18px) saturate(125%);
-  }
-  :is(:root[data-fh-glass-editor], :root:has(.fh-canvas-app[data-glass="true"]) .machine-studio)
-    .fh-widget-preview-card :is(.fh-widget-card, .local-overview-card) {
-    background: transparent;
-  }
+:is(:root[data-fh-glass-editor], :root:has(.fh-canvas-app[data-glass="true"]) .machine-studio) .fh-widget-preview {
+  background:
+    radial-gradient(var(--fh-card-line) .7px, transparent .9px) 0 0 / 15px 15px,
+    radial-gradient(ellipse at 0 10%, color-mix(in srgb, var(--fh-positive) 23%, transparent), transparent 69%),
+    radial-gradient(ellipse at 100% 88%, color-mix(in srgb, var(--fh-warning) 20%, transparent), transparent 64%),
+    var(--fh-glass-chrome);
+  border-color: var(--fh-card-line);
+}
+:is(:root[data-fh-glass-editor], :root:has(.fh-canvas-app[data-glass="true"]) .machine-studio) .fh-widget-preview-card {
+  background: var(--fh-widget-material);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--fh-glass-edge), var(--fh-glass-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  backdrop-filter: blur(18px) saturate(125%);
+}
+:is(:root[data-fh-glass-editor], :root:has(.fh-canvas-app[data-glass="true"]) .machine-studio)
+  .fh-widget-preview-card :is(.fh-widget-card, .local-overview-card) {
+  background: transparent;
 }
 
 :root[data-theme] {

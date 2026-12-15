@@ -182,6 +182,7 @@ test('only the bound canvas can apply and remove a persistent card’s glass pal
   assert.equal(styles.size,0);
   toggle(true);toggle(true);
   assert.equal(dataset.fhGlassCard,'true');
+  assert.ok(![...styles][0].media, 'glass must work when WebKit treats a negated media query as unknown');
   assert.deepEqual([...styles].map(n=>[n.tag,n.rel,n.href]),[['link','stylesheet','/__flowhub_widget_glass.css']]);
   toggle(false);
   assert.equal(dataset.fhGlassCard,undefined);
