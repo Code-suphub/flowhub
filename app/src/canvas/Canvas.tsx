@@ -64,13 +64,13 @@ function EditorDialog({ glass, transparency, overviewVisible, editor, sources, i
   useEffect(() => {
     if (studio && ready) handle.current?.editorChange({ title: title.trim() });
   }, [studio, ready, title]);
-  const heading = studio ? <span className="machine-heading">
+  const heading = studio ? <span className="fh-widget-heading">
     <SlidersHorizontal size={17} />组件设置
     <Button variant="ghost" size="sm" aria-expanded={fields} aria-controls="cardFields"
       title="组件来源与卡片名称" onClick={() => setFields(!fields)}>{plugin === 'machines' ? '机器监控' : source?.title}<ChevronDown /></Button>
   </span> : editor.card ? '编辑组件' : '添加组件';
   return <Dialog title={heading} onClose={onClose} busy={busy} notice={studio ? '' : error}
-    className={studio ? 'canvas-editor-dialog machine-studio' : source?.widget ? 'canvas-editor-dialog' : 'canvas-editor-dialog canvas-simple-editor'}>
+    className={studio ? 'canvas-editor-dialog fh-widget-studio' : source?.widget ? 'canvas-editor-dialog' : 'canvas-editor-dialog canvas-simple-editor'}>
     <form id="widgetForm" className="grid gap-3" onSubmit={async event => {
       event.preventDefault(); const current = handle.current;
       if (saving.current || !canSave) return;
@@ -107,7 +107,7 @@ function EditorDialog({ glass, transparency, overviewVisible, editor, sources, i
         <Button onClick={onClose} disabled={busy}>取消</Button>
       </>}
       {!studio && <Button variant="ghost" disabled={busy} onClick={onClose}>取消</Button>}
-      <Button type="submit" form="widgetForm" className={studio ? 'machine-save' : 'primary'} disabled={!canSave || busy}>{busy ? '保存中…' : studio && !source.builtin ? '保存' : editor.card ? '保存修改' : '添加到画布'}</Button>
+      <Button type="submit" form="widgetForm" className={studio ? 'fh-widget-save' : 'primary'} disabled={!canSave || busy}>{busy ? '保存中…' : studio && !source.builtin ? '保存' : editor.card ? '保存修改' : '添加到画布'}</Button>
     </div> : null}
   </Dialog>;
 }

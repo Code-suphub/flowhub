@@ -137,7 +137,7 @@ test('machine settings use a wide frame and only resize the saved card on explic
   const s = setup(t, { layout: existing, sources: [machines] });
   await ready(s);
   const frame = await edit(s);
-  assert.ok(s.w.document.querySelector('.machine-studio'));
+  assert.ok(s.w.document.querySelector('.fh-widget-studio'));
   s.frameMessages(frame);
   s.message(frame, { type: 'flowhub:widget-ready' });
   await wait(() => s.button('恢复默认') && !s.button('恢复默认').disabled);

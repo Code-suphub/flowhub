@@ -1,7 +1,7 @@
 /* Sent only to plugin documents by the asset protocol. Keep status colors,
    chart scales and icon sizes independent of the host's text hierarchy. */
 html:root[data-theme] body,
-html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
+html:root[data-theme] :is(.fh-widget-card, dialog.fh-dialog-shell) {
   --fh-canvas: inherit;
   --fh-surface: inherit;
   --fh-surface-soft: inherit;
@@ -16,40 +16,21 @@ html:root[data-theme] :is(.card--machine, .machine-detail, dialog.host-editor) {
   --fh-dot: var(--fh-border);
   --fh-preview: var(--fh-canvas);
   --fh-switch: var(--fh-surface-soft);
-  --editor-selection: var(--fh-selected-bg);
-  --editor-input-line: var(--fh-border);
   font-family: var(--fh-font);
   font-size: var(--fh-size-body);
 }
 
-/* The plugin workspace has one native background. Preserve local control,
-   menu and dialog surfaces, including sticky table cells. */
-html:root[data-fh-glass-panel],
-html:root[data-fh-glass-panel] :is(body, body > #root, body > #app, .dc-app, .social-hub) {
-  background: transparent;
+/* Frame roots expose native material through shared slots. Nested controls
+   and scrollable surfaces are styled by the plugin that renders them. */
+:root:is([data-fh-glass-panel], [data-fh-glass-editor], [data-fh-glass-detail]),
+:root:is([data-fh-glass-panel], [data-fh-glass-editor], [data-fh-glass-detail])
+  :is(body, body > #root, body > #app, body > #widget-root, .fh-workspace, .fh-widget-editor-layout, .fh-widget-editor) {
+  background: transparent !important;
 }
 
-/* The editor dialog provides the backdrop. Keep the controls and menus legible. */
-:root[data-fh-glass-editor],
-:root[data-fh-glass-editor] :is(body, body > #root, body > #app, body > #widget-root, .fh-widget-editor-layout, .docker-widget-editor) {
+:root[data-fh-glass-panel] .fh-page-header {
   background: transparent;
-}
-:root[data-fh-glass-editor] .fh-widget-editor-layout > main {
-  background: var(--fh-glass-content);
-}
-:root[data-fh-glass-editor] .fh-widget-editor-layout :is(.ant-select, .presets button:not([aria-pressed=true]), .preview-toolbar) {
-  background: var(--fh-card-rest);
-}
-:root[data-fh-glass-editor] .fh-widget-editor-layout .preview-toolbar button[aria-pressed=true] {
-  background: var(--fh-glass-chip);
-  box-shadow: inset 0 0 0 1px var(--fh-card-line);
-}
-:root[data-fh-glass-editor] .fh-widget-editor-layout .fh-tabs__list {
-  background: var(--fh-panel-fill);
-  -webkit-backdrop-filter: var(--fh-panel-blur);
-  backdrop-filter: var(--fh-panel-blur);
   border-color: var(--fh-card-line);
-  border-radius: var(--fh-radius-md) var(--fh-radius-md) 0 0;
 }
 
 /* Only standalone detail frames opt in. The window provides the native blur.
@@ -66,238 +47,18 @@ html:root[data-fh-glass-panel] :is(body, body > #root, body > #app, .dc-app, .so
   --detail-tile: transparent;
   --detail-edge: var(--fh-glass-edge);
 }
-:root[data-fh-detail] :is(.fh-page-header, .dc-header, .machine-detail-header, .monitor-toolbar, .docker-header, .system-history-header) {
-  box-sizing: border-box;
-  min-height: 56px;
-  height: auto;
-  padding: 11px var(--detail-gutter);
-  background: var(--detail-bar);
-  border-bottom: 1px solid var(--fh-card-line);
-  align-items: center;
-}
-:root[data-fh-detail] :is(.fh-page-header h1, .machine-detail-title h1, .docker-header h1, .dc-brand strong, .monitor-heading, .detail-title-name, .system-history-header h1) {
-  font: 650 var(--fh-size-title)/1.3 var(--fh-font);
-  letter-spacing: -.018em;
-  margin: 0;
-}
-:root[data-fh-detail] :is(.fh-page-header :is(.fh-toolbar--plain, .fh-detail-actions) > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button, .fh-page-header .fh-detail-actions > :is(.fh-icon-button, a), .monitor-toolbar .compact-button, .system-history-header .system-history-retention) {
-  min-height: 32px;
-  border-radius: 9px;
-  font-size: var(--fh-size-caption);
-  font-weight: 550;
-}
-:root[data-fh-detail] :is(.fh-page-header :is(.fh-toolbar--plain, .fh-detail-actions) > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button:last-child, .fh-page-header .fh-detail-actions > :is(.fh-icon-button, a), .monitor-sample .compact-button, .system-history-header .system-history-retention) {
-  background: var(--detail-control);
-  border: 1px solid var(--fh-card-line);
-  color: var(--fh-text);
-}
-:root[data-fh-detail] :is(.fh-page-header :is(.fh-toolbar--plain, .fh-detail-actions) > button[data-fh-variant="secondary"], .dc-header .dc-refresh, .docker-header-actions > button:last-child, .fh-page-header .fh-detail-actions > :is(.fh-icon-button, a), .monitor-sample .compact-button, .system-history-header .system-history-retention):enabled:hover,
-:root[data-fh-detail] .fh-page-header .fh-detail-actions > a:hover { background: var(--fh-card-hover); }
-:root[data-fh-detail] :is(.dc-navigation, .history-range, .system-history-toolbar .resource-history-segments) {
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--detail-control);
-  height: auto;
-}
-:root[data-fh-detail] :is(.dc-navigation .fh-tabs__trigger, .history-range label span, .dc-filters .dc-filter) {
-  border-radius: 7px;
-  font-size: var(--fh-size-caption);
-  min-height: 26px;
-}
-:root[data-fh-detail] :is(.dc-navigation .fh-tabs__trigger[aria-selected=true], .history-range input:checked + span,
-  .dc-filters .dc-filter[aria-pressed=true]) {
-  background: var(--fh-card-pressed);
-  box-shadow: inset 0 0 0 1px var(--fh-card-line);
-  color: var(--fh-text);
-  font-weight: 650;
-}
-:root[data-fh-detail] :is(.dc-search .dc-input, .fh-search-input > input,
-  .docker-table-options .fh-select__trigger) {
-  box-sizing: border-box;
-  border-radius: 9px;
-  background: var(--detail-control);
-  min-height: 32px;
-  font-size: var(--fh-size-caption);
-}
-:root[data-fh-detail] :is(.dc-group h2, .history-toolbar h2, .system-history-toolbar h2) {
-  font-size: var(--fh-size-body);
-  color: var(--fh-text);
-}
-:root[data-fh-detail] :is(.dc-device-grid .dc-card, .system-history-stats, .system-history-panel, .history-detail-charts .chart-card) {
-  background: var(--detail-tile);
-  border: 1px solid var(--detail-edge);
-  border-radius: 12px;
-}
 
-/* Device workspace */
-:root[data-fh-detail] .dc-app { background: transparent; }
-:root[data-fh-detail] .dc-footer {
-  padding-inline: var(--detail-gutter);
-  height: 30px;
-  background: var(--detail-bar);
-  border-color: var(--fh-card-line);
-  font-size: var(--fh-size-micro);
-}
-:root[data-fh-detail] .dc-header { gap: 16px; flex-wrap: wrap; }
-:root[data-fh-detail] .dc-devices { padding-inline: var(--detail-gutter); }
-:root[data-fh-detail] .dc-device-grid .dc-card:enabled:hover {
-  background: var(--fh-card-hover);
-  border-color: var(--fh-card-line);
-}
-:root[data-fh-detail] .dc-filters { background: var(--detail-control); border-color: transparent; min-width: 0; overflow-x: auto; padding: 3px; }
-:root[data-fh-detail] .dc-filters .dc-filter { flex: none; min-height: 28px; }
-:root[data-fh-detail] .dc-filter small { font-variant-numeric: tabular-nums; font-size: var(--fh-size-micro); }
-
-/* Docker's table keeps its own horizontal scroll container. */
-:root[data-fh-detail] .docker-navigation-sidebar {
-  background: var(--detail-bar);
-  border-color: var(--fh-card-line);
-  padding-block: 12px;
-}
-:root[data-fh-detail] .docker-brand { font-size: var(--fh-size-title); min-height: 32px; }
-:root[data-fh-detail] .docker-environment { margin: 5px 6px 12px; padding: 0 4px; border: 0; }
-:root[data-fh-detail] .docker-scope-nav button { min-height: 36px; gap: 7px; padding: 6px 9px; white-space: nowrap; }
-:root[data-fh-detail] .docker-main { padding: 0 var(--detail-gutter) var(--detail-gutter); }
-:root[data-fh-detail] .docker-header { margin: 0 calc(-1 * var(--detail-gutter)) 12px; gap: 8px; flex-wrap: wrap; }
-:root[data-fh-detail] .docker-header-actions { max-width: 100%; }
-:root[data-fh-detail] .docker-browser :is(.fh-search-input input, .fh-select__trigger) { height: 32px; padding-block: 4px; }
-:root[data-fh-detail] .docker-resource-table :is(th,td) { padding: 9px 12px; }
-:root[data-fh-detail] .docker-detail-heading h2 { font-size: var(--fh-size-title); }
-:root[data-fh-detail] .docker-nav-footer:not(:has(button:not([hidden]))) { display: none; }
-
-/* Resource ranking, process inspector and history */
-:root[data-fh-detail] .monitor:not(.system-history-window) { padding: 0 var(--detail-gutter) var(--detail-gutter); }
-:root[data-fh-detail] .monitor-toolbar { margin: 0 calc(-1 * var(--detail-gutter)) 12px; }
-:root[data-fh-detail] .monitor-sample { flex: 1; }
-:root[data-fh-detail] .monitor-sample .compact-button { margin-inline-start: auto; }
-:root[data-fh-detail] .system-history-window { padding: var(--system-history-inset) var(--detail-gutter) 12px; }
-:root[data-fh-detail] .system-history-header { margin-inline: calc(-1 * var(--detail-gutter)); }
-:root[data-fh-detail] .process-detail-modal .detail-header-close { padding-inline-end: 4px; }
-:root[data-fh-detail] .process-detail-modal .detail-close-button:focus-visible { box-shadow: none; }
-:root[data-fh-detail] .ant-segmented {
-  background: var(--detail-control);
-  border-radius: 9px;
-  padding: 3px;
-}
-:root[data-fh-detail] .ant-segmented-item-label {
-  line-height: 24px;
-  font-size: var(--fh-size-caption);
-}
-:root[data-fh-detail] .ant-segmented :is(.ant-segmented-item-selected,.ant-segmented-thumb),
-:root[data-fh-detail] .resource-history-segments .resource-history-tab[aria-selected=true] {
-  color: var(--fh-text);
-  border-radius: 6px;
-  background: var(--fh-card-pressed);
-  box-shadow: inset 0 0 0 1px var(--fh-card-line);
-}
-:root[data-fh-glass-detail] .process-detail-modal .ant-modal-container {
-  background: var(--fh-panel-fill);
-  border: 1px solid var(--detail-edge);
-  border-radius: 16px;
-  box-shadow: var(--fh-panel-shadow);
-}
-:root[data-fh-glass-detail] .process-detail-modal .ant-modal-header { background: transparent; }
-
-:root[data-fh-detail] .fh-toolbar--plain {
-  gap: 8px 12px;
-  font-size: var(--fh-size-body);
-}
-:root[data-fh-detail] :is(.fh-table-wrap, .ant-table-wrapper .ant-table) {
-  --fh-grid-header: var(--detail-control);
-  --fh-grid-hover: var(--fh-card-hover);
-  --fh-grid-line: var(--fh-card-line);
-  font-variant-numeric: tabular-nums;
-}
-:root[data-fh-detail] .fh-table-wrap tbody tr:hover { background: var(--fh-grid-hover); }
-/* Detail tables sit directly on the window material.
-   Ant's sticky cells must still mask text sliding underneath them. */
-:root[data-fh-glass-detail] :is(.fh-table-wrap, .ant-table-wrapper .ant-table) {
-  background: var(--detail-tile);
-  border-color: var(--detail-edge);
-  --ant-table-header-bg: var(--fh-grid-header);
-  --ant-table-header-split-color: var(--fh-card-line);
-  --ant-table-header-sort-active-bg: var(--detail-control);
-  --ant-table-header-sort-hover-bg: var(--fh-card-hover);
-  --ant-table-body-sort-bg: transparent;
-  --ant-table-row-hover-bg: var(--fh-grid-hover);
-  --ant-table-border-color: var(--fh-grid-line);
-}
-:root[data-fh-glass-detail] .fh-table-wrap thead { background: var(--fh-grid-header); }
-:root[data-fh-glass-detail] .ant-table-tbody > tr > td.ant-table-cell-fix {
-  background-color: transparent;
-}
-:root[data-fh-glass-detail] .ant-table-tbody > tr:hover > td.ant-table-cell-fix {
-  background-color: var(--fh-card-hover);
-}
-:root[data-fh-glass-detail] .ant-table tr:hover {
-  --pinned-tint: var(--fh-card-hover);
-  --pinned-fallback: var(--fh-highlight-bg);
-}
-:root[data-fh-glass-detail] .ant-table :is(.ant-table-fix-start-shadow-show .ant-table-cell-fix-start,
-  .ant-table-fix-end-shadow-show .ant-table-cell-fix-end) {
-  background-color: var(--pinned-fallback, var(--fh-surface-soft));
-  /* Keep the heading opaque so adjacent sort icons can't bleed through. */
-  &:is(th) { background-color: color-mix(in srgb, var(--fh-text) 10%, var(--fh-surface)); }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    &:is(td) {
-      background-color: var(--pinned-tint, var(--detail-tile));
-      -webkit-backdrop-filter: blur(14px);
-      backdrop-filter: blur(14px);
-    }
-  }
-}
-:root[data-fh-glass-detail] .ant-table-thead > tr > th[aria-sort] {
-  color: var(--fh-text);
-  font-weight: 650;
-}
-:root[data-fh-glass-detail] .ant-table-column-sorter .active { color: var(--fh-accent); }
-:root[data-fh-detail] :is(.dc-filters .dc-filter,.dc-navigation .fh-tabs__trigger):focus-visible {
-  outline: 2px solid var(--fh-accent);
-  outline-offset: -2px;
-}
-@media (max-width: 660px) {
-  :root[data-fh-detail] .dc-toolbar { flex-wrap: wrap; gap: 6px; }
-  :root[data-fh-detail] .dc-search { width: 100%; flex: none; }
-  :root[data-fh-detail] .dc-filters { flex: 1; }
-  :root[data-fh-detail] .monitor-sample { flex: 1 0 100%; order: 1; }
-  :root[data-fh-detail] .dc-header { gap: 7px; }
-  :root[data-fh-detail] .dc-navigation .fh-tabs__trigger { padding-inline: 9px; }
-}
-@media (max-width: 620px) {
-  :root[data-fh-detail] .docker-shell { grid-template-rows: auto 1fr; }
-  :root[data-fh-detail] .docker-navigation-sidebar {
-    display: grid;
-    grid-template-columns: auto minmax(0,1fr);
-    gap: 6px;
-    padding-block: 8px;
-  }
-  :root[data-fh-detail] .docker-environment { margin: 0; justify-self: end; max-width: 100%; }
-  :root[data-fh-detail] :is(.docker-scope-nav,.docker-nav-footer) { grid-column: 1 / -1; }
-  :root[data-fh-detail] .docker-scope-nav button { min-height: 32px; }
-}
-@media (max-width: 390px) {
-  :root[data-fh-detail] .dc-navigation { order: 1; flex: 1 0 100%; }
-  :root[data-fh-detail] .dc-navigation .fh-tabs__trigger { flex: 1; }
-}
 html[data-theme] :is(.fh-button, .fh-select__trigger, [data-slot="select-trigger"], [data-slot="input"], [data-slot="button"]) {
   font-family: var(--fh-font);
   font-size: var(--fh-size-body);
 }
-html[data-theme] :is(.widget-head > strong, .widget-header > strong, .card-head h2, .card-title strong) {
+
+html[data-theme] .fh-widget-card-head :is(h2, strong) {
   font-size: var(--fh-size-label);
   font-weight: 650;
 }
-html[data-theme] :is(.widget .device-name, .widget .widget-power-metric > span, .card--machine .ordered-metrics, .widget--card .widget-row .numeric) {
-  font-size: var(--fh-size-caption);
-}
-html[data-theme] :is(.widget .widget-metric span, .widget .device-sub, .card--machine .status) {
-  font-size: var(--fh-size-micro);
-}
-html[data-theme] .widget .widget-metric { min-width: 0; gap: 3px; }
-html[data-theme] .widget .widget-metric span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 320px) {
-  html[data-theme] .widget .widget-metric .icon { display: none; }
-  html[data-theme] :is(.card-head h2, .widget-head > strong, .widget-header > strong) { font-size: var(--fh-size-body); }
+  html[data-theme] .fh-widget-card-head :is(h2, strong) { font-size: var(--fh-size-body); }
 }
 
 /* Keep the native dialog as the focus boundary. Blur its backdrop, never the
@@ -308,7 +69,7 @@ html[data-theme] dialog.fh-dialog-shell {
   color: var(--fh-text);
   box-shadow: var(--fh-panel-shadow);
 }
-html[data-theme] .fh-panel:not(.ant-drawer-section),
+html[data-theme] .fh-panel:not(.fh-panel--drawer),
 html[data-theme] dialog.fh-dialog-shell {
   border: 1px solid var(--fh-panel-edge);
   border-radius: 16px;
@@ -324,7 +85,7 @@ html[data-theme] .fh-dialog-shell__content > :is(header, footer) {
   border-color: var(--fh-card-line);
 }
 html[data-theme] .fh-dialog-shell__content > header { align-items: center; }
-html[data-theme] :is(.fh-panel-close, .fh-dialog-shell__content > header > button[aria-label]) {
+html[data-theme] .fh-panel-close {
   display: inline-grid;
   place-items: center;
   width: 28px;
@@ -339,16 +100,37 @@ html[data-theme] :is(.fh-panel-close, .fh-dialog-shell__content > header > butto
   font: 500 18px/1 var(--fh-font);
 }
 @media (pointer: coarse) {
-  html[data-theme] :is(.fh-panel-close, .fh-dialog-shell__content > header > button[aria-label]) { width: 40px; height: 40px; }
+  html[data-theme] .fh-panel-close { width: 40px; height: 40px; }
 }
-html[data-theme] :is(.fh-panel-close, .fh-dialog-shell__content > header > button[aria-label]):hover { background: var(--fh-card-hover); }
-html[data-theme] :is(.fh-panel-close, .fh-dialog-shell__content > header > button[aria-label]):focus-visible {
+html[data-theme] .fh-panel-close:hover { background: var(--fh-card-hover); }
+html[data-theme] .fh-panel-close:focus-visible {
   outline: 2px solid var(--fh-accent);
   outline-offset: 1px;
   box-shadow: none;
 }
-/* New controls opt into the shared floating surface. Older plugin bundles still use the menu classes. */
-html[data-theme] :is(.fh-floating-surface, .fh-select__menu, .fh-dropdown-menu, .fh-help__content, .resource-help-popover) {
+/* Static editors use the DOM select adapter. The menu shares the React popup material. */
+.fh-widget-editor .fh-select-shell {position:relative;min-width:0}
+.fh-widget-editor .fh-select-trigger,.fh-widget-editor .fh-select-menu button {
+  width:100%;min-height:34px;padding:5px 10px;text-align:left;border-radius:9px;color:var(--fh-text)
+}
+.fh-widget-editor .fh-select-trigger {
+  display:flex;align-items:center;justify-content:space-between;
+  background:var(--fh-card-rest,var(--fh-surface-soft));border:1px solid var(--fh-border)
+}
+.fh-widget-editor .fh-select-trigger::after {
+  content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+  transform:translateY(-2px) rotate(45deg)
+}
+.fh-widget-editor .fh-select-trigger[aria-expanded=true]::after {transform:translateY(2px) rotate(225deg)}
+.fh-widget-editor .fh-select-menu {
+  position:absolute;inset:auto 0 calc(100% + 4px);padding:4px;max-height:min(160px,60dvh);overflow:auto;
+  background:var(--fh-surface);border:1px solid var(--fh-border);border-radius:10px;z-index:2
+}
+.fh-widget-editor .fh-select-menu button {background:transparent;border:none}
+.fh-widget-editor .fh-select-menu button:hover {background:var(--fh-card-hover,var(--fh-surface-soft))}
+.fh-widget-editor .fh-select-menu button[aria-selected=true] {background:var(--fh-card-pressed,var(--fh-surface-soft));font-weight:600}
+
+html[data-theme] .fh-floating-surface {
   background: var(--fh-panel-fill);
   border: 1px solid var(--fh-panel-edge);
   border-radius: 12px;
@@ -365,24 +147,3 @@ html[data-theme] .fh-select__option[aria-selected=true] {
   background: var(--fh-card-pressed);
   font-weight: 600;
 }
-
-/* The window supplies the backdrop. Only clear the outer layers. */
-:root[data-fh-glass-detail],
-:root[data-fh-glass-detail] :is(body, body > #root, body > #app, body > #widget-root, .widget--detail) {
-  background: transparent !important;
-}
-:root[data-fh-glass-detail] .machine-detail {
-  --fh-divider: color-mix(in srgb, var(--fh-text) 16%, transparent);
-  --fh-border: var(--fh-divider);
-}
-@media (max-width: 560px) {
-  :root[data-fh-glass-detail] .history-toolbar {
-    margin-inline: -12px;
-    padding-inline: 12px;
-    background: var(--fh-panel-fill);
-    -webkit-backdrop-filter: var(--fh-panel-blur);
-    backdrop-filter: var(--fh-panel-blur);
-  }
-}
-:root[data-fh-glass-detail] .chart-head button { background: var(--detail-control); }
-:root[data-fh-glass-detail] .chart-head button:hover { background: var(--fh-card-hover); }

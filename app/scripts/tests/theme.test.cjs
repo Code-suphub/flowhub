@@ -8,6 +8,27 @@ test('React styles only reference defined shared theme tokens',()=>{
   const defined=new Set([...css.matchAll(/(--fh-[\w-]+)\s*:/g)].map(match=>match[1]));
   for(const file of files)for(const match of fs.readFileSync(file,'utf8').matchAll(/var\((--fh-[\w-]+)/g))assert.ok(defined.has(match[1]),`${path.relative(root,file)} references undefined ${match[1]}`);
 });
+
+test('plugin material uses public slots, never business or library selectors',()=>{
+  for(const file of ['ui/plugin/hosted.css','ui/shared/canvas-glass.css','ui/shared/palette.css']){
+    const css=fs.readFileSync(path.join(__dirname,'../..',file),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+    for(const [,name] of css.matchAll(/\.([a-zA-Z_][\w-]*)/g))
+      assert.ok(name.startsWith('fh-'),file+' depends on private selector .'+name);
+    if(!file.endsWith('palette.css'))assert.doesNotMatch(css,/#(?!app\b|root\b|widget-root\b)[\w-]+/,file);
+  }
+});
+test('feature pages use shared controls except slider and key/value table',()=>{
+  const root=path.join(__dirname,'../../src');
+  for(const file of fs.readdirSync(root,{recursive:true})){
+    if(!file.endsWith('.tsx')||/^(shared|components)\//.test(file))continue;
+    const source=fs.readFileSync(path.join(root,file),'utf8');
+    for(const [tag] of source.matchAll(/<(?:input|textarea|select|button|dialog|table)\b[^>]*>/g)){
+      if(file==='canvas/GlassTransparency.tsx'&&tag.startsWith('<input type="range"'))continue;
+      if(file==='search/Tools.tsx'&&tag==='<table className="search-properties">')continue;
+      assert.fail(file+' should use a shared control: '+tag.slice(0,60));
+    }
+  }
+});
 test('native glass styles do not require WebKit to recognize reduced transparency',()=>{
   for(const file of ['ui/plugin/hosted.css','ui/shared/palette.css','src/canvas/canvas.css']){
     const css=fs.readFileSync(path.join(__dirname,'../..',file),'utf8');

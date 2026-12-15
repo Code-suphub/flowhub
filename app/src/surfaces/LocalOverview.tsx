@@ -251,7 +251,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
       onChange={autoHide=>void changeDock('setDock',{autoHide})}/></div>;
   const displayMap = desktop?.displays.length ? <DockDisplayMap displays={desktop.displays} current={dockScreen}
     position={dock?.position} destinations={destinations} disabled={switchDisabled} onMove={moveDock} /> : null;
-  return <Container className={canvas ? 'fh-local-overview local-overview-card' : 'fh-root fh-local-overview'}>
+  return <Container className={canvas ? 'fh-local-overview local-overview-card fh-widget-card' : 'fh-root fh-local-overview'}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <Heading>{canvas?.title || '本机概览'}</Heading>
       {canvas ? <Button size="sm" variant="ghost" disabled={!native || controlsDisabled || !resources || !!resourcesError}

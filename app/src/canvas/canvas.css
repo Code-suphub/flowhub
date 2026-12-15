@@ -109,7 +109,7 @@ body:has(.fh-canvas-app) .fh-dialog {
   background: var(--fh-panel-fill); color: var(--fh-text); border: 1px solid var(--fh-panel-edge);
   border-radius: 16px; padding: 16px; box-shadow: var(--fh-panel-shadow);
 }
-body:has(.fh-canvas-app) .fh-dialog:not(.machine-studio) [data-slot="dialog-header"] {
+body:has(.fh-canvas-app) .fh-dialog:not(.fh-widget-studio) [data-slot="dialog-header"] {
   margin: -4px 0 14px; padding-bottom: 11px; border-bottom: 1px solid var(--fh-card-line);
 }
 body:has(.fh-canvas-app) .fh-dialog-close {
@@ -118,19 +118,19 @@ body:has(.fh-canvas-app) .fh-dialog-close {
 body:has(.fh-canvas-app) .fh-dialog-close:hover { background: var(--fh-card-hover); }
 .canvas-board-dialog p { overflow-wrap: anywhere; margin: 0; }
 .canvas-board-dialog #nameForm { gap: 0; }
-.canvas-board-actions, .canvas-editor-dialog:not(.machine-studio) .canvas-editor-actions {
+.canvas-board-actions, .canvas-editor-dialog:not(.fh-widget-studio) .canvas-editor-actions {
   display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;
 }
-.canvas-board-dialog .canvas-board-actions, .canvas-editor-dialog:not(.machine-studio) .canvas-editor-actions {
+.canvas-board-dialog .canvas-board-actions, .canvas-editor-dialog:not(.fh-widget-studio) .canvas-editor-actions {
   margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--fh-card-line);
 }
-.canvas-board-actions .fh-button, .canvas-editor-dialog:not(.machine-studio) .canvas-editor-actions .fh-button {
+.canvas-board-actions .fh-button, .canvas-editor-dialog:not(.fh-widget-studio) .canvas-editor-actions .fh-button {
   min-width: 62px; height: 32px; padding-inline: 13px; border-radius: 9px;
 }
-.canvas-board-actions .fh-button:first-child, .canvas-editor-dialog:not(.machine-studio) .canvas-editor-actions .fh-button:first-child {
+.canvas-board-actions .fh-button:first-child, .canvas-editor-dialog:not(.fh-widget-studio) .canvas-editor-actions .fh-button:first-child {
   background: var(--fh-card-rest); color: var(--fh-text);
 }
-.canvas-board-actions .fh-button:first-child:hover, .canvas-editor-dialog:not(.machine-studio) .canvas-editor-actions .fh-button:first-child:hover {
+.canvas-board-actions .fh-button:first-child:hover, .canvas-editor-dialog:not(.fh-widget-studio) .canvas-editor-actions .fh-button:first-child:hover {
   background: var(--fh-card-hover);
 }
 .canvas-board-dialog #confirmDelete { color: var(--fh-danger); background: var(--fh-danger-soft); }
@@ -138,9 +138,9 @@ body:has(.fh-canvas-app) .fh-dialog-close:hover { background: var(--fh-card-hove
 body:has(.fh-canvas-app) .fh-dialog.canvas-editor-dialog { width: min(360px, calc(100vw - 24px)); height: min(600px, calc(100dvh - 24px)); max-height: calc(100dvh - 24px); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; font-size: var(--fh-size-body); }
 body:has(.fh-canvas-app) .fh-dialog.canvas-simple-editor { height: auto; }
 body:has(.fh-canvas-app) .canvas-editor-dialog #widgetForm { min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
-.canvas-editor-dialog:not(.machine-studio) #widgetForm { margin: -3px; padding: 3px; }
-.canvas-editor-dialog:not(.machine-studio) .canvas-editor-fields { grid-template-columns: minmax(0, 1fr); }
-.canvas-editor-dialog:not(.machine-studio) .canvas-editor { height: clamp(230px, calc(100dvh - 330px), 300px); }
+.canvas-editor-dialog:not(.fh-widget-studio) #widgetForm { margin: -3px; padding: 3px; }
+.canvas-editor-dialog:not(.fh-widget-studio) .canvas-editor-fields { grid-template-columns: minmax(0, 1fr); }
+.canvas-editor-dialog:not(.fh-widget-studio) .canvas-editor { height: clamp(230px, calc(100dvh - 330px), 300px); }
 body:has(.fh-canvas-app) .canvas-editor-dialog [data-slot="field-label"] { font-size: var(--fh-size-body); line-height: 20px; }
 .canvas-editor-dialog .canvas-editor-fields { display: grid; grid-template-columns: minmax(112px, .85fr) minmax(0, 1fr); gap: 12px; }
 .canvas-editor-fields > [data-slot="field"]:only-child { grid-column: 1 / -1; }
@@ -149,28 +149,28 @@ body:has(.fh-canvas-app) .canvas-editor-dialog [data-slot="field-label"] { font-
 body:has(.fh-canvas-app) [data-slot="dialog-overlay"] { background: transparent; backdrop-filter: none; }
 body:has(.fh-canvas-app) .fh-dialog h2 { font-size: var(--fh-size-section); margin: 0; }
 .canvas-editor { display: block; width: 100%; height: 230px; border: 0; }
-body:has(.fh-canvas-app) .fh-dialog.machine-studio {
+body:has(.fh-canvas-app) .fh-dialog.fh-widget-studio {
   width: min(860px, calc(100vw - 24px)); max-width: none;
   height: min(676px, calc(100dvh - 24px)); padding: 0; border-radius: 16px;
   font: var(--fh-size-body)/1.5 var(--fh-font);
 }
-body:has(.fh-canvas-app[data-glass="true"]) .machine-studio :is(.overview-options, .draft-studio .canvas-editor) {
+body:has(.fh-canvas-app[data-glass="true"]) .fh-widget-studio :is(.overview-options, .draft-studio .canvas-editor) {
   background: var(--fh-glass-content);
 }
-.machine-studio [data-slot="dialog-header"] { height: 57px; margin: 0; padding: 0 20px; border-bottom: 1px solid var(--fh-border); }
-.machine-heading { display: flex; align-items: center; gap: 10px; font-size: var(--fh-size-section); font-weight: 600; }
-.machine-heading > svg { color: var(--fh-accent); }
-.machine-heading .fh-button { color: var(--fh-muted); height: 22px; border-left: 1px solid var(--fh-border); border-radius: 0; font-size: var(--fh-size-caption); font-weight: 400; }
-.machine-heading .fh-button svg { width: 12px; }
-.machine-studio :is(.machine-heading .fh-button, .canvas-editor-actions button:first-child) { background: transparent; box-shadow: none; }
-.machine-studio :is(.machine-heading .fh-button, .canvas-editor-actions button:first-child):hover { background: var(--fh-surface-soft); }
-.machine-heading [aria-expanded=true] svg, .machine-tools [aria-expanded=true] svg { transform: rotate(180deg); }
-body:has(.fh-canvas-app) .machine-studio #widgetForm {
+.fh-widget-studio [data-slot="dialog-header"] { height: 57px; margin: 0; padding: 0 20px; border-bottom: 1px solid var(--fh-border); }
+.fh-widget-heading { display: flex; align-items: center; gap: 10px; font-size: var(--fh-size-section); font-weight: 600; }
+.fh-widget-heading > svg { color: var(--fh-accent); }
+.fh-widget-heading .fh-button { color: var(--fh-muted); height: 22px; border-left: 1px solid var(--fh-border); border-radius: 0; font-size: var(--fh-size-caption); font-weight: 400; }
+.fh-widget-heading .fh-button svg { width: 12px; }
+.fh-widget-studio :is(.fh-widget-heading .fh-button, .canvas-editor-actions button:first-child) { background: transparent; box-shadow: none; }
+.fh-widget-studio :is(.fh-widget-heading .fh-button, .canvas-editor-actions button:first-child):hover { background: var(--fh-surface-soft); }
+.fh-widget-heading [aria-expanded=true] svg, .machine-tools [aria-expanded=true] svg { transform: rotate(180deg); }
+body:has(.fh-canvas-app) .fh-widget-studio #widgetForm {
   display: flex; flex-direction: column; gap: 0; overflow: hidden;
 }
-.machine-studio .canvas-editor-fields[hidden] { display: none; }
-.machine-studio .canvas-editor-fields { padding: 10px 20px; border-bottom: 1px solid var(--fh-border); }
-.machine-studio .canvas-editor { flex: 1; min-height: 0; }
+.fh-widget-studio .canvas-editor-fields[hidden] { display: none; }
+.fh-widget-studio .canvas-editor-fields { padding: 10px 20px; border-bottom: 1px solid var(--fh-border); }
+.fh-widget-studio .canvas-editor { flex: 1; min-height: 0; }
 .draft-studio {
   display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr); overflow: hidden;
@@ -203,12 +203,12 @@ body:has(.fh-canvas-app) .machine-studio #widgetForm {
   .draft-studio { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(220px, 42%) minmax(320px, 1fr); overflow-y: auto; }
   .draft-preview { padding: 10px; gap: 5px; border: 0; border-bottom: 1px solid var(--fh-card-line); }
 }
-.machine-studio .canvas-editor-actions { display: flex; align-items: center; gap: 9px; padding: 14px 20px; border-top: 1px solid var(--fh-border); }
-.machine-studio .canvas-editor-actions .fh-button { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 17px; font-size: var(--fh-size-body); line-height: 18px; font-weight: 600; border-radius: 8px; border-color: var(--fh-border); }
-.machine-studio .canvas-editor-actions .fh-button:first-child { margin-right: auto; color: var(--fh-muted); padding: 0; gap: 6px; border: 0; font-weight: 500; }
-.machine-studio .canvas-editor-actions svg { width: 15px; height: 15px; flex: none; }
-.machine-studio .canvas-editor-actions .machine-save { background: var(--fh-accent); color: var(--fh-on-accent); border-color: transparent; }
-.machine-studio .canvas-editor-actions [role="alert"] { color: var(--fh-danger); overflow: auto; max-height: 54px; }
+.fh-widget-studio .canvas-editor-actions { display: flex; align-items: center; gap: 9px; padding: 14px 20px; border-top: 1px solid var(--fh-border); }
+.fh-widget-studio .canvas-editor-actions .fh-button { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 17px; font-size: var(--fh-size-body); line-height: 18px; font-weight: 600; border-radius: 8px; border-color: var(--fh-border); }
+.fh-widget-studio .canvas-editor-actions .fh-button:first-child { margin-right: auto; color: var(--fh-muted); padding: 0; gap: 6px; border: 0; font-weight: 500; }
+.fh-widget-studio .canvas-editor-actions svg { width: 15px; height: 15px; flex: none; }
+.fh-widget-studio .canvas-editor-actions .fh-widget-save { background: var(--fh-accent); color: var(--fh-on-accent); border-color: transparent; }
+.fh-widget-studio .canvas-editor-actions [role="alert"] { color: var(--fh-danger); overflow: auto; max-height: 54px; }
 .canvas-card[data-machine] { container-type: size; color: var(--fh-text); border-radius: 19px; }
 .machine-tools { position: absolute; z-index: 2; right: 12px; top: 12px; display: flex; }
 .machine-tools .fh-button { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: inherit; }
@@ -262,8 +262,8 @@ body:has(.fh-canvas-app) .machine-studio #widgetForm {
   .machine-tools .fh-button { width: 20px; height: 20px; }
 }
 @media (max-width: 440px) {
-  .machine-studio .canvas-editor-actions { padding: 10px; gap: 4px; flex-wrap: wrap; }
-  .machine-studio .canvas-editor-actions [role="alert"] { order: -1; width: 100%; }
+  .fh-widget-studio .canvas-editor-actions { padding: 10px; gap: 4px; flex-wrap: wrap; }
+  .fh-widget-studio .canvas-editor-actions [role="alert"] { order: -1; width: 100%; }
 }
 .canvas-menu { z-index: 1000; width: max-content; min-width: 128px; max-width: calc(100dvw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 4px; border: 1px solid var(--fh-border); border-radius: var(--fh-radius-md); background: var(--fh-surface); box-shadow: 0 4px 16px color-mix(in srgb, var(--fh-text) 14%, transparent); }
 .canvas-menu .fh-button { width: 100%; height: 28px; justify-content: flex-start; text-align: left; border: 0; border-radius: 5px; background: transparent; padding: 4px 10px; font-size: var(--fh-size-body); font-weight: 400; line-height: 20px; box-shadow: none; }

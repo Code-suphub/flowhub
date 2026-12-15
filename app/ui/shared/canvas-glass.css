@@ -1,76 +1,31 @@
-
-/* Only the outer surfaces of persistent plugin cards share the host material. */
+/* React and static cards expose the same outer surface. */
 :root[data-fh-glass-card],
-:root[data-fh-glass-card] :is(body, body > :is(#app, #root, #widget-root, .widget),
-    :is(#app, #root, #widget-root) > :is(.widget, .card), .card--machine, .widget--card) {
+:root[data-fh-glass-card] :is(body, body > #app, body > #root, body > #widget-root, .fh-widget-card) {
   background: transparent !important;
 }
-:where([data-fh-glass-card]) .widget :is(.widget-power, .widget-metric:not([aria-pressed="true"]), .device-layout.quick):not(:hover) {
-  background: color-mix(in srgb, var(--fh-surface-soft) 38%, transparent);
-  border-color: color-mix(in srgb, var(--fh-text) 17%, transparent);
-}
-:where([data-fh-glass-card]) .widget :is(.widget-metric[aria-pressed="true"], .device-layout.quick input:checked + span) {
-  background: color-mix(in srgb, var(--fh-surface) 68%, transparent);
-}
-/* Editors render the same card in a preview frame. Keep the sticky header legible over moving rows without a second opaque surface. */
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card .widget-grid {
-  padding-inline: 5px;
-}
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card .widget-columns .widget-identity {
-  padding-inline-start: 0;
-}
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card .widget-sort {
-  margin-inline: -2px;
-  padding-inline: 3px;
-  font-size: var(--fh-size-caption);
-  white-space: normal;
-  line-height: 1.25;
-  text-wrap: balance;
-}
-@container (max-width: 280px) {
-  /* CPU + one optional metric. Reserve room for the longer label and its arrow. */
-  :where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget-list:has(.widget-columns > :last-child:nth-child(3)) .widget-grid {
-    grid-template-columns: minmax(0, 1fr) min(22%, 56px) min(33%, 68px);
-  }
-  :where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card .widget-sort {
-    font-size: var(--fh-size-micro);
-  }
-}
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card .widget-columns {
-  background: var(--fh-card-rest);
-  color: color-mix(in srgb, var(--fh-text) 78%, var(--fh-muted));
-  border-color: transparent;
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-}
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card .widget-settings-trigger {
+
+/* Only opt-in controls share interactive material. Preserve alert colors,
+   disabled states and the preview's own non-interactive boundary. */
+:is([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) [data-fh-card-control] {
   background: var(--fh-card-rest);
   border-color: var(--fh-card-line);
+  color: var(--fh-text);
   box-shadow: none;
-  color: var(--fh-text);
 }
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card .widget-row {
-  border-color: var(--fh-card-line);
-}
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card :is(.widget-row, .widget-settings-trigger, .widget-sort):not(:disabled):hover {
-  background: var(--fh-card-hover);
-  color: var(--fh-text);
-}
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card .widget-row:not(:disabled):hover {
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 1px var(--fh-card-line);
-  border-color: transparent;
-}
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card :is(.widget-sort[aria-pressed=true], .widget-settings-trigger[aria-expanded=true]) {
-  color: var(--fh-text);
-  background: var(--fh-card-hover);
-  box-shadow: inset 0 0 0 1px var(--fh-card-line);
-}
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card :is(.widget-row, .widget-settings-trigger, .widget-sort):not(:disabled):active,
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card .widget-sort[aria-pressed=true]:hover {
-  background: var(--fh-card-pressed);
-}
-:where([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) .widget--card :is(.widget-row, .widget-settings-trigger, .widget-sort):focus-visible {
-  outline: 2px solid var(--fh-accent);
-  outline-offset: -2px;
+:is([data-fh-glass-card], [data-fh-glass-editor] .fh-widget-preview-card) {
+  :is([data-fh-card-control], .fh-widget-card .fh-list-action--row):enabled:hover {
+    background: var(--fh-card-hover);
+    color: var(--fh-text);
+  }
+  :is([data-fh-card-control], .fh-widget-card .fh-list-action--row):is([aria-pressed=true], [aria-expanded=true]),
+  [data-fh-card-control] input:checked + span {
+    background: var(--fh-card-pressed);
+    color: var(--fh-text);
+    box-shadow: inset 0 0 0 1px var(--fh-card-line);
+  }
+  :is([data-fh-card-control], .fh-widget-card .fh-list-action--row):enabled:active { background: var(--fh-card-pressed); }
+  :is([data-fh-card-control], .fh-widget-card .fh-list-action--row):focus-visible {
+    outline: 2px solid var(--fh-accent);
+    outline-offset: -2px;
+  }
 }

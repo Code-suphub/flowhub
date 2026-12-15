@@ -29,7 +29,7 @@ function PluginCard({manifest, metadata, actions, source, compact, navigation, o
     <div className="market-plugin-identity">
       <PluginIcon manifest={manifest}/>
       <div className="min-w-0">
-        <h2><button tabIndex={navigation.tabIndex===-1?-1:undefined} type="button" className="market-name-button" onClick={onDetails} aria-label={`查看${manifest.name}详情`}>{manifest.name}<ChevronRightIcon aria-hidden="true"/></button></h2>
+        <h2><Button variant="ghost" size="xs" tabIndex={navigation.tabIndex===-1?-1:undefined} type="button" className="market-name-button" onClick={onDetails} aria-label={`查看${manifest.name}详情`}>{manifest.name}<ChevronRightIcon aria-hidden="true"/></Button></h2>
         <div className="market-catalog-version">{metadata}</div>
       </div>
     </div>
