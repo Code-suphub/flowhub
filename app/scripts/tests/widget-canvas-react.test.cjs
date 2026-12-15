@@ -130,10 +130,24 @@ test('empty canvas explains how to add a component and opens the editor', async 
   assert.match(css, /\.canvas-editor-dialog #widgetForm\s*\{[^}]*overflow-y:\s*auto/);
 });
 
+test('any plugin can opt into folding and host previews independently of its id', async t => {
+  const s = setup(t, {sources: [{...source, widget: {...source.widget,
+    presentation: {preview: 'host', foldViews: ['']}}}]});
+  await ready(s);
+  const fold = s.w.document.querySelector('[data-foldable] .fh-widget-tools button');
+  assert.equal(fold.getAttribute('aria-expanded'), 'true');
+  fold.click();
+  await wait(() => fold.getAttribute('aria-expanded') === 'false');
+  fold.click();
+  await wait(() => fold.getAttribute('aria-expanded') === 'true');
+  await edit(s);
+  assert.ok(s.w.document.querySelector('.draft-card[inert] iframe'));
+});
+
 test('machine settings use a wide frame and only resize the saved card on explicit request', async t => {
   const existing = layout();
   Object.assign(existing.boards[0].cards[0], { plugin: 'machines', width: 220, height: 130 });
-  const machines = { ...source, id: 'machines', widget: { ...source.widget, interactive: false, minWidth: 220, minHeight: 130 } };
+  const machines = { ...source, id: 'machines', widget: { ...source.widget, interactive: false, minWidth: 220, minHeight: 130, presentation: { preview: "embedded", standardSize: [240,218], foldViews: ["widget",""] } } };
   const s = setup(t, { layout: existing, sources: [machines] });
   await ready(s);
   const frame = await edit(s);
@@ -162,7 +176,7 @@ test('machine settings use a wide frame and only resize the saved card on explic
 test('editor drafts only reach the inert preview, which cannot run container actions', async t => {
   const saved = layout();
   saved.boards[0].cards[0].plugin = 'docker';
-  const s = setup(t, { layout: saved, sources: [{ ...source, id: 'docker' }] });
+  const s = setup(t, { layout: saved, sources: [{ ...source, id: 'docker', widget:{...source.widget,presentation:{preview:'host'}} }] });
   await ready(s);
   const editor = await edit(s);
   const preview = s.w.document.querySelector('.draft-card[inert] iframe');

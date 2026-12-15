@@ -61,6 +61,21 @@ html[data-theme] .fh-widget-card-head :is(h2, strong) {
   html[data-theme] .fh-widget-card-head :is(h2, strong) { font-size: var(--fh-size-body); }
 }
 
+/* Card header actions share metrics even in script-only widgets. */
+html[data-theme] .fh-widget-card-head button[data-fh-card-control] {
+  box-sizing: border-box;
+  min-width: var(--fh-toolbar-height);
+  height: var(--fh-toolbar-height);
+  min-height: var(--fh-toolbar-height);
+  padding-block: 0;
+  border-radius: var(--fh-control-radius);
+  font-size: var(--fh-size-caption);
+}
+html[data-theme] .fh-widget-card-head button[data-fh-card-control]:focus-visible {
+  outline: 2px solid var(--fh-focus-ring);
+  outline-offset: -2px;
+}
+
 /* Keep the native dialog as the focus boundary. Blur its backdrop, never the
    dialog itself, so fixed help bubbles retain viewport coordinates. */
 html[data-theme] .fh-panel,
@@ -104,32 +119,9 @@ html[data-theme] .fh-panel-close {
 }
 html[data-theme] .fh-panel-close:hover { background: var(--fh-card-hover); }
 html[data-theme] .fh-panel-close:focus-visible {
-  outline: 2px solid var(--fh-accent);
-  outline-offset: 1px;
-  box-shadow: none;
+  outline: none;
+  box-shadow: var(--fh-focus-inset);
 }
-/* Static editors use the DOM select adapter. The menu shares the React popup material. */
-.fh-widget-editor .fh-select-shell {position:relative;min-width:0}
-.fh-widget-editor .fh-select-trigger,.fh-widget-editor .fh-select-menu button {
-  width:100%;min-height:34px;padding:5px 10px;text-align:left;border-radius:9px;color:var(--fh-text)
-}
-.fh-widget-editor .fh-select-trigger {
-  display:flex;align-items:center;justify-content:space-between;
-  background:var(--fh-card-rest,var(--fh-surface-soft));border:1px solid var(--fh-border)
-}
-.fh-widget-editor .fh-select-trigger::after {
-  content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
-  transform:translateY(-2px) rotate(45deg)
-}
-.fh-widget-editor .fh-select-trigger[aria-expanded=true]::after {transform:translateY(2px) rotate(225deg)}
-.fh-widget-editor .fh-select-menu {
-  position:absolute;inset:auto 0 calc(100% + 4px);padding:4px;max-height:min(160px,60dvh);overflow:auto;
-  background:var(--fh-surface);border:1px solid var(--fh-border);border-radius:10px;z-index:2
-}
-.fh-widget-editor .fh-select-menu button {background:transparent;border:none}
-.fh-widget-editor .fh-select-menu button:hover {background:var(--fh-card-hover,var(--fh-surface-soft))}
-.fh-widget-editor .fh-select-menu button[aria-selected=true] {background:var(--fh-card-pressed,var(--fh-surface-soft));font-weight:600}
-
 html[data-theme] .fh-floating-surface {
   background: var(--fh-panel-fill);
   border: 1px solid var(--fh-panel-edge);

@@ -164,7 +164,7 @@ body:has(.fh-canvas-app[data-glass="true"]) .fh-widget-studio :is(.overview-opti
 .fh-widget-heading .fh-button svg { width: 12px; }
 .fh-widget-studio :is(.fh-widget-heading .fh-button, .canvas-editor-actions button:first-child) { background: transparent; box-shadow: none; }
 .fh-widget-studio :is(.fh-widget-heading .fh-button, .canvas-editor-actions button:first-child):hover { background: var(--fh-surface-soft); }
-.fh-widget-heading [aria-expanded=true] svg, .machine-tools [aria-expanded=true] svg { transform: rotate(180deg); }
+.fh-widget-heading [aria-expanded=true] svg, .fh-widget-tools [aria-expanded=true] svg { transform: rotate(180deg); }
 body:has(.fh-canvas-app) .fh-widget-studio #widgetForm {
   display: flex; flex-direction: column; gap: 0; overflow: hidden;
 }
@@ -209,11 +209,11 @@ body:has(.fh-canvas-app) .fh-widget-studio #widgetForm {
 .fh-widget-studio .canvas-editor-actions svg { width: 15px; height: 15px; flex: none; }
 .fh-widget-studio .canvas-editor-actions .fh-widget-save { background: var(--fh-accent); color: var(--fh-on-accent); border-color: transparent; }
 .fh-widget-studio .canvas-editor-actions [role="alert"] { color: var(--fh-danger); overflow: auto; max-height: 54px; }
-.canvas-card[data-machine] { container-type: size; color: var(--fh-text); border-radius: 19px; }
-.machine-tools { position: absolute; z-index: 2; right: 12px; top: 12px; display: flex; }
-.machine-tools .fh-button { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: inherit; }
-.machine-tools .fh-button:hover { background: var(--fh-surface-soft); }
-.machine-tools .fh-button svg { width: 14px; height: 14px; }
+.canvas-card[data-foldable] { container-type: size; color: var(--fh-text); border-radius: 19px; }
+.fh-widget-tools { position: absolute; z-index: 2; right: 12px; top: 12px; display: flex; }
+.fh-widget-tools .fh-button { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: inherit; }
+.fh-widget-tools .fh-button:hover { background: var(--fh-surface-soft); }
+.fh-widget-tools .fh-button svg { width: 14px; height: 14px; }
 .canvas-card[data-folded] { --fold-height: 46px; --fold-radius: 19px; clip-path: inset(0 0 calc(100% - var(--fold-height)) round var(--fold-radius)); }
 .canvas-card[data-folded="small"] { --fold-height: 26px; --fold-radius: 13px; }
 .canvas-card[data-folded] .resize-handle { display: none; }
@@ -233,8 +233,8 @@ body:has(.fh-canvas-app) .fh-widget-studio #widgetForm {
   box-shadow: none;
   isolation: isolate;
 }
-.canvas-card[data-machine] .widget-content { border-radius: 18px; }
-.canvas-card[data-machine] .resize-handle { border-radius: 0 0 18px; }
+.canvas-card[data-foldable] .widget-content { border-radius: 18px; }
+.canvas-card[data-foldable] .resize-handle { border-radius: 0 0 18px; }
 .fh-canvas-app[data-glass="true"] .canvas-card :is(.widget-hit, .local-overview-card) { background: transparent; }
 .fh-canvas-app[data-glass="true"] .local-overview-card {
   --fh-overview-panel: var(--fh-card-rest);
@@ -258,8 +258,8 @@ body:has(.fh-canvas-app) .fh-widget-studio #widgetForm {
   .fh-canvas-app[data-glass="true"] :is(.canvas-card, .canvas-toolbar) { background: var(--fh-surface); }
 }
 @container (max-height: 178px) or (max-width: 219px) {
-  .machine-tools { top: 3px; right: 6px; }
-  .machine-tools .fh-button { width: 20px; height: 20px; }
+  .fh-widget-tools { top: 3px; right: 6px; }
+  .fh-widget-tools .fh-button { width: 20px; height: 20px; }
 }
 @media (max-width: 440px) {
   .fh-widget-studio .canvas-editor-actions { padding: 10px; gap: 4px; flex-wrap: wrap; }

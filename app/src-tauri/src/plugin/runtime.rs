@@ -15,7 +15,21 @@ pub(crate) mod cli;
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) struct Manifest { schema:u32, id:String, name:String, version:String, ui:String, executable:String, permissions:Vec<String>, #[serde(default)] description:String, #[serde(default)] searchable:bool, #[serde(default,rename="statusSurface")] status_surface:bool, #[serde(default,skip_serializing_if="Option::is_none")] widget:Option<WidgetDefinition> }
 #[derive(Clone,Serialize,Deserialize)]
-pub(crate) struct WidgetDefinition { pub card:String, pub editor:String, pub detail:String, #[serde(default,rename="minWidth",skip_serializing_if="Option::is_none")] pub min_width:Option<u32>, #[serde(default,rename="minHeight",skip_serializing_if="Option::is_none")] pub min_height:Option<u32>, #[serde(default,skip_serializing_if="is_false")] pub interactive:bool }
+pub(crate) struct WidgetDefinition { pub card:String, pub editor:String, pub detail:String, #[serde(default,rename="minWidth",skip_serializing_if="Option::is_none")] pub min_width:Option<u32>, #[serde(default,rename="minHeight",skip_serializing_if="Option::is_none")] pub min_height:Option<u32>, #[serde(default,skip_serializing_if="is_false")] pub interactive:bool,
+    #[serde(default,skip_serializing_if="Option::is_none")] pub presentation:Option<WidgetPresentation>,
+}
+
+#[derive(Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub(crate) struct WidgetPresentation {
+    preview: PreviewOwner,
+    #[serde(default,skip_serializing_if="Option::is_none")] standard_size:Option<[u32;2]>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")] fold_views:Vec<String>,
+}
+#[derive(Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+enum PreviewOwner { Host, Embedded }
+
 fn is_false(value:&bool)->bool{!*value}
 #[derive(Clone,Serialize,Deserialize)]
 #[serde(tag="kind",rename_all="lowercase")]
@@ -43,7 +57,18 @@ fn package(directory:PathBuf)->Result<Installed,String> {
     if manifest.schema!=2 || !safe_id(&manifest.id) || !valid_permissions(&manifest.id,&manifest.permissions) { return Err("不支持的插件协议或权限".into()); }
     semver::Version::parse(&manifest.version).map_err(|e|e.to_string())?;
     inside(&directory,&manifest.ui)?; inside(&directory,&manifest.executable)?;
-    if let Some(widget)=&manifest.widget {let ui=inside(&directory,&manifest.ui)?;let root=ui.parent().ok_or("缺少插件页面目录")?;for page in [&widget.card,&widget.editor,&widget.detail]{if !page.ends_with(".html"){return Err("组件入口必须为 HTML 页面".into());}inside(root,page)?;}}
+    if let Some(widget)=&manifest.widget {
+        if let Some(presentation)=&widget.presentation {
+            if let Some([width,height])=presentation.standard_size {
+                if !(160..=1600).contains(&width) || !(120..=1200).contains(&height) {
+                    return Err("组件标准尺寸超出允许范围".into());
+                }
+            }
+            if presentation.fold_views.len()>32 || presentation.fold_views.iter().any(|view|view.len()>64) {
+                return Err("组件折叠视图配置过长".into());
+            }
+        }
+        let ui=inside(&directory,&manifest.ui)?;let root=ui.parent().ok_or("缺少插件页面目录")?;for page in [&widget.card,&widget.editor,&widget.detail]{if !page.ends_with(".html"){return Err("组件入口必须为 HTML 页面".into());}inside(root,page)?;}}
     Ok(Installed{manifest,directory,enabled:true,last_loaded_at:None,origin:Some(InstallOrigin::Directory)})
 }
 impl Runtime {
@@ -488,6 +513,15 @@ mod tests {
         manifest["widget"]=json!({"card":"index.html","editor":"index.html","detail":"index.html"});
         std::fs::write(&manifest_path,manifest.to_string()).unwrap();
         assert_eq!(rt.widget("test-plugin").unwrap().detail,"index.html");
+        let style=json!({"preview":"host","standardSize":[240,218],"foldViews":["compact"]});
+        manifest["widget"]["presentation"]=style.clone();
+        std::fs::write(&manifest_path,manifest.to_string()).unwrap();
+        assert_eq!(json!(rt.widget("test-plugin").unwrap())["presentation"],style);
+        manifest["widget"]["presentation"]["standardSize"]=json!([90000,1]);
+        std::fs::write(&manifest_path,manifest.to_string()).unwrap();
+        assert!(rt.widget("test-plugin").is_err());
+        manifest["widget"]["presentation"]=style;
+        std::fs::write(&manifest_path,manifest.to_string()).unwrap();
         assert!(rt.status_plugins().is_empty());
         assert_eq!(rt.widget_plugins(),vec![("test-plugin".to_string(),"Test".to_string())]);
         rt.update(|list|list[0].enabled=false).unwrap();

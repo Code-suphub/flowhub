@@ -18,10 +18,19 @@ macOS 完整画布移动时在主线程读取 AppKit 窗口左上角，保存为
   "widget": {
     "card": "widget-card.html",
     "editor": "widget-editor.html",
-    "detail": "widget-detail.html"
+    "detail": "widget-detail.html",
+    "presentation": {
+      "preview": "embedded",
+      "standardSize": [240, 218],
+      "foldViews": ["", "machine"]
+    }
   }
 }
 ```
+
+`widget.presentation` 可选。省略时使用基础编辑器，不显示折叠工具。声明后，`preview` 选择插件自行绘制预览（`embedded`）或宿主提供只读预览区（`host`）。预览不赋予接口权限，允许读取的数据仍由宿主单独限制。
+
+`standardSize` 以像素声明标准宽高，新建或更换组件时使用。编辑已有组件仅在保存时显式请求 `useStandardSize: true` 才应用。`foldViews` 列出允许在卡片上折叠的 `config.view`，空字符串代表未指定视图。未声明的视图仍可通过右键编辑。
 
 入口路径相对于主 UI 页面的目录，必须指向包内 HTML，拒绝目录穿越和越界符号链接。组件列表发现所有已启用且声明 `widget` 的插件，不要求 `statusSurface`；后者只用于可选的状态缓存和菜单栏监控。添加时先选择插件，再加载该插件的配置页面。没有声明的旧插件保留已有布局并提示升级。新增文件随插件包发布；此次需升级一次宿主，以后修改机器卡片、指标配置或曲线只需发布机器插件。
 

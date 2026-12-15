@@ -38,7 +38,7 @@ export function WidgetSurface({ overviewVisible, source, card, kind, invoke, pre
       } : null,
       contextMenu: kind === 'card' ? (x, y) => latest.current.onContextMenu?.(x, y) : undefined,
       navigate: kind === 'card' ? (action, selection) => latest.current.onNavigate?.(action, selection) : null,
-      resize: kind === 'editor' && !current.onDraft && !['machines','resource-monitor'].includes(source.id) ? height => { node.style.height = `${height}px`; } : undefined,
+      resize: kind === 'editor' && !current.onDraft && !source.widget?.presentation ? height => { node.style.height = `${height}px`; } : undefined,
     });
     bridge.current = handle;
     const unsubscribe = activity?.subscribe(active => handle.setActive(active));

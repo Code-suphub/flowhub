@@ -2,7 +2,12 @@ export type Config = Record<string, unknown>;
 export type Card = { id: string; plugin: string; title?: string; config?: Config; view?: string; row?: unknown; metrics?: unknown; size?: 'small' | 'medium' | 'large'; width?: number; height?: number; x?: number; y?: number; break_before?: boolean };
 export type Board = { id: string; title: string; cards: Card[] };
 export type Layout = { boards: Board[]; active: string; pinned: boolean; viewOnly?: boolean; layoutLocked?: boolean; glass?: boolean; glassTransparency?: number };
-export type Source = { id: string; title: string; snapshot?: unknown; lastLoadedAt?: unknown; builtin?: 'local-overview'; widget?: { card: string; editor: string; detail?: string; interactive?: boolean; minWidth?: number; minHeight?: number } };
+export type WidgetPresentation = {
+  preview: 'host' | 'embedded';
+  standardSize?: [number, number];
+  foldViews?: string[];
+};
+export type Source = { id: string; title: string; snapshot?: unknown; lastLoadedAt?: unknown; builtin?: 'local-overview'; widget?: { card: string; editor: string; detail?: string; interactive?: boolean; presentation?: WidgetPresentation; minWidth?: number; minHeight?: number } };
 export type Point = { x: number; y: number };
 export type Position = Point & { id: string; w: number; h: number };
 export type FrameContext = { editorPreview?: boolean; overviewVisible?: boolean; config: Config; title: string; snapshot?: unknown; preview: boolean; canSaveConfig?: boolean; cardSize?: { width: number; height: number } };

@@ -11,6 +11,11 @@ html:root[data-theme] {
   --fh-size-section: 15px;
   --fh-size-title: 17px;
   --fh-size-display: 20px;
+  --fh-toolbar-height: 32px;
+  --fh-field-height: 36px;
+  --fh-control-radius: 9px;
+  --fh-header-height: 56px;
+  --fh-focus-inset: inset 0 0 0 2px var(--fh-focus-ring);
   --fh-silver: #f4f7fa;
   --fh-smoke: #191a20;
   --fh-canvas: #1a191d;
@@ -103,6 +108,13 @@ html:root[data-theme="light"] {
 :root[data-widget-studio], :root[data-fh-glass-editor],
 :root:has(.fh-canvas-app[data-glass="true"]) .fh-widget-studio {
   --fh-preview-material: color-mix(in srgb, var(--fh-glass-pane), transparent var(--fh-card-transparency, 30%));
+}
+
+@media (pointer: coarse) {
+  html:root[data-theme] {
+    --fh-toolbar-height: 44px;
+    --fh-field-height: 44px;
+  }
 }
 
 /* Native canvas portals and embedded plugin documents live in different roots. */
