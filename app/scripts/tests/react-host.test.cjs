@@ -444,12 +444,13 @@ test('discovery cards offer direct multi-source updates, in-place plugin managem
   assert.ok(ui.button('管理插件',dialog));
 });
 test('initial source scan uses cached timestamp while manual check forces refresh',async t=>{
-  const yesterday=Date.now()-20*60*60*1000;
+  const yesterday=new Date();
+  yesterday.setDate(yesterday.getDate()-1);
   const mock=backend({
     scanSource:({id,force})=>({
       plugins:[{manifest,source:id,token:`${id}:${force?'fresh':'cached'}`}],
       warnings:[],
-      checkedAt:force?Date.now():yesterday,
+      checkedAt:force?Date.now():yesterday.getTime(),
     }),
   });
   const ui=setup(t,mock.invoke);await ready(ui);

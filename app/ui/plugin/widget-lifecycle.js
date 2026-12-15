@@ -4,6 +4,13 @@
   const fragment = new URLSearchParams(location.hash.slice(1));
   const token = fragment.get('flowhubWidgetToken');
   if (parent === window) return;
+  // Only call after checking the parent and, for widgets, the bound token.
+  function syncTransparency({enabled, transparency}) {
+    const style = document.documentElement.style;
+    if (enabled && Number.isInteger(transparency) && transparency >= 0 && transparency <= 90)
+      style.setProperty('--fh-card-transparency', transparency + '%');
+    else style?.removeProperty('--fh-card-transparency');
+  }
   if (!token) {
     // Workspace frames get only the host's presentation flag. Never opt
     // them into the canvas lifecycle or replace an in-progress settings form.
@@ -11,6 +18,7 @@
       window.addEventListener('message', event => {
         if (event.source !== parent || event.data?.type !== 'flowhub:panel-glass' ||
             typeof event.data.enabled !== 'boolean') return;
+        syncTransparency(event.data);
         document.documentElement.toggleAttribute('data-fh-glass-panel', event.data.enabled);
       });
     }
@@ -42,13 +50,8 @@
       if (event.source !== parent || message?.token !== token ||
           message.type !== 'flowhub:widget-glass' || typeof message.enabled !== 'boolean') return;
       root.toggleAttribute('data-fh-glass-' + surface, message.enabled);
-      if (editor) {
-        cardStyle(message.enabled);
-        const percent = message.transparency;
-        if (message.enabled && Number.isInteger(percent) && percent >= 0 && percent <= 90)
-          root.style.setProperty('--fh-card-transparency', percent + '%');
-        else root.style.removeProperty('--fh-card-transparency');
-      }
+      syncTransparency(message);
+      if (editor) cardStyle(message.enabled);
     });
     return;
   }
@@ -103,6 +106,7 @@
     const message = event.data;
     if (event.source !== parent || message?.token !== token) return;
     if (message.type === 'flowhub:widget-glass' && typeof message.enabled === 'boolean') {
+      syncTransparency(message);
       if (message.enabled) document.documentElement.dataset.fhGlassCard = 'true';
       else delete document.documentElement.dataset.fhGlassCard;
       cardStyle(message.enabled);

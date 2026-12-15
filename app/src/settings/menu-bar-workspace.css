@@ -12,9 +12,7 @@
 .settings-menubar-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-height:32px; }
 .settings-menu-native-actions { display:flex; flex-wrap:wrap; gap:4px; margin-inline-start:auto; }
 .settings-menu-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; margin-top:10px; }
-.settings-menu-toolbar .fh-tabs { width:auto; flex:0 1 auto; margin:0; padding:3px; border:0; border-radius:7px; background:var(--fh-surface-soft); }
-.settings-menu-toolbar .fh-tabs [role=tab] { min-height:30px; padding-inline:9px; border-radius:5px; }
-.settings-menu-toolbar .fh-tabs [aria-selected="true"] { border-color:var(--fh-border); background:var(--fh-surface-raised); color:var(--fh-text); box-shadow:none; }
+.settings-menu-toolbar .fh-tabs { width:auto; flex:0 1 auto; margin:0; }
 .settings-menu-toolbar > span,.settings-menu-status,.settings-menu-copy small,.settings-menu-permission small,.settings-menu-demo small { color:var(--fh-muted); font-size:var(--fh-size-caption); }
 .settings-menu-status { margin:8px 0 0; }
 .settings-menu-items { margin-top:4px; }

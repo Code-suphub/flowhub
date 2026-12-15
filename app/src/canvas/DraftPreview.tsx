@@ -4,8 +4,8 @@ import { host, surfaceUrl, type Card, type Config, type FrameHandle, type Invoke
 
 // Render the installed card at its actual layout width, including its media queries.
 // Draft frames have no navigation, configuration or container control capabilities.
-function PluginPreview({ source, config, title, invoke, preview, glass }: {
-  source: Source; config: Config; title: string; invoke?: Invoke; preview: string | null; glass: boolean;
+function PluginPreview({ source, config, title, invoke, preview, glass, transparency }: {
+  source: Source; config: Config; title: string; invoke?: Invoke; preview: string | null; glass: boolean; transparency: number;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const bridge = useRef<FrameHandle | null>(null);
@@ -24,15 +24,15 @@ function PluginPreview({ source, config, title, invoke, preview, glass }: {
     bridge.current = handle;
     return () => { bridge.current = null; handle.dispose(); };
   }, [source, invoke, preview]);
-  useLayoutEffect(() => { bridge.current?.setGlass(glass); }, [source, invoke, preview, glass]);
+  useLayoutEffect(() => { bridge.current?.setGlass(glass, transparency); }, [source, invoke, preview, glass, transparency]);
   useLayoutEffect(() => {
     bridge.current?.updateContext({ config, title, preview: !invoke, snapshot: source.snapshot, editorPreview: true });
   }, [config, title, source, invoke, preview]);
   return <iframe ref={frame} title="组件预览" tabIndex={-1} sandbox="allow-scripts" />;
 }
 
-export function DraftPreview({ source, card, config, title, invoke, preview, glass }: {
-  source: Source; card?: Card; config: Config; title: string; invoke?: Invoke; preview: string | null; glass: boolean;
+export function DraftPreview({ source, card, config, title, invoke, preview, glass, transparency }: {
+  source: Source; card?: Card; config: Config; title: string; invoke?: Invoke; preview: string | null; glass: boolean; transparency: number;
 }) {
   const pane = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -51,7 +51,7 @@ export function DraftPreview({ source, card, config, title, invoke, preview, gla
     <div ref={pane} className="draft-space">
       <div className="draft-card fh-widget-preview-card" inert style={{width, height, transform: `translate(-50%, -50%) scale(${scale})`}}>
         {source.builtin ? <LocalOverview readOnly canvas={{boardId:'', cardId:'', title, config, waitForSave:async () => {}}} /> :
-          <PluginPreview source={source} config={config} title={title} invoke={invoke} preview={preview} glass={glass} />}
+          <PluginPreview source={source} config={config} title={title} invoke={invoke} preview={preview} glass={glass} transparency={transparency} />}
       </div>
     </div>
   </section>;

@@ -112,10 +112,6 @@ body:has(.fh-canvas-app) .fh-dialog {
 body:has(.fh-canvas-app) .fh-dialog:not(.fh-widget-studio) [data-slot="dialog-header"] {
   margin: -4px 0 14px; padding-bottom: 11px; border-bottom: 1px solid var(--fh-card-line);
 }
-body:has(.fh-canvas-app) .fh-dialog-close {
-  width: 28px; height: 28px; padding: 0; background: var(--fh-card-rest); border-radius: 50%; color: var(--fh-text);
-}
-body:has(.fh-canvas-app) .fh-dialog-close:hover { background: var(--fh-card-hover); }
 .canvas-board-dialog p { overflow-wrap: anywhere; margin: 0; }
 .canvas-board-dialog #nameForm { gap: 0; }
 .canvas-board-actions, .canvas-editor-dialog:not(.fh-widget-studio) .canvas-editor-actions {

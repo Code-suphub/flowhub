@@ -6,9 +6,9 @@ import { AppearancePicker } from '../shared/Appearance';
 import { invoke, nativeHost } from '../shared/native';
 import { canvasReturnUrl, previewDetailUrl, previewDirectory } from '../canvas/detail-navigation';
 
-type Material = { enabled: boolean };
+type Material = { enabled: boolean; transparency?: number };
 type Context = { plugin: string; url: string; context: Record<string, unknown>; revision?: number; contentRevision?: number; returnToOverview?: boolean; material?: Material };
-type FrameHandle = { dispose(): void; setGlass(enabled: boolean): void; updateContext(context: Record<string, unknown>): void };
+type FrameHandle = { dispose(): void; setGlass(enabled: boolean, transparency?: number): void; updateContext(context: Record<string, unknown>): void };
 interface FrameBridge { mount(frame: HTMLIFrameElement, options: { detail: true; url: string; context: Record<string, unknown>; rpc: ((params: unknown) => Promise<unknown>) | null; closeDetail?: () => void; navigate?: (action:string,selection?:Record<string,unknown>)=>void }): FrameHandle }
 
 export function PluginDetail() {
@@ -25,7 +25,7 @@ export function PluginDetail() {
   const materialRevision = useRef(0);
   const currentBridge = useRef<FrameHandle | undefined>(undefined);
   const glass = backdrop && material.enabled;
-  const glassActive = useRef(false);
+  const glassActive = useRef<Material>({enabled:false});
   useEffect(() => {
     const root = document.documentElement;
     const reduced = window.matchMedia?.(solidMaterialQuery);
@@ -48,9 +48,9 @@ export function PluginDetail() {
     };
   }, [studio]);
   useEffect(() => {
-    glassActive.current = glass;
-    currentBridge.current?.setGlass?.(glass);
-  }, [glass]);
+    glassActive.current = {enabled:glass,transparency:material.transparency};
+    currentBridge.current?.setGlass?.(glass, material.transparency);
+  }, [glass, material.transparency]);
   const back = canvasReturnUrl(new URLSearchParams(location.search).get('returnTo'), location.href);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
@@ -111,7 +111,7 @@ export function PluginDetail() {
             }:undefined,
             closeDetail:available?()=>void leave(true):undefined });
           currentBridge.current = bridge;
-          bridge.setGlass?.(glassActive.current);
+          bridge.setGlass?.(glassActive.current.enabled, glassActive.current.transparency);
           mountedKey = key;
           timer = window.setTimeout(() => {
             if (active && !ready) { noticeKind.current = 'load'; setFailureAction('load'); setLoading(false); setNotice('插件详情未就绪，请重试或返回。'); }

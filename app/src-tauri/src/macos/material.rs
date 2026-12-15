@@ -13,20 +13,20 @@ pub(crate) fn set_transparency(value: u8) {
     super::item_submenu::refresh_material();
 }
 
-fn sync_preference(window: &WebviewWindow, enabled: bool) {
+fn sync_preference(window: &WebviewWindow, enabled: bool, transparency: u8) {
     let _ = window.eval(format!(
-        "document.documentElement.toggleAttribute('data-fh-glass-window',{enabled});"
+        "document.documentElement.dataset.fhTransparency='{transparency}';document.documentElement.style.setProperty('--fh-card-transparency','{transparency}%');document.documentElement.toggleAttribute('data-fh-glass-window',{enabled});"
     ));
 }
 
 pub(crate) fn preference_changed(app: &tauri::AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let (enabled, _) = crate::plugin::canvas::glass_preference(&handle);
+        let (enabled, transparency) = crate::plugin::canvas::glass_preference(&handle);
         super::item_submenu::refresh_material();
         for (label, window) in handle.webview_windows() {
             if shared_radius(&label).is_some() {
-                sync_preference(&window, enabled);
+                sync_preference(&window, enabled, transparency);
             }
         }
     });
@@ -103,8 +103,8 @@ pub(crate) fn page_ready(window: &WebviewWindow) {
     };
     if let Err(error) = &result { eprintln!("[flowhub-tauri] 原生窗口材质：{error}"); }
     if result.is_ok() && shared_radius(window.label()).is_some() {
-        let (enabled, _) = crate::plugin::canvas::glass_preference(window.app_handle());
-        sync_preference(window, enabled);
+        let (enabled, transparency) = crate::plugin::canvas::glass_preference(window.app_handle());
+        sync_preference(window, enabled, transparency);
     }
     // Only expose translucent CSS after the native layer has been installed.
     // Other platforms and failed native effects retain solid, readable panes.

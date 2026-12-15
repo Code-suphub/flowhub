@@ -87,7 +87,7 @@ html[data-theme] dialog.fh-dialog-shell {
 html[data-theme] .fh-panel:not(.fh-panel--drawer),
 html[data-theme] dialog.fh-dialog-shell {
   border: 1px solid var(--fh-panel-edge);
-  border-radius: 16px;
+  border-radius: var(--fh-panel-radius);
 }
 html[data-theme] .fh-panel-mask,
 html[data-theme] dialog.fh-dialog-shell::backdrop {
@@ -100,28 +100,6 @@ html[data-theme] .fh-dialog-shell__content > :is(header, footer) {
   border-color: var(--fh-card-line);
 }
 html[data-theme] .fh-dialog-shell__content > header { align-items: center; }
-html[data-theme] .fh-panel-close {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
-  background: var(--fh-card-rest);
-  color: var(--fh-text);
-  border: 0;
-  border-radius: 50%;
-  padding: 0;
-  font: 500 18px/1 var(--fh-font);
-}
-@media (pointer: coarse) {
-  html[data-theme] .fh-panel-close { width: 40px; height: 40px; }
-}
-html[data-theme] .fh-panel-close:hover { background: var(--fh-card-hover); }
-html[data-theme] .fh-panel-close:focus-visible {
-  outline: none;
-  box-shadow: var(--fh-focus-inset);
-}
 html[data-theme] .fh-floating-surface {
   background: var(--fh-panel-fill);
   border: 1px solid var(--fh-panel-edge);

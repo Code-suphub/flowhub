@@ -53,10 +53,12 @@ function PluginFrameContent({ module, onManage }: PluginFrameProps) {
     const reduced = window.matchMedia?.(solidMaterialQuery);
     const sync = () => {
       const enabled = root.dataset.nativeGlass === 'true' && root.hasAttribute('data-fh-glass-window') && !reduced?.matches;
-      node.contentWindow?.postMessage({type: 'flowhub:panel-glass', enabled}, '*');
+      const percent = Number(root.dataset.fhTransparency);
+      const transparency = enabled && Number.isInteger(percent) && percent >= 0 && percent <= 90 ? percent : undefined;
+      node.contentWindow?.postMessage({type: 'flowhub:panel-glass', enabled, transparency}, '*');
     };
     const observer = new window.MutationObserver(sync);
-    observer.observe(root, {attributes: true, attributeFilter: ['data-native-glass', 'data-fh-glass-window']});
+    observer.observe(root, {attributes: true, attributeFilter: ['data-native-glass', 'data-fh-glass-window', 'data-fh-transparency']});
     node.addEventListener('load', sync);
     reduced?.addEventListener?.('change', sync);
     return () => {

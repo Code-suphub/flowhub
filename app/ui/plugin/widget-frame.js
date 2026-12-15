@@ -4,7 +4,7 @@
     let disposed=false,sequence=0,glass=false,transparency,ready=false;const pending=new Map();
     const token=crypto.randomUUID(),target=new URL(url,location.href);target.hash=new URLSearchParams({flowhubWidgetToken:token,...(persistent?{flowhubWidgetLifecycle:'1',flowhubWidgetActive:active?'1':'0'}:detail?{flowhubWidgetDetail:'1'}:editor?{flowhubWidgetEditor:'1'}:{})});
     const send=data=>frame.contentWindow?.postMessage({...data,token},'*');
-    const material=()=>send({type:'flowhub:widget-glass',enabled:glass,...(editor?{transparency}:{})});
+    const material=()=>send({type:'flowhub:widget-glass',enabled:glass,...(transparency===undefined?{}:{transparency})});
     const initialize=()=>{if(persistent)send({type:'flowhub:widget-lifecycle',active});if(active)send({type:'flowhub:widget-init',context});};
     const receive=async event=>{
       if(disposed||!frame.isConnected||event.source!==frame.contentWindow)return;
@@ -37,7 +37,7 @@
     window.addEventListener('message',receive);frame.setAttribute('sandbox','allow-scripts');frame.src=target.href;
     return {
       setGlass(enabled,percent){
-        const next=editor && enabled && Number.isInteger(percent) && percent>=0 && percent<=90 ? percent : undefined;
+        const next=enabled && Number.isInteger(percent) && percent>=0 && percent<=90 ? percent : undefined;
         if(disposed||(!persistent&&!detail&&!editor)||(enabled===glass&&next===transparency))return;
         glass=enabled;
         transparency=next;

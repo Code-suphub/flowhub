@@ -28,17 +28,18 @@ test('card context menu maps iframe coordinates and rejects stale or out-of-boun
   }
 });
 test('only a parent boolean can change embedded plugin glass without a widget lifecycle',()=>{
-  const parent={}, flags=new Set(), listeners=[];
+  const parent={}, flags=new Set(), listeners=[], style=new Map();
   const window={addEventListener:(name,cb)=>{if(name==='message')listeners.push(cb);}};
-  const document={documentElement:{toggleAttribute:(key,on)=>on?flags.add(key):flags.delete(key)}};
+  const document={documentElement:{style:{setProperty:(k,v)=>style.set(k,v),removeProperty:k=>style.delete(k)},toggleAttribute:(key,on)=>on?flags.add(key):flags.delete(key)}};
   const source=fs.readFileSync(require('node:path').join(__dirname,'../../ui/plugin/widget-lifecycle.js'),'utf8');
   const run=search=>vm.runInNewContext(source,{window,parent,document,URLSearchParams,location:{hash:'',search}});
   run('');assert.equal(listeners.length,0);
   run('?embedded=1');assert.equal(listeners.length,1);
-  const send=(enabled,source=parent)=>listeners[0]({source,data:{type:'flowhub:panel-glass',enabled}});
+  const send=(enabled,source=parent)=>listeners[0]({source,data:{type:'flowhub:panel-glass',enabled,transparency:55}});
   send(true,{});send('true');assert.equal(flags.size,0);
   send(true);assert.deepEqual([...flags],['data-fh-glass-panel']);
-  send(false);assert.equal(flags.size,0);
+  assert.equal(style.get('--fh-card-transparency'),'55%');
+  send(false);assert.equal(flags.size,0);assert.equal(style.size,0);
 });
 test('glass waits for a bound card, never reinitializes it or reaches unmarked frames',async()=>{
   for(const persistent of [true,false]){
@@ -203,15 +204,17 @@ test('only the bound canvas can apply and remove a persistent card’s glass pal
 });
 
 test('detail material only accepts the bound parent and token without managing timers',()=>{
-  const parent={},enabled=[];
+  const parent={},enabled=[],opacity=new Map();
   let receive;
   const window={setTimeout,addEventListener:(type,fn)=>{if(type==='message')receive=fn;}};
-  const document={documentElement:{toggleAttribute:(key,value)=>enabled.push([key,value])}};
+  const document={documentElement:{style:{setProperty:(k,v)=>opacity.set(k,v),removeProperty:k=>opacity.delete(k)},toggleAttribute:(key,value)=>enabled.push([key,value])}};
   vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../../ui/plugin/widget-lifecycle.js'),'utf8'),{
     window,document,parent,location:{hash:'#flowhubWidgetDetail=1&flowhubWidgetToken=demo'},URLSearchParams
   });
-  const toggle=(value,source=parent,token='demo')=>receive({source,data:{token,type:'flowhub:widget-glass',enabled:value}});
-  toggle(true,{});toggle(true,parent,'other');toggle('false');toggle(true);toggle(false);
+  const toggle=(value,source=parent,token='demo')=>receive({source,data:{token,type:'flowhub:widget-glass',enabled:value,transparency:75}});
+  toggle(true,{});toggle(true,parent,'other');toggle('false');assert.equal(opacity.size,0);
+  toggle(true);assert.equal(opacity.get('--fh-card-transparency'),'75%');
+  toggle(false);assert.equal(opacity.size,0);
   assert.deepEqual(enabled,[['data-fh-detail',true],['data-fh-glass-detail',true],['data-fh-glass-detail',false]]);
   assert.equal(window.setTimeout,setTimeout);
 });

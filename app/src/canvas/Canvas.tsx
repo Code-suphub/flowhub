@@ -93,7 +93,7 @@ function EditorDialog({ glass, transparency, overviewVisible, editor, sources, i
       </FieldGroup>
       <div className={split ? 'draft-studio' : 'contents'}>
         {split && source && <DraftPreview key={plugin} source={source} card={existing} config={draft} title={title.trim()}
-          glass={glass} invoke={invoke} preview={preview} />}
+          glass={glass} transparency={transparency} invoke={invoke} preview={preview} />}
         {source?.builtin && <OverviewOptions config={draft} change={setDraft} />}
         {source?.widget && <WidgetSurface key={'editor-' + plugin} kind="editor" glass={glass} transparency={transparency} overviewVisible={overviewVisible}
           source={source} card={existing} invoke={invoke} preview={preview} onDraft={split ? setDraft : undefined}
@@ -664,7 +664,7 @@ export function Canvas() {
           }}>
           {demo ? <div className="canvas-demo-card"><strong>{compactStatus(card, source).label}</strong><span>{compactStatus(card, source).metric}</span><span>只读演示</span></div> : source?.builtin === 'local-overview'
             ? <LocalOverview active={activity.active && framesReady} readOnly={viewOnly || viewOnlyBusy} canvas={{ boardId: board.id, cardId: card.id, title, config: card.config, waitForSave: () => saveTail.current }} />
-            : source?.widget ? framesReady ? <WidgetSurface source={source} card={card} kind="card" overviewVisible={overviewVisible} invoke={invoke} preview={preview} inactive={viewOnly} activity={activity} glass={glass}
+            : source?.widget ? framesReady ? <WidgetSurface source={source} card={card} kind="card" overviewVisible={overviewVisible} invoke={invoke} preview={preview} inactive={viewOnly} activity={activity} glass={glass} transparency={transparency}
             onContextMenu={(x, y) => {
               if (modalOpen() || layoutRef.current.active !== board.id) return;
               context(card, x, y);

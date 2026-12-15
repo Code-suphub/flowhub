@@ -12,6 +12,13 @@ html:root[data-theme] {
   --fh-size-title: 17px;
   --fh-size-display: 20px;
   --fh-toolbar-height: 32px;
+  --fh-tab-height: 34px;
+  --fh-panel-radius: 16px;
+  --fh-switch-width: 32px;
+  --fh-switch-height: 18px;
+  --fh-switch-knob: 14px;
+  --fh-switch-thumb: #fff;
+  --fh-switch-track: color-mix(in srgb, var(--fh-text) 32%, transparent);
   --fh-field-height: 36px;
   --fh-control-radius: 9px;
   --fh-header-height: 56px;
@@ -113,13 +120,14 @@ html:root[data-theme="light"] {
 @media (pointer: coarse) {
   html:root[data-theme] {
     --fh-toolbar-height: 44px;
+    --fh-tab-height: 44px;
     --fh-field-height: 44px;
   }
 }
 
 /* Native canvas portals and embedded plugin documents live in different roots. */
 [data-fh-glass-card], html:root:is([data-native-glass="true"][data-fh-glass-window], [data-fh-glass-panel], [data-fh-glass-card], [data-fh-glass-detail], [data-fh-glass-editor], :has(.fh-canvas-app[data-glass="true"])) {
-  --fh-panel-fill: color-mix(in srgb, var(--fh-glass-pane), transparent 28%);
+  --fh-panel-fill: color-mix(in srgb, var(--fh-glass-pane), transparent clamp(0%, var(--fh-card-transparency, 30%), 38%));
   --fh-panel-edge: var(--fh-glass-edge);
   --fh-panel-shadow: inset 0 1px var(--fh-glass-highlight), var(--fh-shadow-popover);
   --fh-panel-blur: blur(22px) saturate(125%);
@@ -205,4 +213,50 @@ html:root[data-theme] {
     --fh-window-edge: var(--fh-border);
     --fh-window-highlight: transparent;
   }
+}
+
+html[data-theme] .fh-dialog [data-fh-tabs] { --fh-tab-height:44px; --fh-tab-font:var(--fh-size-label); }
+/* Host and hosted plugins use the same horizontal navigation and dialog chrome. */
+html[data-theme] [data-fh-tabs] > [role=tab] {
+  box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center;
+  flex-shrink:0; gap:5px; height:var(--fh-tab-height); min-height:var(--fh-tab-height);
+  margin:0; padding:0 10px; white-space:nowrap; letter-spacing:normal; text-transform:none;
+  font:500 var(--fh-tab-font,var(--fh-size-body))/1.4 var(--fh-font); color:var(--fh-muted);
+  background:transparent; border:0; border-bottom:2px solid transparent;
+  border-radius:0; box-shadow:none; cursor:pointer;
+}
+html[data-theme] [data-fh-tabs] > [role=tab]:not(:disabled):hover { background:var(--fh-card-hover); color:var(--fh-text); }
+html[data-theme] [data-fh-tabs] > [role=tab][aria-selected=true] {
+  color:var(--fh-accent); border-bottom-color:currentColor; font-weight:600;
+}
+html[data-theme] [data-fh-tabs] > [role=tab]:focus-visible {
+  outline:2px solid var(--fh-focus-ring); outline-offset:-2px; box-shadow:none;
+}
+@media (max-width:480px) {
+  html[data-theme] [data-fh-tabs] > [role=tab] { padding-inline:6px; }
+}
+@media (forced-colors:active) {
+  html[data-theme] [data-fh-tabs] > [role=tab][aria-selected=true] { border-color:Highlight; }
+}
+html[data-theme] button.fh-panel-close {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  background: var(--fh-card-rest);
+  color: var(--fh-text);
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  font: 500 18px/1 var(--fh-font);
+}
+@media (pointer: coarse) {
+  html[data-theme] button.fh-panel-close { width: 40px; height: 40px; }
+}
+html[data-theme] button.fh-panel-close:hover { background: var(--fh-card-hover); }
+html[data-theme] button.fh-panel-close:focus-visible {
+  outline: none;
+  box-shadow: var(--fh-focus-inset);
 }

@@ -20,7 +20,7 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
 export type Tab = { id: string; label: string; help?: string };
 export function Tabs({ items, value, onChange, label }: { items: readonly Tab[]; value: string; onChange: (id: string) => void; label: string }) {
   return <ShadcnTabs value={value} onValueChange={next => onChange(String(next))} className="min-w-0 flex-1">
-    <TabsList activateOnFocus className="fh-tabs justify-start" aria-label={label}>
+    <TabsList activateOnFocus data-fh-tabs="" className="fh-tabs justify-start" aria-label={label}>
       {items.map(item => <Tooltip key={item.id} content={item.help}><TabsTrigger className="flex-none" value={item.id} id={`tab-${item.id}`} aria-controls={`panel-${item.id}`}>{item.label}</TabsTrigger></Tooltip>)}
     </TabsList>
   </ShadcnTabs>;
@@ -43,7 +43,7 @@ export function Dialog({ title, onClose, busy, children, notice, className, moda
     <DialogContent className={cn('fh-dialog gap-0', fixedHeight && 'fh-dialog-fixed', className)} showCloseButton={false} showBackdrop={modal} aria-busy={busy} initialFocus={initialFocus} finalFocus={false}>
       <DialogHeader className="mb-4 flex-row items-center justify-between gap-4">
         <DialogTitle>{title}</DialogTitle>
-        <DialogClose render={<Button variant="ghost" size="icon-sm" className="fh-dialog-close" disabled={busy} aria-label="关闭" />}>
+        <DialogClose render={<Button variant="ghost" size="icon-sm" className="fh-dialog-close fh-panel-close" disabled={busy} aria-label="关闭" />}>
           <XIcon aria-hidden="true" />
         </DialogClose>
       </DialogHeader>
