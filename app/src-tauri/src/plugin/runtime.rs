@@ -37,7 +37,24 @@ enum InstallOrigin { Directory, Market { #[serde(default,skip_serializing_if="Op
 #[derive(Clone,Serialize,Deserialize)]
 pub(crate) struct Installed { manifest:Manifest, directory:PathBuf, enabled:bool, #[serde(default,rename="lastLoadedAt",skip_serializing_if="Option::is_none")] last_loaded_at:Option<i64>, #[serde(default,skip_serializing_if="Option::is_none")] origin:Option<InstallOrigin> }
 pub(crate) struct Runtime { root:PathBuf, installed:Mutex<Vec<Installed>>, sessions:tokio::sync::Mutex<HashMap<String,Arc<Session>>>,sources:Mutex<Vec<sources::Source>>,candidates:Mutex<HashMap<String,sources::Candidate>>,source_cache:Mutex<HashMap<String,sources::CachedSource>>,package_lock:tokio::sync::Mutex<()>,mail:Arc<Mutex<Option<mail::Monitor>>> }
-struct Session { child:tokio::sync::Mutex<tokio::process::Child>, input:tokio::sync::Mutex<tokio::process::ChildStdin>, pending:Arc<Mutex<HashMap<u64,tokio::sync::oneshot::Sender<Result<Value,String>>>>>, sequence:AtomicU64 }
+type PendingCalls = Mutex<HashMap<u64, tokio::sync::oneshot::Sender<Result<Value, String>>>>;
+struct Session {
+    child: tokio::sync::Mutex<tokio::process::Child>,
+    input: tokio::sync::Mutex<Option<tokio::process::ChildStdin>>,
+    pending: Arc<PendingCalls>,
+    sequence: AtomicU64,
+}
+
+// An outer deadline (e.g. CLI verification) can cancel a call at any await.
+struct PendingCall<'a> {
+    calls: &'a PendingCalls,
+    id: u64,
+}
+impl Drop for PendingCall<'_> {
+    fn drop(&mut self) {
+        self.calls.lock().unwrap().remove(&self.id);
+    }
+}
 fn safe_id(id:&str)->bool { !id.is_empty() && id.len()<=80 && id.bytes().all(|c| c.is_ascii_alphanumeric() || c==b'-' || c==b'_') }
 fn mail_allowed(plugin:&Installed)->bool {
     plugin.enabled && plugin.manifest.id=="twofa" && plugin.manifest.permissions.iter().any(|p|p=="mail-read")
@@ -281,7 +298,15 @@ impl Runtime {
     async fn session(&self,id:&str)->Result<Arc<Session>,String> {
         let mut sessions=self.sessions.lock().await;
         if let Some(session)=sessions.get(id) {
-            if session.child.lock().await.try_wait().map_err(|e|e.to_string())?.is_none(){return Ok(session.clone());}
+            let mut child = session.child.lock().await;
+            if child.try_wait().map_err(|e| e.to_string())?.is_none() {
+                // A busy pipe is healthy. Only replace an abandoned stream,
+                // never replay a request whose delivery is uncertain.
+                if !session.input.try_lock().is_ok_and(|input| input.is_none()) {
+                    return Ok(session.clone());
+                }
+                child.start_kill().map_err(|e| e.to_string())?;
+            }
         }
         let p=self.get(id)?;let executable=inside(&p.directory,&p.manifest.executable)?;
         let data=self.root.join(id);
@@ -289,7 +314,7 @@ impl Runtime {
         let mut child=tokio::process::Command::new(executable).current_dir(&p.directory).env("FLOWHUB_PLUGIN_DATA",data)
             .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::inherit()).kill_on_drop(true).spawn().map_err(|e|format!("启动插件失败：{e}"))?;
         let input=child.stdin.take().ok_or("缺少插件输入")?;let output=child.stdout.take().ok_or("缺少插件输出")?;
-        let pending:Arc<Mutex<HashMap<u64,tokio::sync::oneshot::Sender<Result<Value,String>>>>>=Arc::new(Mutex::new(HashMap::new()));
+        let pending = Arc::new(PendingCalls::default());
         let requests=pending.clone();
         tauri::async_runtime::spawn(async move {
             let mut lines=tokio::io::BufReader::new(output).lines();
@@ -303,7 +328,7 @@ impl Runtime {
             }
             for (_,sender) in requests.lock().unwrap().drain(){let _=sender.send(Err("插件进程已退出，请重新加载".into()));}
         });
-        let session=Arc::new(Session{child:tokio::sync::Mutex::new(child),input:tokio::sync::Mutex::new(input),pending,sequence:AtomicU64::new(1)});
+        let session=Arc::new(Session{child:tokio::sync::Mutex::new(child),input:tokio::sync::Mutex::new(Some(input)),pending,sequence:AtomicU64::new(1)});
         sessions.insert(id.into(),session.clone());Ok(session)
     }
     pub(crate) fn asset(&self,id:&str,path:&str)->Result<(Vec<u8>,&'static str),String> {
@@ -333,15 +358,33 @@ fn widget_lifecycle_html(data:Vec<u8>)->Vec<u8> {
     html.insert_str(position,"<script src=\"/__flowhub_widget_lifecycle.js\"></script>");html.into_bytes()
 }
 impl Session {
-    async fn call(&self,method:String,params:Value)->Result<Value,String>{
-        let id=self.sequence.fetch_add(1,Ordering::Relaxed);let (tx,rx)=tokio::sync::oneshot::channel();
-        {let mut pending=self.pending.lock().unwrap();if pending.len()>=64{return Err("插件请求过多".into());}pending.insert(id,tx);}
-        let message=format!("{}\n",json!({"id":id,"method":method,"params":params}));
-        let write=self.input.lock().await.write_all(message.as_bytes()).await;
-        if let Err(error)=write{self.pending.lock().unwrap().remove(&id);return Err(error.to_string());}
-        let result=tokio::time::timeout(std::time::Duration::from_secs(120),rx).await;
-        self.pending.lock().unwrap().remove(&id);
-        result.map_err(|_|"插件请求超时".to_string())?.map_err(|_|"插件连接已关闭".to_string())?
+    async fn call(&self, method: String, params: Value) -> Result<Value, String> {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(120);
+        let id = self.sequence.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        {
+            let mut calls = self.pending.lock().unwrap();
+            if calls.len() >= 64 { return Err("插件请求过多".into()); }
+            calls.insert(id, tx);
+        }
+        let _pending = PendingCall { calls: &self.pending, id };
+        let message = format!("{}\n", json!({"id":id,"method":method,"params":params}));
+        // Queueing, writing and reading share a single deadline. Never append
+        // to a partial JSON line after a timed-out or cancelled write.
+        tokio::time::timeout_at(deadline, async {
+            {
+                let mut slot = self.input.lock().await;
+                // Tokio polls the inner future before the timer. Do not start
+                // a queued action if the lock became available too late.
+                if tokio::time::Instant::now() >= deadline {
+                    return Err("插件请求超时".into());
+                }
+                let mut pipe = slot.take().ok_or("插件连接已中断，请重试")?;
+                pipe.write_all(message.as_bytes()).await.map_err(|e| e.to_string())?;
+                *slot = Some(pipe);
+            }
+            rx.await.map_err(|_| "插件连接已关闭".to_string())?
+        }).await.map_err(|_| "插件请求超时".to_string())?
     }
 }
 pub(crate) fn asset_csp(id: &str) -> String {
@@ -390,6 +433,68 @@ mod tests {
         let runtime=Runtime::new(root.clone()).unwrap();runtime.update(|items|items.push(installed)).unwrap();
         (root,directory,runtime)
     }
+    #[tokio::test]
+    async fn rpc_stalled_write_expires_and_next_call_uses_a_clean_pipe() {
+        use std::time::Duration;
+        let (root, directory, rt) = reload_fixture("local", true);
+        let service = directory.join("service");
+        let original = std::fs::read(&service).unwrap();
+        std::fs::write(&service, "#!/bin/sh\nexec /bin/sleep 20\n").unwrap();
+        let session = rt.session("local").await.unwrap();
+        let writer = session.clone();
+        let task = tokio::spawn(async move {
+            writer.call("large".into(), json!({"body": "x".repeat(1024 * 1024)})).await
+        });
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while session.input.try_lock().is_ok() { tokio::task::yield_now().await; }
+        }).await.unwrap();
+        assert!(Arc::ptr_eq(&session, &rt.session("local").await.unwrap()));
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(121)).await;
+        tokio::task::yield_now().await;
+        tokio::time::resume();
+        let result = tokio::time::timeout(Duration::from_secs(2), task).await.unwrap().unwrap();
+        assert_eq!(result.unwrap_err(), "插件请求超时");
+        assert!(session.pending.lock().unwrap().is_empty());
+        assert!(session.input.try_lock().unwrap().is_none());
+        std::fs::write(service, original).unwrap();
+        let fresh = rt.session("local").await.unwrap();
+        assert!(!Arc::ptr_eq(&fresh, &session));
+        assert_eq!(fresh.call("health".into(), json!({})).await.unwrap()["protocol"], 2);
+        rt.stop("local").await;
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn rpc_queue_timeout_and_cancel_free_slots_without_closing_a_healthy_pipe() {
+        use std::time::Duration;
+        let (root, _, rt) = reload_fixture("local", true);
+        let session = rt.session("local").await.unwrap();
+        let input = session.input.lock().await;
+        tokio::time::pause();
+        let queued = session.call("queued".into(), json!({}));
+        let result = tokio::time::timeout(Duration::from_secs(121), queued).await.unwrap();
+        assert_eq!(result.unwrap_err(), "插件请求超时");
+        for _ in 0..65 {
+            let call = session.call("cancel".into(), json!({}));
+            assert!(tokio::time::timeout(Duration::from_millis(10), call).await.is_err());
+        }
+        tokio::time::resume();
+        assert!(session.pending.lock().unwrap().is_empty());
+        assert!(input.is_some());
+        drop(input);
+        // This fixture only responds to request 1. A missing reply after a
+        // complete write must not poison the next request's transport.
+        tokio::time::pause();
+        let call = session.call("no-reply".into(), json!({}));
+        assert_eq!(tokio::time::timeout(Duration::from_secs(121), call).await.unwrap().unwrap_err(), "插件请求超时");
+        tokio::time::resume();
+        assert!(session.pending.lock().unwrap().is_empty());
+        assert!(session.input.try_lock().unwrap().is_some());
+        rt.stop("local").await;
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     fn set_fixture_manifest(directory:&Path,change:impl FnOnce(&mut Value))->Value {
         let file=directory.join("flowhub-plugin.json");let mut manifest:Value=serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();change(&mut manifest);
         std::fs::write(file,manifest.to_string()).unwrap();json!(package(directory.to_owned()).unwrap().manifest)

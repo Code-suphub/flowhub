@@ -75,8 +75,39 @@ fn validate(config: &Config) -> Result<PathBuf, String> {
     Ok(root)
 }
 
+#[cfg(target_os = "macos")]
+fn launcher_focus_smoke() -> Result<(), Box<dyn std::error::Error>> {
+    let mut context = tauri::generate_context!();
+    context.config_mut().identifier = "cn.ac.camellia.flowhub.focus-smoke".into();
+    context.config_mut().app.windows.clear();
+    let mut app = tauri::Builder::default().build(context)?;
+    app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(15));
+        eprintln!("launcher focus smoke: main thread timed out");
+        std::process::exit(2);
+    });
+    app.run(|handle, event| {
+        if !matches!(event, tauri::RunEvent::Ready) { return; }
+        let window = WebviewWindowBuilder::new(handle, "main", WebviewUrl::External("about:blank".parse().unwrap()))
+            .incognito(true).visible(false).focused(false).build();
+        match window.map_err(|e| e.to_string()).and_then(|w| crate::macos::launcher_focus::smoke(&w)) {
+            Ok(()) => {
+                println!("PASS: native focus dispatcher reentry and stale-session cancellation");
+                handle.exit(0);
+            }
+            Err(error) => { eprintln!("{error}"); handle.exit(1); }
+        }
+    });
+    Ok(())
+}
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let file = std::env::args_os().nth(1).ok_or("需要测试配置文件路径")?;
+    #[cfg(target_os = "macos")]
+    if file == "--launcher-focus-smoke" {
+        return launcher_focus_smoke();
+    }
     #[cfg(target_os="macos")]
     if file=="--canvas-screen-smoke" {
         return crate::plugin::canvas::screen_smoke::run();

@@ -1220,18 +1220,18 @@ pub async fn load_clipboard_assets(
     .map_err(|error| error.to_string())?
 }
 
-fn touch_copied_record(connection: &rusqlite::Connection, id: i64, at: &str) -> rusqlite::Result<usize> {
+fn touch_copied_record(connection: &rusqlite::Connection, id: i64, at: &str, kind: &str, hash: &str) -> rusqlite::Result<usize> {
     connection.execute(
         "UPDATE clipboard_records SET
            last_seen_at = CASE WHEN julianday(?2) >= COALESCE(julianday(last_seen_at), 0)
              THEN ?2 ELSE last_seen_at END,
-           copy_count = copy_count + 1 WHERE id = ?1",
-        params![id, at],
+           copy_count = copy_count + 1 WHERE id = ?1 AND kind = ?3 AND hash = ?4",
+        params![id, at, kind, hash],
     )
 }
 
-fn record_copy_recency(app: &tauri::AppHandle, connection: &rusqlite::Connection, id: i64) {
-    match touch_copied_record(connection, id, &Utc::now().to_rfc3339()) {
+fn publish_copy_recency(app: &tauri::AppHandle, result: Result<usize, String>) {
+    match result {
         Ok(count) if count > 0 => {
             let _ = app.emit("flowhub:clipboard-updated", ());
         }
@@ -1255,7 +1255,9 @@ fn record_existing_text_copy(app: &tauri::AppHandle, hash: &str) {
         )
         .optional();
     if let Ok(Some(id)) = existing_id {
-        record_copy_recency(app, &connection, id);
+        let result = touch_copied_record(&connection, id, &Utc::now().to_rfc3339(), "text", hash);
+        drop(connection);
+        publish_copy_recency(app, result.map_err(|e| e.to_string()));
     }
 }
 
@@ -1383,13 +1385,28 @@ pub async fn activate_clipboard(app: tauri::AppHandle, id: i64) -> Result<Value,
         .map_err(|error| error.to_string())?
 }
 
-fn activate_clipboard_record(
-    app: &tauri::AppHandle,
+// Only owned data crosses the UI boundary. A StorageConnection holds a read
+// lease that save_config may need to acquire exclusively on the main thread.
+struct HistoryCopy {
+    storage_dir: std::path::PathBuf,
     id: i64,
-    request: PasteRequest,
-) -> Result<Value, String> {
-    let state = app.state::<AppState>();
-    let connection = database(&state)?;
+    kind: String,
+    hash: String,
+}
+
+impl HistoryCopy {
+    fn record(&self, state: &AppState) -> Result<usize, String> {
+        let connection = database(state)?;
+        if connection.storage_dir != self.storage_dir {
+            return Ok(0);
+        }
+        touch_copied_record(&connection, self.id, &Utc::now().to_rfc3339(), &self.kind, &self.hash)
+            .map_err(|e| e.to_string())
+    }
+}
+
+fn read_history_copy(state: &AppState, id: i64) -> Result<Option<(HistoryCopy, ClipboardPayload)>, String> {
+    let connection = database(state)?;
     let record = connection
         .query_row(
             "SELECT kind, hash, content, file_name, file_paths FROM clipboard_records WHERE id = ?",
@@ -1407,47 +1424,53 @@ fn activate_clipboard_record(
         .optional()
         .map_err(|error| error.to_string())?;
     let Some((kind, hash, content, file_name, file_paths)) = record else {
+        return Ok(None);
+    };
+    let copy = HistoryCopy { storage_dir: connection.storage_dir.clone(), id, kind, hash };
+    let payload = match copy.kind.as_str() {
+        "text" => ClipboardPayload::Text(content.unwrap_or_default()),
+        "file" => {
+            let files = parse_string_array(file_paths);
+            drop(connection);
+            let files: Vec<_> = files.into_iter().filter(|path| Path::new(path).exists()).collect();
+            ClipboardPayload::Files(files)
+        }
+        "image" => ClipboardPayload::Image(
+            fs::read(connection.storage_dir.join("images").join(file_name.unwrap_or_default()))
+                .map_err(|_| "图片文件不存在或已损坏".to_string())?,
+        ),
+        _ => return Err("未知剪贴板记录类型".into()),
+    };
+    Ok(Some((copy, payload)))
+}
+
+fn activate_clipboard_record(
+    app: &tauri::AppHandle,
+    id: i64,
+    request: PasteRequest,
+) -> Result<Value, String> {
+    let state = app.state::<AppState>();
+    let Some((copy, payload)) = read_history_copy(&state, id)? else {
         return Ok(json!({ "ok": false, "reason": "剪贴板记录不存在或已过期" }));
     };
-    app.state::<ClipboardRuntime>()
-        .suppress(signature(&kind, &hash));
-    let files = parse_string_array(file_paths)
-        .into_iter()
-        .filter(|path| Path::new(path).exists())
-        .collect::<Vec<_>>();
-    if kind == "file" && files.is_empty() {
+    if matches!(&payload, ClipboardPayload::Files(files) if files.is_empty()) {
         return Ok(json!({ "ok": false, "reason": "文件已不存在或无法访问" }));
     }
-    if !matches!(kind.as_str(), "text" | "file" | "image") {
-        return Ok(json!({ "ok": false, "reason": "未知剪贴板记录类型" }));
-    }
-    let image_bytes = if kind == "image" {
-        let file_name = file_name.unwrap_or_default();
-        Some(
-            fs::read(connection.storage_dir.join("images").join(file_name))
-                .map_err(|_| "图片文件不存在或已损坏".to_string())?,
-        )
-    } else {
-        None
-    };
-    let write_kind = kind.clone();
-    let write_content = content.unwrap_or_default();
+    app.state::<ClipboardRuntime>().suppress(signature(&copy.kind, &copy.hash));
     let revision = run_on_main_thread(app, move || {
         let context = ClipboardContext::new().map_err(|error| error.to_string())?;
-        match write_kind.as_str() {
-            "text" => context.set_text(write_content),
-            "file" => context.set_files(files),
-            "image" => {
-                let bytes = image_bytes.ok_or("图片文件不存在或已损坏")?;
+        match payload {
+            ClipboardPayload::Text(text) => context.set_text(text),
+            ClipboardPayload::Files(files) => context.set_files(files),
+            ClipboardPayload::Image(bytes) => {
                 let image = RustImageData::from_bytes(&bytes).map_err(|error| error.to_string())?;
                 context.set_image(image)
             }
-            _ => unreachable!("clipboard kind was validated before dispatch"),
         }
         .map(|_| clipboard_revision())
         .map_err(|error| error.to_string())
     })??;
-    record_copy_recency(app, &connection, id);
+    publish_copy_recency(app, copy.record(&state));
     let paste = send_paste(app, request, revision);
     Ok(match paste {
         Ok(()) => json!({ "ok": true, "pasted": true }),
@@ -2363,6 +2386,33 @@ mod record_tests {
     }
 
     #[test]
+    fn history_paste_releases_storage_before_waiting_for_main_thread() {
+        let f = fixture();
+        let id = insert_text(&f, "old", "mock", "2026-09-01T00:00:00Z");
+        let (ready, waiting) = mpsc::channel();
+        let (resume, ui) = mpsc::channel();
+        let state = f.state.clone();
+        let worker = thread::spawn(move || {
+            let (copy, payload) = read_history_copy(&state, id).unwrap().unwrap();
+            ready.send(()).unwrap();
+            ui.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert!(matches!(payload, ClipboardPayload::Text(s) if s == "mock"));
+            copy.record(&state).unwrap()
+        });
+        waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+        // Never block the test runner if this regresses to a lock cycle.
+        assert!(f.state.storage_access.try_write().is_ok());
+        crate::storage::switch_storage(&f.state, &f.root.join("new")).unwrap();
+        resume.send(()).unwrap();
+        assert_eq!(worker.join().unwrap(), 0, "do not update the migrated copy");
+        let (copy, _) = read_history_copy(&f.state, id).unwrap().unwrap();
+        assert_eq!(copy.record(&f.state).unwrap(), 1);
+        database(&f.state).unwrap().execute("UPDATE clipboard_records SET hash='new' WHERE id=?1", [id]).unwrap();
+        assert_eq!(copy.record(&f.state).unwrap(), 0, "same ID, different record");
+        assert!(f.state.storage_access.try_write().is_ok());
+    }
+
+    #[test]
     fn recopy_promotes_the_existing_record_below_pins_and_delayed_capture_cannot_demote_it() {
         let f = fixture();
         let original_at = "2026-09-01T00:00:00Z";
@@ -2374,7 +2424,7 @@ mod record_tests {
         write_text_record(&db, "reused text", "old", "2026-09-03T00:00:00Z").unwrap();
         assert_eq!(ids(&f.state), vec![pinned, old, recent]);
         // A suppressed history paste counts as a new copy without adding a row.
-        assert_eq!(touch_copied_record(&db, old, "2026-09-05T00:00:00Z").unwrap(), 1);
+        assert_eq!(touch_copied_record(&db, old, "2026-09-05T00:00:00Z", "text", "old").unwrap(), 1);
         write_text_record(&db, "reused text", "old", "2026-09-04T00:00:00Z").unwrap();
         let listed = search_clipboard_records(&f.state, "", "all", 20, 0).unwrap();
         assert_eq!(listed.len(), 3);
@@ -2385,8 +2435,8 @@ mod record_tests {
         assert_eq!(listed[1]["content"], json!("reused text"));
         assert_eq!(listed[1]["pinnedAt"], json!(""));
         let pin_time = listed[0]["pinnedAt"].clone();
-        touch_copied_record(&db, pinned, "2026-09-06T00:00:00Z").unwrap();
-        assert_eq!(touch_copied_record(&db, 9999, original_at).unwrap(), 0);
+        touch_copied_record(&db, pinned, "2026-09-06T00:00:00Z", "text", "pin").unwrap();
+        assert_eq!(touch_copied_record(&db, 9999, original_at, "text", "old").unwrap(), 0);
         let listed = search_clipboard_records(&f.state, "", "all", 20, 0).unwrap();
         assert_eq!(listed[0]["pinnedAt"], pin_time);
         assert_eq!(listed.len(), 3);
@@ -2403,7 +2453,8 @@ mod record_tests {
         let original_ids = ids(&f.state);
         let db = database(&f.state).unwrap();
         for id in &original_ids {
-            touch_copied_record(&db, *id, "2026-09-05T00:00:00Z").unwrap();
+            let (copy, _) = read_history_copy(&f.state, *id).unwrap().unwrap();
+            touch_copied_record(&db, *id, "2026-09-05T00:00:00Z", &copy.kind, &copy.hash).unwrap();
         }
         add_image(&f.state, b"fixture", &image_hash, "2026-09-03T00:00:00Z").unwrap();
         add_files(&f.state, &paths, &file_hash, "2026-09-04T00:00:00Z").unwrap();

@@ -18,6 +18,19 @@ pnpm run cli:ui help
 
 机器管理另要求预先准备 `machines/state.json`、关闭监控、共享配置文件位于测试目录内，连接只允许 `127.0.0.1` 密钥目标。不能直接复制用户真实 SSH 配置来运行验收。服务端校验与 CLI 的正式目录拒绝相互独立。
 
+## 启动器焦点与防死锁回归
+
+在 macOS 的 `app/` 目录下运行以下命令。第一条执行临时数据库并发测试，第二条使用本地测试进程验证插件排队、写入、等待响应和取消。后两条构建并运行隔离的原生焦点测试。
+
+```sh
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib history_paste_releases_storage
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib plugin::runtime::tests::rpc_
+pnpm run build:ui-test
+src-tauri/target/debug/flowhub-ui-test --launcher-focus-smoke
+```
+
+焦点测试用隐藏的 WKWebView 反复设置第一响应者，期间再次访问同一 WebView，并验证过期请求被取消。主线程超过 15 秒未完成即失败。该测试不抢键盘焦点，不验证真实快捷键和输入法。
+
 ## 桌面组件原生跨屏回归
 
 在 macOS 上连接两块扩展模式显示器，优先选用不同缩放比例。完成上面的测试构建后，在 `app/` 执行以下命令。
