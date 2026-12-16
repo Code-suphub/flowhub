@@ -309,11 +309,14 @@ fn open_on_main(app:&tauri::AppHandle,plugin:&str,source:Option<detail::ReturnTa
     let handle=app.clone();let sampled_window=w.clone();w.on_window_event(move|event|{
         let state=handle.state::<State>();
         match event {
-            tauri::WindowEvent::Moved(_)|tauri::WindowEvent::Resized(_)|tauri::WindowEvent::ScaleFactorChanged{..}=>{compact::record_window(&handle,&sampled_window);
+            tauri::WindowEvent::Moved(_)|tauri::WindowEvent::Resized(_)|tauri::WindowEvent::ScaleFactorChanged{..}=>{
+                let _recorded=compact::record_window(&handle,&sampled_window);
                 #[cfg(target_os="macos")]
-                capture_canvas_position(&sampled_window);
+                if _recorded {capture_canvas_position(&sampled_window);}
                 lifecycle::sample_epoch(&handle,&sampled_window,lifecycle_epoch);}
-            tauri::WindowEvent::Focused(_)=>{lifecycle::sample_epoch(&handle,&sampled_window,lifecycle_epoch);}
+            tauri::WindowEvent::Focused(focused)=>{
+                if *focused {state.compact.user_control();}
+                lifecycle::sample_epoch(&handle,&sampled_window,lifecycle_epoch);}
             tauri::WindowEvent::CloseRequested{..}=>{state.startup.cancel();crate::diagnostics::record_event(&handle,"canvas_close_requested",json!({}));let _=state.update(|layout|layout.desktop=false);}
             tauri::WindowEvent::Destroyed=>{crate::diagnostics::record_event(&handle,"canvas_window_destroyed",json!({}));if lifecycle::destroy(&handle,lifecycle_epoch){compact::window_destroyed(&handle);}}
             _=>{}

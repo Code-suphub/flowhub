@@ -20,7 +20,8 @@ struct Display { key:String, x:i32, y:i32, width:u32, height:u32, scale:f64 }
 #[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 struct Saved { #[serde(flatten)] presentation:Presentation, geometries:HashMap<String,Geometry>, displays:HashMap<String,String> }
-struct Inner { saved:Saved, generation:u64, transitioning:bool, window_geometry_restored:bool, window_session_started:bool, topology_token:Option<usize> }
+struct StartupDisplay { key:String, corrected:bool }
+struct Inner { saved:Saved, generation:u64, transitioning:bool, window_geometry_restored:bool, window_session_started:bool, topology_token:Option<usize>, startup_display:Option<StartupDisplay> }
 pub(super) struct Store { path:PathBuf, inner:Mutex<Inner> }
 fn mode(compact:bool)->&'static str {if compact {"compact"} else {"full"}}
 fn slot(display:&str,compact:bool)->String {format!("{}:{display}",mode(compact))}
@@ -35,7 +36,7 @@ impl Store {
         };
         if saved.presentation.favorites.len()>384 || saved.geometries.len()>128 || saved.geometries.values().any(|g| !g.scale.is_finite() || g.scale<=0. || !g.nx.is_finite() || !g.ny.is_finite() || g.width==0 || g.height==0) {return Err("紧凑入口配置无效".into());}
         let mut saved=saved;if !saved.presentation.enabled {saved.presentation.collapsed=false;}
-        Ok(Self{path,inner:Mutex::new(Inner{saved,generation:0,transitioning:false,window_geometry_restored:false,window_session_started:false,topology_token:None})})
+        Ok(Self{path,inner:Mutex::new(Inner{saved,generation:0,transitioning:false,window_geometry_restored:false,window_session_started:false,topology_token:None,startup_display:None})})
     }
     pub fn presentation(&self,layout:&super::Layout)->Presentation {
         let mut p=self.inner.lock().unwrap().saved.presentation.clone();
@@ -47,10 +48,15 @@ impl Store {
         let mut inner=self.inner.lock().unwrap();
         if !inner.window_session_started {
             inner.window_geometry_restored=!inner.saved.presentation.compact() && inner.saved.geometries.keys().any(|key|key.starts_with("full:"));
+            let compact=inner.saved.presentation.compact();
+            inner.startup_display=inner.saved.displays.get(mode(compact))
+                .filter(|id|inner.saved.geometries.contains_key(&slot(id,compact)))
+                .map(|id|StartupDisplay{key:id.clone(),corrected:false});
             inner.window_session_started=true;
         }
     }
-    fn end_window_session(&self) {let mut inner=self.inner.lock().unwrap();inner.window_session_started=false;inner.window_geometry_restored=false;}
+    fn end_window_session(&self) {let mut inner=self.inner.lock().unwrap();inner.window_session_started=false;inner.window_geometry_restored=false;inner.startup_display=None;}
+    pub(super) fn user_control(&self) {self.inner.lock().unwrap().startup_display=None;}
     fn begin(&self)->Result<(Saved,u64),String> {
         let mut inner=self.inner.lock().unwrap();
         if inner.transitioning {return Err("窗口模式正在切换，请稍后重试".into());}
@@ -59,18 +65,24 @@ impl Store {
     fn finish(&self,generation:u64,next:Option<Saved>)->Result<(),String> {
         let mut inner=self.inner.lock().unwrap();
         if generation!=inner.generation {return Err("窗口模式已变化".into());}
-        let result=if let Some(next)=next {
+        let result=if let Some(mut next)=next {
+            // A temporary fallback screen (for example at login) must not
+            // become the preferred screen until the user takes control.
+            if let Some(target)=&inner.startup_display {
+                next.displays.insert(mode(next.presentation.compact()).into(),target.key.clone());
+            }
             crate::storage::write_json_atomic(&self.path,&json!(next)).map(|_|inner.saved=next)
         } else {Ok(())};
         if result.is_ok(){inner.transitioning=false;}result
     }
-    fn record(&self,generation:u64,display:&Display,geometry:Geometry)->Result<(),String> {
+    fn record(&self,generation:u64,display:&Display,geometry:Geometry)->Result<bool,String> {
         let mut inner=self.inner.lock().unwrap();
-        if inner.transitioning || generation!=inner.generation {return Ok(());}
+        if inner.transitioning || generation!=inner.generation {return Ok(false);}
+        if inner.startup_display.as_ref().is_some_and(|target|target.key!=display.key) {return Ok(false);}
         let compact=inner.saved.presentation.compact();let mut next=inner.saved.clone();
         next.geometries.insert(slot(&display.key,compact),geometry);next.displays.insert(mode(compact).into(),display.key.clone());
-        if next==inner.saved {return Ok(());}
-        crate::storage::write_json_atomic(&self.path,&json!(next))?;inner.saved=next;Ok(())
+        if next==inner.saved {return Ok(true);}
+        crate::storage::write_json_atomic(&self.path,&json!(next))?;inner.saved=next;Ok(true)
     }
 }
 fn valid_favorite(f:&Favorite,layout:&super::Layout)->bool {layout.boards.iter().find(|b|b.id==f.board_id).is_some_and(|b|b.cards.iter().any(|c|c.id==f.card_id))}
@@ -256,6 +268,7 @@ pub(super) fn action(app:&tauri::AppHandle,origin:&str,action:&str,payload:Value
     let result=(||->Result<(),String>{
         let layout=state.layout.lock().unwrap().clone();
         let (presentation,snap)=plan(&old.presentation,&layout,action,payload)?;next.presentation=presentation;
+        store.user_control();
         if let Some(window)=app.get_webview_window("plugin-canvas") {
             let available=displays(app)?;let (display,mut actual)=sampled(&window,&available)?;let was=old.presentation.compact();
             actual.edge=old.geometries.get(&slot(&display.key,was)).and_then(|g|g.edge);
@@ -332,16 +345,40 @@ pub(super) fn restore_window(app:&tauri::AppHandle,window:&tauri::WebviewWindow,
     })();
     if result.is_err(){let _=store.finish(generation,None);}result
 }
-pub(super) fn record_window(app:&tauri::AppHandle,window:&tauri::WebviewWindow) {
+// AppKit may move a newly ordered, non-key window again after setFrame.
+// Correct at most once, before a passive move can overwrite either position.
+fn startup_correction(inner:&mut Inner,available:&[Display],display:&Display,actual:&Geometry)->bool {
+    let Some(guard)=inner.startup_display.as_mut() else{return false;};
+    if inner.transitioning || guard.corrected || display.key==guard.key {return false;}
+    let Some(target)=available.iter().find(|d|d.key==guard.key) else{return false;};
+    if intersects_workarea(actual,target) {return false;}
+    guard.corrected=true;
+    true
+}
+fn reconcile_startup(app:&tauri::AppHandle,window:&tauri::WebviewWindow,available:&[Display],display:&Display,actual:&Geometry)->Result<bool,String> {
     let state=app.state::<super::State>();let store=&state.compact;
-    let generation={let inner=store.inner.lock().unwrap();if inner.transitioning{return;}inner.generation};
+    if !startup_correction(&mut store.inner.lock().unwrap(),available,display,actual) {return Ok(false);}
+    let (saved,generation)=store.begin()?;
+    let result=restore_saved(window,app,&saved);
+    store.finish(generation,None)?;
+    result.map(|_|true)
+}
+pub(super) fn record_window(app:&tauri::AppHandle,window:&tauri::WebviewWindow) -> bool {
+    let state=app.state::<super::State>();let store=&state.compact;
+    let generation={let inner=store.inner.lock().unwrap();if inner.transitioning{return false;}inner.generation};
     // Delayed Moved/Resized payloads are intentionally ignored: sample the
     // current native frame after any queued transition, then check generation.
     if let Ok(available)=displays(app) {if let Ok((display,mut actual))=sampled(window,&available) {
-        if entirely_offscreen(&actual,&available){return;}
+        if entirely_offscreen(&actual,&available){return false;}
+        match reconcile_startup(app,window,&available,&display,&actual) {
+            Ok(true)=>return true,
+            Err(error)=>{crate::diagnostics::record_event(app,"canvas_position_recovery_failed",json!({"error":error}));return false;},
+            Ok(false)=>{}
+        }
         let edge={let inner=store.inner.lock().unwrap();inner.saved.geometries.get(&slot(&display.key,inner.saved.presentation.compact())).and_then(|g|g.edge)};
-        actual.edge=edge;let _=store.record(generation,&display,actual);
+        actual.edge=edge;return store.record(generation,&display,actual).unwrap_or(false);
     }}
+    false
 }
 pub(super) fn prepare_drag(app:&tauri::AppHandle,window:&tauri::WebviewWindow)->Result<(),String> {
     let state=app.state::<super::State>();let store=&state.compact;
@@ -349,12 +386,17 @@ pub(super) fn prepare_drag(app:&tauri::AppHandle,window:&tauri::WebviewWindow)->
     let available=displays(app)?;let (display,actual)=sampled(window,&available)?;
     // Starting a free drag explicitly releases a previous snap. Delayed native
     // events then sample the actual frame instead of reinstating the old edge.
-    store.record(generation,&display,actual)
+    store.user_control();
+    store.record(generation,&display,actual).map(|_|())
 }
 pub(super) fn fit_full(app:&tauri::AppHandle,window:&tauri::WebviewWindow,width:f64,height:f64)->Result<(),String> {
     if window.label()!="plugin-canvas" {return Err("仅可调整桌面组件窗口".into());}
     let state=app.state::<super::State>();let store=&state.compact;
     if store.busy_or_compact(){return Err("紧凑入口不能调整画布尺寸".into());}
+    if store.inner.lock().unwrap().startup_display.is_some() {
+        let available=displays(app)?;let (display,actual)=sampled(window,&available)?;
+        reconcile_startup(app,window,&available,&display,&actual)?;
+    }
     let (mut next,generation)=store.begin()?;let mut rollback=None;
     let result=(||->Result<(),String>{
         let available=displays(app)?;let (display,actual)=sampled(window,&available)?;rollback=Some((display.clone(),actual.clone()));
@@ -604,6 +646,63 @@ mod tests {
             let g=Geometry{edge:Some(edge),..g.clone()};let r=restore(Some(&g),&d,true);
             match edge {Edge::Left=>assert_eq!(r.x,d.x),Edge::Right=>assert_eq!(r.x+r.width as i32,d.x+d.width as i32),Edge::Top=>assert_eq!(r.y,d.y),Edge::Bottom=>assert_eq!(r.y+r.height as i32,d.y+d.height as i32)}
         }
+    }
+    #[test]
+    fn background_restore_keeps_retina_position_until_user_moves_to_external_screen() {
+        let root=root();
+        let store=Store::new(&root).unwrap();
+        let retina=appkit_work_area("builtin".into(),(0.,70.,1512.,874.),982.,2.).unwrap();
+        let dell=appkit_work_area("external".into(),(-202.,982.,1920.,1080.),982.,1.).unwrap();
+        let screens=[dell.clone(),retina.clone()];
+        let original=geometry(&retina,88,76,2284,1744,None);
+        let shifted=geometry(&dell,86,-914,1142,868,None);
+        let external=geometry(&dell,532,-972,1142,868,None);
+        store.record(0,&dell,external.clone()).unwrap();
+        store.record(0,&retina,original.clone()).unwrap();
+        let store=Store::new(&root).unwrap();
+        store.start_window_session();
+        {
+            let mut inner=store.inner.lock().unwrap();
+            assert!(!startup_correction(&mut inner,&screens,&retina,&original));
+            assert!(!startup_correction(&mut inner,&screens,&dell,&Geometry{y:-100,..shifted.clone()}));
+            assert!(startup_correction(&mut inner,&screens,&dell,&shifted));
+            assert!(!startup_correction(&mut inner,&screens,&dell,&shifted),"do not loop on native events");
+        }
+        assert!(!store.record(0,&dell,shifted).unwrap());
+        {
+            let saved=Store::new(&root).unwrap().inner.into_inner().unwrap().saved;
+            let target=target_display(&saved,&screens,false,&dell);
+            assert_eq!(target.key,retina.key);
+            let frame=restore(saved.geometries.get(&slot(&target.key,false)),target,false);
+            assert_eq!(appkit_rect(&frame,982.),(44.,72.,1142.,872.));
+            assert_eq!(saved.geometries[&slot(&dell.key,false)],external);
+        }
+        store.user_control();
+        assert!(store.record(0,&dell,external).unwrap());
+        let saved=Store::new(&root).unwrap().inner.into_inner().unwrap().saved;
+        assert_eq!(target_display(&saved,&screens,false,&retina).key,dell.key);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn temporary_startup_fallback_does_not_replace_the_missing_display() {
+        let root=root();
+        let store=Store::new(&root).unwrap();
+        let preferred=display();
+        let fallback=Display{key:"fallback".into(),x:0,y:0,..display()};
+        store.record(0,&preferred,restore(None,&preferred,false)).unwrap();
+        store.start_window_session();
+        let (mut next,generation)=store.begin().unwrap();
+        next.displays.insert("full".into(),fallback.key.clone());
+        store.finish(generation,Some(next)).unwrap();
+        let actual=restore(None,&fallback,false);
+        assert!(!startup_correction(&mut store.inner.lock().unwrap(),std::slice::from_ref(&fallback),&fallback,&actual));
+        assert!(!store.record(generation,&fallback,actual.clone()).unwrap());
+        let saved=Store::new(&root).unwrap().inner.into_inner().unwrap().saved;
+        assert_eq!(saved.displays["full"],preferred.key);
+        store.user_control();
+        assert!(!startup_correction(&mut store.inner.lock().unwrap(),&[preferred],&fallback,&actual));
+        assert!(store.record(generation,&fallback,actual).unwrap());
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn display_and_mode_slots_survive_rearrangement_and_disconnection() {
