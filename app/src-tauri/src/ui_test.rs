@@ -77,6 +77,10 @@ fn validate(config: &Config) -> Result<PathBuf, String> {
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let file = std::env::args_os().nth(1).ok_or("需要测试配置文件路径")?;
+    #[cfg(target_os="macos")]
+    if file=="--canvas-screen-smoke" {
+        return crate::plugin::canvas::screen_smoke::run();
+    }
     let config: Config = serde_json::from_slice(&std::fs::read(file)?)?;
     let root = validate(&config)?;
     let runtime = crate::plugin::runtime::Runtime::new(root.clone())?;

@@ -3,6 +3,10 @@ use serde_json::{json, Value};
 use std::{collections::HashMap, path::{Path, PathBuf}, sync::Mutex};
 use tauri::Manager;
 
+#[cfg(all(target_os="macos",feature="ui-test"))]
+#[path="screen_smoke.rs"]
+pub(crate) mod screen_smoke;
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all="camelCase", deny_unknown_fields)]
 pub(super) struct Favorite { pub board_id:String, pub card_id:String }
@@ -195,24 +199,11 @@ fn apply(window:&tauri::WebviewWindow,g:&Geometry,d:&Display,compact:bool)->Resu
     {
         // Tao's macOS position/size setters enqueue GCD work even on the UI
         // thread. Apply a complete frame synchronously before sampling/commit.
-        let (tx,rx)=std::sync::mpsc::sync_channel(1);let g=g.clone();let d=d.clone();
-        window.with_webview(move|webview|{
-            let result=if objc2::MainThreadMarker::new().is_none(){Err("窗口几何只能在主线程修改".into())}else{
-                unsafe {
-                    let native=&*webview.ns_window().cast::<objc2_app_kit::NSWindow>();
-                    native.setContentMinSize(objc2_foundation::NSSize::new(minw.min(d.width as f64/d.scale),minh.min(d.height as f64/d.scale)));
-                    // Match Tao's outer_position inverse exactly. On macOS
-                    // CGDisplayPixelsHigh uses the display coordinate height.
-                    let (x,y,w,h)=appkit_rect(&g,core_graphics::display::CGDisplay::main().pixels_high() as f64);
-                    // The canvas is undecorated: its content and frame extents
-                    // coincide. setFrame is synchronous and does not animate.
-                    native.setFrame_display(objc2_foundation::NSRect::new(objc2_foundation::NSPoint::new(x,y),objc2_foundation::NSSize::new(w,h)),true);
-                }
-                Ok(())
-            };
-            let _=tx.send(result);
-        }).map_err(|e|e.to_string())?;
-        return rx.recv().map_err(|_|"窗口几何更新中断".to_string())?;
+        let native=super::native_window(window)?;
+        native.setContentMinSize(objc2_foundation::NSSize::new(minw.min(d.width as f64/d.scale),minh.min(d.height as f64/d.scale)));
+        let (x,y,w,h)=appkit_rect(g,core_graphics::display::CGDisplay::main().pixels_high() as f64);
+        native.setFrame_display(objc2_foundation::NSRect::new(objc2_foundation::NSPoint::new(x,y),objc2_foundation::NSSize::new(w,h)),true);
+        Ok(())
     }
     #[cfg(not(target_os="macos"))]
     {

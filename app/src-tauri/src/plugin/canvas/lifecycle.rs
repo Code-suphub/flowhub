@@ -67,15 +67,14 @@ pub(super) fn visible(app:&tauri::AppHandle)->Result<bool,String> {
 
 #[cfg(target_os="macos")]
 fn actual(window:&tauri::WebviewWindow)->Result<Observation,String> {
-    let (tx,rx)=std::sync::mpsc::sync_channel(1);
-    window.with_webview(move|webview|{
-        let result=if objc2::MainThreadMarker::new().is_none(){Err("窗口生命周期只能在主线程读取".into())}else{
-            let native=unsafe{&*webview.ns_window().cast::<objc2_app_kit::NSWindow>()};
-            let mtm=objc2::MainThreadMarker::new().unwrap();
-            Ok(Observation{visible:native.isVisible(),minimized:native.isMiniaturized(),occlusion_visible:Some(native.occlusionState().contains(objc2_app_kit::NSWindowOcclusionState::Visible)),on_active_space:Some(native.isOnActiveSpace()),application_hidden:Some(objc2_app_kit::NSApplication::sharedApplication(mtm).isHidden())})
-        };let _=tx.send(result);
-    }).map_err(|e|e.to_string())?;
-    rx.recv().map_err(|_|"窗口生命周期读取中断".to_string())?
+    let mtm=objc2::MainThreadMarker::new().ok_or("窗口生命周期只能在主线程读取")?;
+    let native=super::native_window(window)?;
+    Ok(Observation{
+        visible:native.isVisible(),minimized:native.isMiniaturized(),
+        occlusion_visible:Some(native.occlusionState().contains(objc2_app_kit::NSWindowOcclusionState::Visible)),
+        on_active_space:Some(native.isOnActiveSpace()),
+        application_hidden:Some(objc2_app_kit::NSApplication::sharedApplication(mtm).isHidden())
+    })
 }
 #[cfg(not(target_os="macos"))]
 fn actual(window:&tauri::WebviewWindow)->Result<Observation,String> {
@@ -123,34 +122,40 @@ fn remove_observers(epoch:Option<u64>) {
     });
 }
 pub(super) fn install(app:&tauri::AppHandle,window:&tauri::WebviewWindow)->Result<u64,String> {
+    #[cfg(target_os="macos")]
+    let native=super::native_window(window)?;
     let epoch=app.state::<super::State>().lifecycle.begin();
     #[cfg(target_os="macos")]
     {
-        let (tx,rx)=std::sync::mpsc::sync_channel(1);let handle=app.clone();
-        let registered=window.with_webview(move|webview|{
-            let result=(||->Result<(),String>{
-                if objc2::MainThreadMarker::new().is_none(){return Err("窗口监听只能在主线程注册".into());}
-                remove_observers(None);
-                let native=unsafe{&*webview.ns_window().cast::<objc2_app_kit::NSWindow>()};
-                let center=objc2_foundation::NSNotificationCenter::defaultCenter();
-                let app=handle.clone();
-                let callback=block2::RcBlock::new(move|_:std::ptr::NonNull<objc2_foundation::NSNotification>|{
-                    // Notifications use the main queue and hold no native window
-                    // pointer. Old-session blocks cannot touch a replacement.
-                    if app.state::<super::State>().lifecycle.epoch()!=Some(epoch){return;}
-                    if let Some(window)=app.get_webview_window("plugin-canvas"){sample_epoch(&app,&window,epoch);}
-                });
-                let names=unsafe{[objc2_app_kit::NSWindowDidChangeOcclusionStateNotification,objc2_app_kit::NSWindowDidMiniaturizeNotification,objc2_app_kit::NSWindowDidDeminiaturizeNotification,objc2_app_kit::NSWindowDidChangeScreenNotification]};
-                let mut tokens=vec![];
-                for name in names {tokens.push(unsafe{center.addObserverForName_object_queue_usingBlock(Some(name),Some(AsRef::<objc2::runtime::AnyObject>::as_ref(native)),Some(&objc2_foundation::NSOperationQueue::mainQueue()),&callback)});}
-                for name in unsafe{[objc2_app_kit::NSApplicationDidHideNotification,objc2_app_kit::NSApplicationDidUnhideNotification]} {tokens.push(unsafe{center.addObserverForName_object_queue_usingBlock(Some(name),None,Some(&objc2_foundation::NSOperationQueue::mainQueue()),&callback)});}
-                let workspace=objc2_app_kit::NSWorkspace::sharedWorkspace().notificationCenter();
-                let space_token=unsafe{workspace.addObserverForName_object_queue_usingBlock(Some(objc2_app_kit::NSWorkspaceActiveSpaceDidChangeNotification),None,Some(&objc2_foundation::NSOperationQueue::mainQueue()),&callback)};
-                OBSERVERS.with(|observers|*observers.borrow_mut()=Some(Observers{epoch,tokens,space_token}));Ok(())
-            })();let _=tx.send(result);
-        }).map_err(|e|e.to_string());
-        let result=registered.and_then(|_|rx.recv().map_err(|_|"窗口监听注册中断".to_string())?);
-        if let Err(error)=result {destroy(app,epoch);return Err(error);}
+        remove_observers(None);
+        let center=objc2_foundation::NSNotificationCenter::defaultCenter();
+        let app=app.clone();
+        // Main-queue observers may run inline inside setFrame. Queue
+        // a separate operation before accessing any Tauri window.
+        use std::sync::{Arc,atomic::{AtomicBool,Ordering}};
+        let pending=Arc::new(AtomicBool::new(false));
+        let callback=block2::RcBlock::new(move|_:std::ptr::NonNull<objc2_foundation::NSNotification>|{
+            if pending.swap(true,Ordering::AcqRel) {return;}
+            let pending=pending.clone();
+            let app=app.clone();
+            let sample=block2::RcBlock::new(move||{
+                pending.store(false,Ordering::Release);
+                if app.state::<super::State>().lifecycle.epoch()!=Some(epoch){return;}
+                if let Some(window)=app.get_webview_window("plugin-canvas"){
+                    sample_epoch(&app,&window,epoch);
+                    #[cfg(feature="ui-test")]
+                    super::screen_smoke::DEFERRED_SAMPLES.fetch_add(1,Ordering::Relaxed);
+                }
+            });
+            unsafe {objc2_foundation::NSOperationQueue::mainQueue().addOperationWithBlock(&sample);}
+        });
+        let names=unsafe{[objc2_app_kit::NSWindowDidChangeOcclusionStateNotification,objc2_app_kit::NSWindowDidMiniaturizeNotification,objc2_app_kit::NSWindowDidDeminiaturizeNotification,objc2_app_kit::NSWindowDidChangeScreenNotification]};
+        let mut tokens=vec![];
+        for name in names {tokens.push(unsafe{center.addObserverForName_object_queue_usingBlock(Some(name),Some(AsRef::<objc2::runtime::AnyObject>::as_ref(&*native)),Some(&objc2_foundation::NSOperationQueue::mainQueue()),&callback)});}
+        for name in unsafe{[objc2_app_kit::NSApplicationDidHideNotification,objc2_app_kit::NSApplicationDidUnhideNotification]} {tokens.push(unsafe{center.addObserverForName_object_queue_usingBlock(Some(name),None,Some(&objc2_foundation::NSOperationQueue::mainQueue()),&callback)});}
+        let workspace=objc2_app_kit::NSWorkspace::sharedWorkspace().notificationCenter();
+        let space_token=unsafe{workspace.addObserverForName_object_queue_usingBlock(Some(objc2_app_kit::NSWorkspaceActiveSpaceDidChangeNotification),None,Some(&objc2_foundation::NSOperationQueue::mainQueue()),&callback)};
+        OBSERVERS.with(|observers|*observers.borrow_mut()=Some(Observers{epoch,tokens,space_token}));
     }
     sample_epoch(app,window,epoch);
     #[cfg(not(target_os="macos"))]

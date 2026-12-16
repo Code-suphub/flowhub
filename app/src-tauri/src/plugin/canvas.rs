@@ -21,6 +21,8 @@ pub(crate) fn sync_window_backdrop(window: &tauri::WebviewWindow) -> Result<(), 
 mod detail;
 #[path = "canvas/compact.rs"]
 mod compact;
+#[cfg(all(target_os="macos",feature="ui-test"))]
+pub(crate) use compact::screen_smoke;
 #[path = "canvas/lifecycle.rs"]
 mod lifecycle;
 #[path = "canvas/startup.rs"]
@@ -180,43 +182,43 @@ impl State {
     }
 }
 #[cfg(target_os="macos")]
+fn native_window(window:&tauri::WebviewWindow)->Result<objc2::rc::Retained<objc2_app_kit::NSWindow>,String>{
+    objc2::MainThreadMarker::new().ok_or("桌面组件窗口只能在主线程访问")?;
+    // Release Tauri's dispatcher lock before AppKit can synchronously notify
+    // observers. Keep the native window alive for the duration of the call.
+    let raw=window.ns_window().map_err(|e|e.to_string())?;
+    unsafe {objc2::rc::Retained::retain(raw.cast::<objc2_app_kit::NSWindow>())}
+        .ok_or_else(||"桌面组件窗口已关闭".into())
+}
+#[cfg(target_os="macos")]
 fn capture_canvas_position(window:&tauri::WebviewWindow) {
-    let app=window.app_handle().clone();
-    let _=window.with_webview(move|webview|{
-        let native=unsafe{&*webview.ns_window().cast::<objc2_app_kit::NSWindow>()};
-        // Compact transitions own their geometry; legacy position tracks only the full canvas.
-        if app.state::<State>().compact.busy_or_compact(){return;}
+    let state=window.app_handle().state::<State>();
+    if state.compact.busy_or_compact(){return;}
+    if let Ok(native)=native_window(window){
         let frame=native.frame();
-        let _=app.state::<State>().remember_appkit_position((frame.origin.x,frame.origin.y+frame.size.height));
-    });
+        let _=state.remember_appkit_position((frame.origin.x,frame.origin.y+frame.size.height));
+    }
 }
 #[cfg(target_os="macos")]
 fn restore_canvas_position(window:&tauri::WebviewWindow,layout:Layout)->Result<(),String>{
-    let handle=window.clone();let (tx,rx)=std::sync::mpsc::sync_channel(1);
-    window.with_webview(move|webview|{
-        let result=(||->Result<(),String>{
-        let mtm=objc2::MainThreadMarker::new().ok_or("窗口位置只能在主线程恢复")?;
-        let native=unsafe{&*webview.ns_window().cast::<objc2_app_kit::NSWindow>()};
-        let screens=objc2_app_kit::NSScreen::screens(mtm);
-        let frames:Vec<_>=screens.iter().map(|s|{let f=s.frame();(f.origin.x,f.origin.y,f.size.width,f.size.height)}).collect();
-        let legacy_screens:Vec<_>=screens.iter().map(|s|{let f=s.frame();(f.origin.x,f.origin.y,f.size.width,f.size.height,s.backingScaleFactor())}).collect();
-        let restored=layout.window_position_appkit.filter(|p|appkit_position_is_visible(*p,&frames))
-            .or_else(||if layout.window_position_appkit.is_none(){layout.window_position.and_then(|p|legacy_appkit_position(p,core_graphics::display::CGDisplay::main().pixels_high() as f64,&legacy_screens))}else{None});
-        if let Some((x,y))=restored {
-            native.setFrameTopLeftPoint(objc2_foundation::NSPoint::new(x,y));
-        } else if layout.window_position_appkit.is_some()||layout.window_position.is_some() {
-            if let Some(screen)=screens.firstObject(){
-                let bounds=screen.visibleFrame();let size=native.frame().size;
-                native.setFrameTopLeftPoint(objc2_foundation::NSPoint::new(bounds.origin.x+((bounds.size.width-size.width)/2.).max(0.),bounds.origin.y+bounds.size.height-((bounds.size.height-size.height)/2.).max(0.)));
-            }
+    let native=native_window(window)?;
+    let mtm=objc2::MainThreadMarker::new().ok_or("窗口位置只能在主线程恢复")?;
+    let screens=objc2_app_kit::NSScreen::screens(mtm);
+    let frames:Vec<_>=screens.iter().map(|s|{let f=s.frame();(f.origin.x,f.origin.y,f.size.width,f.size.height)}).collect();
+    let legacy_screens:Vec<_>=screens.iter().map(|s|{let f=s.frame();(f.origin.x,f.origin.y,f.size.width,f.size.height,s.backingScaleFactor())}).collect();
+    let restored=layout.window_position_appkit.filter(|p|appkit_position_is_visible(*p,&frames))
+        .or_else(||if layout.window_position_appkit.is_none(){layout.window_position.and_then(|p|legacy_appkit_position(p,core_graphics::display::CGDisplay::main().pixels_high() as f64,&legacy_screens))}else{None});
+    if let Some((x,y))=restored {
+        native.setFrameTopLeftPoint(objc2_foundation::NSPoint::new(x,y));
+    } else if layout.window_position_appkit.is_some()||layout.window_position.is_some() {
+        if let Some(screen)=screens.firstObject(){
+            let bounds=screen.visibleFrame();let size=native.frame().size;
+            native.setFrameTopLeftPoint(objc2_foundation::NSPoint::new(bounds.origin.x+((bounds.size.width-size.width)/2.).max(0.),bounds.origin.y+bounds.size.height-((bounds.size.height-size.height)/2.).max(0.)));
         }
-        // Seed the full-window geometry before compact restoration and before showing.
-        let frame=native.frame();
-        handle.app_handle().state::<State>().remember_appkit_position((frame.origin.x,frame.origin.y+frame.size.height))?;
-        Ok(())
-        })();let _=tx.send(result);
-    }).map_err(|e|e.to_string())?;
-    rx.recv().map_err(|_|"窗口位置恢复中断".to_string())?
+    }
+    // Seed the full-window geometry before compact restoration and before showing.
+    let frame=native.frame();
+    window.app_handle().state::<State>().remember_appkit_position((frame.origin.x,frame.origin.y+frame.size.height))
 }
 pub fn open(app:&tauri::AppHandle,plugin:&str)->Result<(),String>{
     open_with_source(app,plugin,None)
@@ -267,14 +269,8 @@ fn present(window:&tauri::WebviewWindow,focus:bool)->Result<(),String>{
     {
         // Tao's show() makes the window key. Startup recovery must not take
         // keyboard ownership or bring the user back from another Space.
-        let (tx,rx)=std::sync::mpsc::sync_channel(1);
-        window.with_webview(move|webview|{
-            let result=if objc2::MainThreadMarker::new().is_none(){Err("组件只能在主线程恢复".into())}else{
-                let native=unsafe{&*webview.ns_window().cast::<objc2_app_kit::NSWindow>()};
-                native.orderBack(None);Ok(())
-            };let _=tx.send(result);
-        }).map_err(|e|e.to_string())?;
-        rx.recv().map_err(|_|"组件显示恢复中断".to_string())?
+        native_window(window)?.orderBack(None);
+        Ok(())
     }
     #[cfg(not(target_os="macos"))]
     window.show().map_err(|e|e.to_string())
