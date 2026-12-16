@@ -16,7 +16,12 @@ test('global JSON action stays in the header across pages and cancelling malform
   await h.click([...document.querySelectorAll('[role=menuitem]')].find(item=>item.textContent==='编辑完整配置 JSON'));
   assert.ok(document.querySelector('[role=dialog] [aria-label="完整配置 JSON"]'));
   await h.input(document.querySelector('[aria-label="完整配置 JSON"]'),'{ invalid');await h.click(h.button(document.body,'完成编辑'));assert.ok(document.querySelector('[role=dialog] [role=alert]'));
-  await h.click(h.button(document.body,'取消编辑'));assert.equal(document.querySelector('[role=dialog]'),null);assert.equal(store.snapshot().jsonText,null);assert.equal(store.dirty,false);assert.equal(localStorage.length,0);assert.equal(store.snapshot().error,false);await settle();
+  await h.click(h.button(document.body,'取消编辑'));
+  await h.click(h.button(document.body,'继续编辑'));
+  assert.equal(document.querySelector('[aria-label="完整配置 JSON"]').value,'{ invalid');
+  await h.click(h.button(document.body,'取消编辑'));
+  await h.click(h.button(document.body,'放弃修改'));
+  assert.equal(document.querySelector('[role=dialog]'),null);assert.equal(store.snapshot().jsonText,null);assert.equal(store.dirty,false);assert.equal(localStorage.length,0);assert.equal(store.snapshot().error,false);await settle();
  }
  await openMenu(view);await h.click([...document.querySelectorAll('[role=menuitem]')].find(item=>item.textContent==='编辑完整配置 JSON'));
  const config=h.model.clone(store.snapshot().config);config.core.launchAtLogin=true;await h.input(document.querySelector('[aria-label="完整配置 JSON"]'),JSON.stringify(config));await h.click(h.button(document.body,'完成编辑'));assert.equal(store.snapshot().config.core.launchAtLogin,true);assert.equal(store.dirty,true);await settle();

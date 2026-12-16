@@ -7,6 +7,7 @@ import { Field, FieldGroup, FieldLabel, FieldTitle } from '../components/ui/fiel
 import { EmptyState, Select, Switch, Tooltip } from '../shared/controls';
 import { nativeHost } from '../shared/native';
 import { useDraftClose } from '../shared/useDraftClose';
+import { BoardDialog, type BoardAction } from './BoardDialog';
 import { DraftPreview } from './DraftPreview';
 import { OverviewOptions } from './OverviewOptions';
 import { overviewOptions } from '../surfaces/overview-options';
@@ -46,8 +47,8 @@ function draftKey(config: Config) {
     ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
 }
 
-function EditorDialog({ glass, transparency, overviewVisible, editor, sources, invoke, preview, onClose, onSave }: {
-  glass: boolean; transparency: number; overviewVisible: boolean; editor: Editor; sources: Source[]; invoke?: Invoke; preview: string | null;
+function EditorDialog({ locked, glass, transparency, overviewVisible, editor, sources, invoke, preview, onClose, onSave }: {
+  locked: boolean; glass: boolean; transparency: number; overviewVisible: boolean; editor: Editor; sources: Source[]; invoke?: Invoke; preview: string | null;
   onClose(): void; onSave(plugin: string, title: string, config: Config): Promise<void>;
 }) {
   const [plugin, setPlugin] = useState(editor.card?.plugin || ''), [title, setTitle] = useState(editor.card?.title || '');
@@ -57,7 +58,9 @@ function EditorDialog({ glass, transparency, overviewVisible, editor, sources, i
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   if (frozenSource.current.plugin !== plugin) frozenSource.current = { plugin, source: sources.find(source => source.id === plugin && hasCardSurface(source)) };
   const source = frozenSource.current.source, availableSource = sources.find(source => source.id === plugin && hasCardSurface(source));
-  const canSave = Boolean(source?.builtin) || ready;
+  const lockGeneration = useRef(0);
+  useLayoutEffect(() => { if (locked) lockGeneration.current++; }, [locked]);
+  const canSave = !locked && (Boolean(source?.builtin) || ready);
   const sourceChanged = source && (!availableSource || JSON.stringify(source.lastLoadedAt) !== JSON.stringify(availableSource.lastLoadedAt));
   const existing = editor.card?.plugin === plugin ? editor.card : undefined;
   const [draft, setDraft] = useState<Config>(editor.card?.config ?? {});
@@ -76,9 +79,11 @@ function EditorDialog({ glass, transparency, overviewVisible, editor, sources, i
     : initialDraft.current !== undefined && draftKey(draft) !== initialDraft.current;
   const dirty = changed || title.trim() !== (editor.card?.title ?? '').trim() || Boolean(editor.card && !existing);
   const { request, confirmation } = useDraftClose(dirty, busy);
+  // A mode change suspends a dirty editor. An untouched editor can safely close.
+  useEffect(() => { if (locked && !dirty && !busy && !error) onClose(); }, [locked, dirty, busy, error, onClose]);
   function close() { if (!saving.current) request(onClose); }
   function switchSource(value: string) {
-    if (value === plugin || saving.current) return;
+    if (locked || value === plugin || saving.current) return;
     request(() => {
       initialDraft.current = undefined;
       handle.current = null;
@@ -100,29 +105,33 @@ function EditorDialog({ glass, transparency, overviewVisible, editor, sources, i
   const heading = studio ? <span className="fh-widget-heading">
     <SlidersHorizontal size={17} />组件设置
     <Button variant="ghost" size="sm" aria-expanded={fields} aria-controls="cardFields"
-      disabled={busy} title="组件来源与卡片名称" onClick={() => setFields(!fields)}>{source?.title}<ChevronDown /></Button>
+      disabled={busy || locked} title="组件来源与卡片名称" onClick={() => setFields(!fields)}>{source?.title}<ChevronDown /></Button>
   </span> : editor.card ? '编辑组件' : '添加组件';
   return <Dialog title={heading} onClose={close} busy={busy} notice={studio ? '' : error}
     className={studio ? 'canvas-editor-dialog fh-widget-studio' : source?.widget ? 'canvas-editor-dialog' : 'canvas-editor-dialog canvas-simple-editor'}>
     <form id="widgetForm" className="grid gap-3" onSubmit={async event => {
       event.preventDefault(); const current = handle.current;
       if (confirmation || saving.current || !canSave || (!source?.builtin && !current)) return;
+      const generation = lockGeneration.current;
       saving.current = true; setBusy(true); setError('');
       try {
+        if (new Blob([title.trim()]).size > 120) throw Error('名称过长，请缩短至 120 字节以内（约 40 个汉字）。');
         const config = source?.builtin ? overviewOptions(draft) : await current!.save();
         if (!alive.current || current !== handle.current) return;
+        if (generation !== lockGeneration.current) throw Error('编辑状态已变更，请重新保存。');
         await onSave(plugin, title.trim(), config);
         if (alive.current && current === handle.current) onClose();
       } catch (error) { if (alive.current && current === handle.current) setError(String(error)); }
       finally { saving.current = false; if (alive.current) setBusy(false); }
     }}>
+      {locked && <p role="status">修改已保留。请在设置中解除锁定或退出仅查看模式后继续。</p>}
       {sourceChanged ? <p role="status">插件已变更，当前编辑草稿仍保留；如需新版编辑器，请先取消并重新打开。</p> : null}
-      <FieldGroup id="cardFields" hidden={studio && !fields} className="canvas-editor-fields gap-3">
+      <FieldGroup id="cardFields" inert={locked} hidden={studio && !fields} className="canvas-editor-fields gap-3">
         <Field data-disabled={busy}><FieldTitle id="sourceLabel">组件来源</FieldTitle><Select id="source" label="组件来源" labelledBy="sourceLabel" popupClassName="canvas-editor-select-popup" value={plugin} disabled={busy} options={[{ value: '', label: '请选择组件', disabled: true }, ...sources.filter(hasCardSurface).map(source => ({ value: source.id, label: source.title, group: source.builtin ? '内置组件' : '插件组件' }))]}
           onChange={switchSource} /></Field>
         {source ? <Field data-disabled={busy}><FieldLabel htmlFor="cardTitle">卡片名称</FieldLabel><Input id="cardTitle" value={title} maxLength={60} disabled={busy} placeholder={source.title} onChange={event => setTitle(event.target.value)} /></Field> : null}
       </FieldGroup>
-      <div inert={busy} className={split ? 'draft-studio' : 'contents'}>
+      <div inert={busy || locked} className={split ? 'draft-studio' : 'contents'}>
         {split && source && <DraftPreview key={plugin} source={source} card={existing} config={draft} title={title.trim()}
           glass={glass} transparency={transparency} invoke={invoke} preview={preview} />}
         {source?.builtin && <OverviewOptions config={draft} change={setDraft} />}
@@ -167,7 +176,8 @@ export function Canvas() {
   const [previewFailure, setPreviewFailure] = useState(false);
   const [viewOnlyBusy, setViewOnlyBusy] = useState(false), [layoutLockBusy, setLayoutLockBusy] = useState(false);
   const modeRevision = useRef({ viewOnly: 0, layoutLocked: 0, glass: 0, glassTransparency: 0 }), modePending = useRef(false);
-  const [editor, setEditor] = useState<Editor | null>(null), [naming, setNaming] = useState<'new' | 'rename' | null>(null), [name, setName] = useState(''), [deleting, setDeleting] = useState(false);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [boardAction, setBoardAction] = useState<BoardAction | null>(null);
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState<Menu | null>(null);
   const [glassBusy, setGlassBusy] = useState(false);
@@ -196,8 +206,8 @@ export function Canvas() {
   const overviewVisible = board.cards.some(card => card.plugin === 'builtin:local-overview');
   const width = Math.max(320, ...board.cards.map(card => (card.x || 0) + (card.width || 184)));
   const height = Math.max(120, ...board.cards.map(card => (card.y || 0) + (card.height || 184)));
-  const current = useRef({ editor, naming, deleting, menu, compactSettings }); current.current = { editor, naming, deleting, menu, compactSettings };
-  const modalOpen = () => !!(current.current.editor || current.current.naming || current.current.deleting || current.current.compactSettings);
+  const current = useRef({ editor, boardAction, menu, compactSettings }); current.current = { editor, boardAction, menu, compactSettings };
+  const modalOpen = () => !!(current.current.editor || current.current.boardAction || current.current.compactSettings);
   const moreButton = () => toolbar.current?.querySelector<HTMLButtonElement>('#canvasMore');
   function closeMenu(restore = false) {
     const active = current.current.menu;
@@ -241,13 +251,13 @@ export function Canvas() {
     if (!alive.current) return;
     const next = presentationValue(value);
     if (!next || next.revision < presentationRef.current.revision) return;
-    if (next.collapsed !== presentationRef.current.collapsed) { cancelGesture(); setMenu(null); setEditor(null); setNaming(null); setDeleting(false); }
+    if (next.collapsed !== presentationRef.current.collapsed) { cancelGesture(); setMenu(null); }
     presentationRef.current = next; setPresentation(next);
   }
   async function changeCompact(action: 'configureCompact' | 'setCompact' | 'snapCompact', payload: Record<string, unknown>): Promise<boolean> {
     if (!loaded || compactPending.current || modePending.current) return false;
     compactPending.current = true; setCompactBusy(true); setCompactError('');
-    cancelGesture(); setMenu(null); setEditor(null); setNaming(null); setDeleting(false);
+    cancelGesture(); setMenu(null);
     try {
       await saveTail.current;
       if (invoke) { const result = await api<{ presentation: Presentation }>(action, payload); acceptPresentation(result.presentation); }
@@ -262,48 +272,74 @@ export function Canvas() {
     } catch (error) { if (alive.current) { const message = `切换紧凑入口失败：${String(error)}`; setNotice(message); setCompactError(message); } return false; }
     finally { compactPending.current = false; if (alive.current) setCompactBusy(false); }
   }
-  const editorWriting = useRef(false);
-  function commit(change: (draft: Layout) => void, moving?: string, wanted?: Point, target?: string | null, mode: 'normal' | 'presentation' | 'editor' = 'normal') {
+  // Keep separate persisted and displayed layouts. A queued change is replayed
+  // against the last successful write, never against a rejected snapshot.
+  type Edit = { apply(base: Layout): Layout; preview: boolean };
+  const writes = useRef<Edit[]>([]);
+  const persisted = useRef<Layout | null>(null);
+  const liveFields = (base: Layout): Layout => ({
+    ...layoutRef.current, boards: base.boards, active: base.active, pinned: base.pinned,
+  });
+  function showLayout(next: Layout) {
+    layoutRef.current = next;
+    if (alive.current) setLayout(next);
+  }
+  function commit(change: (draft: Layout) => void, moving?: string, wanted?: Point, target?: string | null,
+    mode: 'normal' | 'presentation' | 'editor' | 'inline' = 'normal') {
     const presentation = mode === 'presentation';
-    if (editorWriting.current) return;
-    if (!loaded || modePending.current || compactPending.current || demo || layoutRef.current.viewOnly || (layoutRef.current.layoutLocked && !presentation)) return;
-    const draft = structuredClone(layoutRef.current); change(draft);
-    const next = normalize(draft, sourcesRef.current, moving, wanted, target);
-    // Modal edits stay private until storage acknowledges them. Do not allow
-    // a concurrent card write to enqueue an older board behind the editor.
-    if (mode === 'editor') editorWriting.current = true;
-    else { layoutRef.current = next; setLayout(next); setMenu(null); }
-    // Each queued write owns an immutable snapshot; failures do not block later writes.
-    const snapshot = structuredClone(next); saving.current++;
-    const written = saveTail.current.catch(() => {}).then(async () => {
+    const boardId = layoutRef.current.active;
+    const canWrite = () => !layoutRef.current.viewOnly && (presentation || !layoutRef.current.layoutLocked);
+    if (!loaded || modePending.current || compactPending.current || demo || !canWrite()) return;
+    const edit: Edit = {
+      preview: mode === 'normal' || presentation,
+      apply(base) {
+        if (!canWrite() || (!presentation && base.active !== boardId)) throw Error('布局已切换或锁定');
+        const draft = structuredClone(base);
+        change(draft);
+        if (!draft.boards.some(board => board.id === draft.active)) throw Error('布局已移除');
+        return normalize(draft, sourcesRef.current, moving, wanted, target);
+      },
+    };
+    persisted.current ??= layoutRef.current;
+    writes.current.push(edit);
+    saving.current++;
+    if (edit.preview) {
+      try { showLayout(edit.apply(layoutRef.current)); } catch { /* Report at the head of the queue. */ }
+    }
+    setMenu(null);
+    const written = saveTail.current.then(async () => {
       try {
-        if (invoke) await api('save', snapshot.layoutLocked && presentation ? { active: snapshot.active, pinned: snapshot.pinned } : snapshot);
-        else localStorage.setItem('flowhub-canvas-preview', JSON.stringify({ ...snapshot, layoutLocked: layoutRef.current.layoutLocked }));
-        if (alive.current && mode === 'editor') {
-          const updated = { ...layoutRef.current, boards: snapshot.boards };
-          layoutRef.current = updated;
-          setLayout(updated);
+        const snapshot = edit.apply(liveFields(persisted.current!));
+        let message = '';
+        if (invoke) {
+          const result = await api<{warning?: string}>('save', snapshot.layoutLocked && presentation ? { active: snapshot.active, pinned: snapshot.pinned } : snapshot);
+          message = result?.warning ?? '';
+        } else {
+          localStorage.setItem('flowhub-canvas-preview', JSON.stringify(snapshot));
+          message = preview ? '浏览器预览 · 只读模拟数据' : '浏览器预览';
         }
-        if (alive.current && (invoke || mode === 'editor')) setNotice('');
+        persisted.current = snapshot;
+        if (alive.current) setNotice(message);
         return true;
       } catch (error) {
         if (alive.current && mode !== 'editor') setNotice(`保存失败：${error}`);
-        // A settings window can lock the layout while an old full save is queued.
-        // Restore only board content while locked; presentation changes stay local.
-        if (invoke && layoutRef.current.layoutLocked) {
+        if (invoke && (layoutRef.current.layoutLocked || layoutRef.current.viewOnly)) {
           try {
             const result = await api<{ layout: Layout }>('get');
-            if (alive.current && layoutRef.current.layoutLocked && isLayout(result.layout)) {
-              const next = normalize({ ...layoutRef.current, boards: result.layout.boards }, sourcesRef.current);
-              layoutRef.current = next; setLayout(next);
-            }
-          } catch { /* Preserve the original save error for retry. */ }
+            if (isLayout(result.layout)) persisted.current = normalize(result.layout, sourcesRef.current);
+          } catch { /* Fall back to the last acknowledged layout. */ }
         }
         return false;
-      }
-      finally {
-        if (mode === 'editor') editorWriting.current = false;
+      } finally {
+        writes.current.shift();
         saving.current--;
+        let next = liveFields(persisted.current!);
+        for (const queued of writes.current) {
+          if (!queued.preview) continue;
+          try { next = queued.apply(next); } catch { /* Revalidate before saving. */ }
+        }
+        showLayout(next);
+        if (!writes.current.length) persisted.current = null;
       }
     });
     saveTail.current = written.then(() => {});
@@ -316,8 +352,10 @@ export function Canvas() {
     }
     const written = commit(draft => {
       const item = draft.boards.find(board => board.id === boardId)!.cards.find(item => item.id === card.id)!;
+      if (item.plugin !== card.plugin) throw Error('组件已更换');
       item.config = { ...cardConfig(item), ...patch };
-    });
+      if (!host().FlowHubWidgetFrame.fitsConfig(item.config)) throw Error('组件配置过大');
+    }, undefined, undefined, undefined, 'inline');
     if (!await written) throw Error('未能保存卡片设置');
   }
   const changeCards = (change: (cards: Card[]) => void) => commit(draft => change(draft.boards.find(board => board.id === draft.active)!.cards));
@@ -336,12 +374,14 @@ export function Canvas() {
     if (!source?.widget?.detail && !(overview && invoke)) return;
     const sequence = ++detailSequence.current;
     const title = card.title || sourcesRef.current.find(source => source.id === card.plugin)?.title || '插件详情';
-    const config = { ...cardConfig(card), ...(selection ? { selection } : {}) };
     setOpeningDetail(true); setDetailFailure(null); setSelected({ boardId, cardId: card.id });
     try {
       // Detail ownership is checked against the persisted layout, including a just-added card.
       await saveTail.current;
       if (!alive.current) return;
+      const saved = layoutRef.current.boards.find(item => item.id === boardId)?.cards.find(item => item.id === card.id && item.plugin === card.plugin);
+      if (!saved) throw Error('原组件已移除或更换');
+      const config = { ...cardConfig(saved), ...(selection ? { selection } : {}) };
       if (overview && invoke) await invoke('local_overview_api',{action:'open',boardId,cardId:card.id});
       else if (invoke) await api('detail', { plugin: card.plugin, boardId, cardId: card.id, config, title });
       else location.href = browserDetailUrl(location.href, preview, boardId, card.id, config, title, card.plugin);
@@ -350,13 +390,20 @@ export function Canvas() {
     } finally { if (alive.current && sequence === detailSequence.current) setOpeningDetail(false); }
   }
   function restoreReturn(target: ReturnTarget) {
+    if (modalOpen() || saving.current) {
+      returnTarget.current = target;
+      if (!modalOpen()) void saveTail.current.then(() => {
+        if (alive.current && returnTarget.current === target) { returnTarget.current = null; restoreReturn(target); }
+      });
+      return;
+    }
     if (target.requestId) {
       if (restoredReturns.current.has(target.requestId)) return;
       restoredReturns.current.add(target.requestId);
     }
     const owner = layoutRef.current.boards.find(board => board.id === target.boardId);
     if (target.invalid || !owner?.cards.some(card => card.id === target.cardId && (!target.plugin || card.plugin === target.plugin))) { setSelected(null); setNotice('原组件已移除或更换，已返回当前画布。'); return; }
-    cancelGesture(); setMenu(null); setEditor(null); setNaming(null); setDeleting(false); setDetailFailure(null);
+    cancelGesture(); setMenu(null); setDetailFailure(null);
     const next = normalize({ ...layoutRef.current, active: target.boardId }, sourcesRef.current);
     layoutRef.current = next; setLayout(next); setSelected(target);
     if (!invoke) {
@@ -366,11 +413,18 @@ export function Canvas() {
       } catch { /* Returning remains possible when optional browser storage is unavailable. */ }
     }
   }
+  useEffect(() => {
+    if (!modalOpen() && loaded && returnTarget.current) {
+      const target = returnTarget.current;
+      returnTarget.current = null;
+      restoreReturn(target);
+    }
+  }, [editor, boardAction, compactSettings, loaded]);
   async function changeViewOnly(enabled: boolean) {
     if (!invoke || modePending.current || !loaded) return;
     modePending.current = true;
     const revision = modeRevision.current.viewOnly;
-    cancelGesture(); setMenu(null); setEditor(null); setNaming(null); setDeleting(false);
+    cancelGesture(); setMenu(null);
     setViewOnlyBusy(true);
     try {
       await api('setViewOnly', { enabled });
@@ -383,7 +437,7 @@ export function Canvas() {
     if (modePending.current || !loaded) return;
     modePending.current = true; setLayoutLockBusy(true);
     const revision = modeRevision.current.layoutLocked;
-    cancelGesture(); setMenu(null); setEditor(null); setNaming(null); setDeleting(false);
+    cancelGesture(); setMenu(null);
     try {
       if (invoke) await api('setLayoutLocked', { enabled });
       else {
@@ -462,7 +516,7 @@ export function Canvas() {
   }, [invoke, preview, previewError, previewParam, demo]);
   useEffect(() => {
     const receive = (event: Event) => acceptPresentation((event as CustomEvent<unknown>).detail);
-    const pin = (event: Event) => { const pinned = (event as CustomEvent<unknown>).detail; if (typeof pinned !== 'boolean') return; const next = { ...layoutRef.current, pinned }; layoutRef.current = next; setLayout(next); };
+    const pin = (event: Event) => { const pinned = (event as CustomEvent<unknown>).detail; if (typeof pinned !== 'boolean') return; if (persisted.current) persisted.current = { ...persisted.current, pinned }; const next = { ...layoutRef.current, pinned }; layoutRef.current = next; setLayout(next); };
     const error = (event: Event) => { const message = (event as CustomEvent<unknown>).detail; if (typeof message === 'string') setNotice(message); };
     window.addEventListener('flowhub:canvas-presentation', receive);
     window.addEventListener('flowhub:canvas-pinned', pin);
@@ -473,7 +527,7 @@ export function Canvas() {
     document.body.classList.toggle('canvas-compact-mode', presentation.collapsed);
     return () => document.body.classList.remove('canvas-compact-mode');
   }, [presentation.collapsed]);
-  useEffect(() => { if (!loaded) return; fitted.current = ''; const frame = requestAnimationFrame(() => actions.current.fitSurface()); return () => cancelAnimationFrame(frame); }, [width, height, editor, naming, deleting, loaded, viewOnly, layoutLocked]);
+  useEffect(() => { if (!loaded) return; fitted.current = ''; const frame = requestAnimationFrame(() => actions.current.fitSurface()); return () => cancelAnimationFrame(frame); }, [width, height, editor, boardAction, loaded, viewOnly, layoutLocked]);
   useEffect(() => {
     const receive = (value: unknown, fresh = false) => {
       if (!value || typeof value !== 'object') return;
@@ -503,7 +557,7 @@ export function Canvas() {
       const field = event.type === 'flowhub:canvas-layout-locked' ? 'layoutLocked' : 'viewOnly';
       modeRevision.current[field]++; cancelGesture();
       const next = { ...layoutRef.current, [field]: enabled };
-      layoutRef.current = next; setLayout(next); setMenu(null); setEditor(null); setNaming(null); setDeleting(false);
+      layoutRef.current = next; setLayout(next); setMenu(null);
     };
     const changeGlass = (event: Event) => {
       const glass = (event as CustomEvent<unknown>).detail;
@@ -676,6 +730,7 @@ export function Canvas() {
       <span className="toolbar-divider" aria-hidden="true" />
       {presentation.enabled && !viewOnly ? <Tooltip content="收起为状态条"><Button id="collapseCanvas" variant="ghost" aria-label="收起为状态条" disabled={!loaded || compactBusy || layoutLockBusy || viewOnlyBusy} onClick={() => { void changeCompact('setCompact', { collapsed: true }); }}><Minimize2 aria-hidden="true" /></Button></Tooltip> : null}
       <Button id="canvasMore" variant="ghost" aria-label="更多" aria-haspopup="menu" aria-expanded={menu?.kind === 'toolbar'} aria-controls={menu?.kind === 'toolbar' ? 'canvasMenu' : undefined} disabled={!loaded} onClick={() => { if (menu?.kind === 'toolbar') closeMenu(true); else openMore(); }} onKeyDown={event => {
+        if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); openMore(event.key === 'ArrowUp'); }
       }}><Ellipsis aria-hidden="true" /></Button>
       <Tooltip content="关闭组件区域"><Button id="closeSurface" variant="ghost" size="icon-sm" aria-label="关闭组件区域" disabled={!invoke} onClick={() => { if (invoke) void api('close').catch(error => setNotice(String(error))); }}><XIcon aria-hidden="true" /></Button></Tooltip>
@@ -725,7 +780,7 @@ export function Canvas() {
             <Button variant="ghost" aria-label={title + '组件设置'} disabled={editingDisabled} onClick={() => add(card)}><SlidersHorizontal /></Button>
           </div>}
           <Button className="resize-handle absolute" data-resize aria-label="调整组件大小" disabled={editingDisabled} onKeyDown={event => {
-            if (modePending.current || layoutRef.current.viewOnly || layoutRef.current.layoutLocked) return;
+            if (modePending.current || layoutRef.current.viewOnly || layoutRef.current.layoutLocked || isComposingKey(event.nativeEvent)) return;
             if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
             event.preventDefault(); event.stopPropagation(); const min = minimum(card, sources);
             changeCards(cards => { const current = cards.find(item => item.id === card.id)!; current.width = Math.max(min.width, Math.min(1600, current.width! + (event.key === 'ArrowRight' ? 10 : event.key === 'ArrowLeft' ? -10 : 0))); current.height = Math.max(min.height, Math.min(1200, current.height! + (event.key === 'ArrowDown' ? 10 : event.key === 'ArrowUp' ? -10 : 0))); });
@@ -747,13 +802,15 @@ export function Canvas() {
       <AppearancePicker />
       {layout.glass && <GlassTransparency showLabel value={transparency} invoke={invoke} disabled={glassBusy || !invoke || demo} onError={setNotice} />}
     </div> : menu ? <div id="canvasMenu" ref={menuNode} className={`canvas-menu fixed grid ${menu.kind === 'toolbar' ? 'canvas-toolbar-menu' : ''}`} role="menu" aria-label={menu.kind === 'toolbar' ? '布局与桌面组件操作' : '组件操作'} style={{ left: menu.x, top: menu.y }} onKeyDown={event => {
+      if (isComposingKey(event.nativeEvent) || event.defaultPrevented) return;
+      if (event.key === 'Tab') { closeMenu(true); return; }
       const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], index = buttons.indexOf(document.activeElement as HTMLButtonElement);
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) { event.preventDefault(); buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus(); }
     }}>
       {menu.kind === 'toolbar' ? <>
-        <Button id="newBoard" variant="ghost" size="sm" role="menuitem" disabled={!loaded || editingDisabled || layout.boards.length >= 12} onClick={() => { closeMenu(true); setName(''); setNaming('new'); }}>新建布局</Button>
-        <Button id="rename" variant="ghost" size="sm" role="menuitem" disabled={!loaded || editingDisabled} onClick={() => { closeMenu(true); setName(board.title); setNaming('rename'); }}>重命名布局</Button>
-        <Button id="removeBoard" variant="ghost" size="sm" role="menuitem" disabled={!loaded || editingDisabled || layout.boards.length < 2} onClick={() => { closeMenu(true); setDeleting(true); }}>删除布局</Button>
+        <Button id="newBoard" variant="ghost" size="sm" role="menuitem" disabled={!loaded || editingDisabled || layout.boards.length >= 12} onClick={() => { closeMenu(true); setBoardAction('new'); }}>新建布局</Button>
+        <Button id="rename" variant="ghost" size="sm" role="menuitem" disabled={!loaded || editingDisabled} onClick={() => { closeMenu(true); setBoardAction('rename'); }}>重命名布局</Button>
+        <Button id="removeBoard" variant="ghost" size="sm" role="menuitem" disabled={!loaded || editingDisabled || layout.boards.length < 2} onClick={() => { closeMenu(true); setBoardAction('delete'); }}>删除布局</Button>
         <div className="canvas-menu-separator" role="separator" />
         <Button variant="ghost" size="sm" role="menuitem" aria-haspopup="dialog" disabled={!invoke || demo} onClick={() => setMenu({ ...menu, glassPanel: true })}>
           玻璃质感<span className="ml-auto tabular-nums fh-muted">{layout.glass ? transparency + '%' : '关'}</span><ChevronRight aria-hidden="true" />
@@ -769,7 +826,8 @@ export function Canvas() {
       {menuCard ? <Button variant="ghost" size="sm" role="menuitem" disabled={editingDisabled} onClick={() => commit(draft => { const board = draft.boards.find(board => board.id === draft.active)!; board.cards = board.cards.filter(card => card.id !== menuCard.id); })}>移除组件</Button> : null}
       {viewOnly ? <Button variant="ghost" size="sm" role="menuitem" disabled={!invoke || viewOnlyBusy} onClick={() => { setMenu(null); void changeViewOnly(false); }}>{viewOnlyBusy ? '正在退出…' : '退出仅查看状态'}</Button> : null}
     </div> : null}
-    {editor ? <EditorDialog glass={glass} transparency={transparency} overviewVisible={overviewVisible} editor={editor} sources={sources} invoke={invoke} preview={preview} onClose={() => setEditor(null)} onSave={async (plugin, title, config) => {
+    </>}
+    {editor ? <EditorDialog locked={viewOnly || layoutLocked} glass={glass} transparency={transparency} overviewVisible={overviewVisible} editor={editor} sources={sources} invoke={invoke} preview={preview} onClose={() => setEditor(null)} onSave={async (plugin, title, config) => {
       const target = layoutRef.current.boards.find(board => board.id === editor.boardId);
       if (!target || target.id !== layoutRef.current.active) throw Error('原布局已变更');
       if (editor.card && !target.cards.some(card => card.id === editor.card!.id && card.plugin === editor.card!.plugin)) throw Error('原组件已变更');
@@ -787,34 +845,24 @@ export function Canvas() {
       }, undefined, undefined, undefined, 'editor');
       if (!await written) throw Error('组件未能保存，修改已保留，请重试。');
     }} /> : null}
-    {naming ? <Dialog className="canvas-board-dialog" title={naming === 'new' ? '新建布局' : '重命名布局'} busy={false} onClose={() => setNaming(null)}><form className="grid gap-3" id="nameForm" onSubmit={event => {
-      event.preventDefault(); const title = name.trim(); if (!title) return;
-      if (naming === 'new' && layoutRef.current.boards.length >= 12) return;
-      commit(draft => { if (naming === 'new') { const id = crypto.randomUUID(); draft.boards.push({ id, title, cards: [] }); draft.active = id; } else draft.boards.find(board => board.id === draft.active)!.title = title; }); setNaming(null);
-    }}>
-      <Field>
-        <FieldLabel htmlFor="boardName">布局名称</FieldLabel>
-        <Input id="boardName" autoFocus required maxLength={40} placeholder="输入布局名称" value={name} onChange={event => setName(event.target.value)} />
-      </Field>
-      <div className="canvas-board-actions">
-        <Button variant="ghost" onClick={() => setNaming(null)}>取消</Button>
-        <Button type="submit" className="primary" disabled={!name.trim()}>保存</Button>
-      </div>
-    </form></Dialog> : null}
-    {deleting ? <Dialog className="canvas-board-dialog" title="删除此布局？" busy={false} onClose={() => setDeleting(false)}>
-      <p>将移除「<strong>{board.title}</strong>」及其中的 {board.cards.length} 个组件。<br />插件配置会保留。</p>
-      <div className="canvas-board-actions">
-        <Button data-fh-cancel variant="ghost" onClick={() => setDeleting(false)}>取消</Button>
-        <Button id="confirmDelete" variant="destructive" onClick={() => {
-          if (layoutRef.current.boards.length > 1) commit(draft => {
-            draft.boards = draft.boards.filter(board => board.id !== draft.active);
+    {boardAction && <BoardDialog action={boardAction} board={board} locked={viewOnly || layoutLocked}
+      onClose={() => setBoardAction(null)} onSave={async title => {
+        const id = crypto.randomUUID();
+        const result = await commit(draft => {
+          if (draft.active !== board.id) throw Error('布局已切换');
+          if (boardAction === 'new') {
+            if (draft.boards.length >= 12) throw Error('最多 12 个布局');
+            draft.boards.push({ id, title, cards: [] });
+            draft.active = id;
+          } else if (boardAction === 'rename') draft.boards.find(item => item.id === board.id)!.title = title;
+          else {
+            if (draft.boards.length < 2) throw Error('必须保留一个布局');
+            draft.boards = draft.boards.filter(item => item.id !== board.id);
             draft.active = draft.boards[0].id;
-          });
-          setDeleting(false);
-        }}>删除布局</Button>
-      </div>
-    </Dialog> : null}
-    </>}
+          }
+        }, undefined, undefined, undefined, 'editor');
+        return result === true;
+      }} />}
     {compactSettings ? <CompactSettings layout={layout} sources={sources} presentation={presentation} busy={compactBusy} notice={compactError} onClose={() => setCompactSettings(false)} onSave={(enabled, favorites) => { void changeCompact('configureCompact', { enabled, favorites }).then(saved => { if (saved) setCompactSettings(false); }); }} /> : null}
   </div>;
 }

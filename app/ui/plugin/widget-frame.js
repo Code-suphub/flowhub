@@ -1,6 +1,15 @@
 (() => {
   // The frame identity binds RPC to its installed plugin, never to a child-supplied ID.
-  window.FlowHubWidgetFrame={mount(frame,{url,context,rpc,navigate,contextMenu,resize,closeDetail,active=true,persistent=false,detail=false,editor=false}){
+  // Rust validates serialized UTF-8 bytes. Reject non-JSON or oversized data
+  // before passing it to a preview, a save callback or another window.
+  function fitsConfig(value, limit = 65536) {
+    if (!value || Array.isArray(value) || typeof value !== 'object') return false;
+    try {
+      const text = JSON.stringify(value);
+      return text.length <= limit && new Blob([text]).size <= limit;
+    } catch { return false; }
+  }
+  window.FlowHubWidgetFrame={fitsConfig,mount(frame,{url,context,rpc,navigate,contextMenu,resize,closeDetail,active=true,persistent=false,detail=false,editor=false}){
     let disposed=false,sequence=0,glass=false,transparency,ready=false;const pending=new Map();
     const token=crypto.randomUUID(),target=new URL(url,location.href);target.hash=new URLSearchParams({flowhubWidgetToken:token,...(persistent?{flowhubWidgetLifecycle:'1',flowhubWidgetActive:active?'1':'0'}:detail?{flowhubWidgetDetail:'1'}:editor?{flowhubWidgetEditor:'1'}:{})});
     const send=data=>frame.contentWindow?.postMessage({...data,token},'*');
@@ -26,10 +35,10 @@
       if(d.type==='flowhub:widget-size'&&typeof d.height==='number'&&Number.isFinite(d.height)&&d.height>0&&d.height<=2000)resize?.(Math.ceil(d.height));
       if(active&&d.type==='flowhub:widget-navigate'&&(d.action==='detail'||d.action==='editor')){
         const selection=d.selection;
-        if(selection!==undefined&&(!selection||Array.isArray(selection)||typeof selection!=='object'||JSON.stringify(selection).length>4096))return;
+        if(selection!==undefined&&!fitsConfig(selection,4096))return;
         navigate?.(d.action,selection);
       }
-      if(d.type==='flowhub:widget-config'){const p=pending.get(d.id);if(!p)return;clearTimeout(p.timer);pending.delete(d.id);if(d.error)p.reject(Error(d.error));else if(!d.config||Array.isArray(d.config)||typeof d.config!=='object'||JSON.stringify(d.config).length>65536)p.reject(Error('组件配置无效'));else p.resolve(d.config);}
+      if(d.type==='flowhub:widget-config'){const p=pending.get(d.id);if(!p)return;clearTimeout(p.timer);pending.delete(d.id);if(d.error)p.reject(Error(d.error));else if(!fitsConfig(d.config))p.reject(Error('组件配置无效'));else p.resolve(d.config);}
       if(d.type==='flowhub:widget-rpc'&&typeof d.id==='string'&&d.id.length<100){
         try{if(!active)throw Error('组件刷新已暂停');if(!rpc)throw Error('此页面不支持插件调用');const result=await rpc(d.params||{});if(!disposed)send({type:'flowhub:widget-result',id:d.id,result});}catch(e){if(!disposed)send({type:'flowhub:widget-result',id:d.id,error:String(e)});}
       }

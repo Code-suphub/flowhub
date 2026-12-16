@@ -5,7 +5,7 @@ const fs=require('node:fs');
 function setup(){
   const listeners=new Set(),messages=[];let serial=0;
   const window={addEventListener:(_,fn)=>listeners.add(fn),removeEventListener:(_,fn)=>listeners.delete(fn)};
-  vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../../ui/plugin/widget-frame.js'),'utf8'),{window,URL,URLSearchParams,location:{href:'https://host/'},crypto:{randomUUID:()=>String(++serial)},setTimeout,clearTimeout});
+  vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../../ui/plugin/widget-frame.js'),'utf8'),{window,Blob,URL,URLSearchParams,location:{href:'https://host/'},crypto:{randomUUID:()=>String(++serial)},setTimeout,clearTimeout});
   const frame={isConnected:true,contentWindow:{postMessage:m=>messages.push(m)},setAttribute(k,v){this[k]=v;}};
   return {frame,messages,mount:options=>window.FlowHubWidgetFrame.mount(frame,{url:'https://plugin/card.html',context:{},...options}),async emit(data,source=frame.contentWindow){await Promise.all([...listeners].map(fn=>fn({source,data})));},token:()=>new URLSearchParams(new URL(frame.src).hash.slice(1)).get('flowhubWidgetToken')};
 }
@@ -151,7 +151,13 @@ test('editor validates configuration and rejects oversized data',async()=>{
   assert.deepEqual(await saved,{metrics:['cpu']});
   const invalid=h.save(),rejected=assert.rejects(invalid,/组件配置无效/);
   await s.emit({type:'flowhub:widget-config',token:s.token(),id:s.messages.at(-1).id,config:{text:'x'.repeat(65537)}});
-  await rejected;h.dispose();
+  await rejected;
+  for(const config of [{text:'中'.repeat(23000)}, {value:1n}]){
+    const pending=h.save(), failure=assert.rejects(pending,/组件配置无效/);
+    await s.emit({type:'flowhub:widget-config',token:s.token(),id:s.messages.at(-1).id,config});
+    await failure;
+  }
+  h.dispose();
 });
 test('snapshot updates retain the iframe and in-flight RPC identity',async()=>{
   const s=setup();let finish;const h=s.mount({rpc:()=>new Promise(r=>finish=r)}),src=s.frame.src,token=s.token();

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { GripVertical, Maximize2, MoreHorizontal } from 'lucide-react';
+import { useDraftClose } from '../shared/useDraftClose';
 import { Button, Dialog } from '../shared/ui';
 import { ActionMenu } from '../shared/ActionMenu';
 import { Switch } from '../shared/controls';
@@ -30,8 +31,12 @@ export function CompactSettings({ layout, sources, presentation, busy, notice, o
   layout: Layout; sources: Source[]; presentation: Presentation; busy: boolean; notice: string; onClose(): void; onSave(enabled: boolean, favorites: Favorite[]): void;
 }) {
   const [enabled, setEnabled] = useState(presentation.enabled), [favorites, setFavorites] = useState<Favorite[]>(() => favoriteCards(layout, presentation.favorites).map(({ boardId, cardId }) => ({ boardId, cardId })));
-  return <Dialog title="紧凑状态条" busy={busy} notice={notice} onClose={onClose} className="canvas-compact-settings" fixedHeight
-    footer={<div className="canvas-board-actions"><Button variant="ghost" disabled={busy} onClick={onClose}>取消</Button><Button className="primary" disabled={busy} onClick={() => onSave(enabled, favorites)}>{busy ? '保存中…' : '保存'}</Button></div>}>
+  const initial = favoriteCards(layout, presentation.favorites).map(favoriteKey).sort();
+  const changed = enabled !== presentation.enabled || JSON.stringify(favorites.map(favoriteKey).sort()) !== JSON.stringify(initial);
+  const { request, confirmation } = useDraftClose(changed, busy);
+  const close = () => request(onClose);
+  return <Dialog title="紧凑状态条" busy={busy} notice={notice} onClose={close} className="canvas-compact-settings" fixedHeight
+    footer={<div className="canvas-board-actions"><Button variant="ghost" disabled={busy} onClick={close}>取消</Button><Button className="primary" disabled={busy} onClick={() => onSave(enabled, favorites)}>{busy ? '保存中…' : '保存'}</Button></div>}>
     <label className="compact-option compact-enable">
       <span>启用紧凑入口<small id="compact-description">收起画布为状态条，沿用置顶设置。</small></span>
       <Switch label="启用紧凑入口" aria-describedby="compact-description" checked={enabled} disabled={busy} onChange={setEnabled} />
@@ -54,5 +59,6 @@ export function CompactSettings({ layout, sources, presentation, busy, notice, o
       </section>)}
     </div>
     <details className="fh-disclosure"><summary>隐藏后如何恢复</summary><p>隐藏只影响当前窗口。可在设置中选择“打开桌面组件”，重启后仍按常驻设置显示。</p></details>
+    {confirmation}
   </Dialog>;
 }

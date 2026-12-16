@@ -33,7 +33,7 @@ export function WidgetSurface({ overviewVisible, source, card, kind, invoke, pre
         const target = latest.current;
         if (!target.canSaveConfig || !target.onConfigure) throw Error('当前无法保存卡片设置');
         const patch = params.patch;
-        if (!patch || typeof patch !== 'object' || Array.isArray(patch) || JSON.stringify(patch).length > 4096) throw Error('卡片设置无效');
+        if (!host().FlowHubWidgetFrame.fitsConfig(patch, 4096)) throw Error('卡片设置无效');
         await target.onConfigure(patch as Config);
         return { saved: true };
       } : null,
@@ -51,10 +51,7 @@ export function WidgetSurface({ overviewVisible, source, card, kind, invoke, pre
       if (event.data.type === 'flowhub:widget-ready') latest.current.onEditor?.(handle, true);
       if (event.data.type === 'flowhub:widget-draft' && latest.current.onDraft) {
         const config = event.data.config;
-        if (!config || Array.isArray(config) || typeof config !== 'object') return;
-        try {
-          if (JSON.stringify(config).length <= 65536) latest.current.onDraft(config);
-        } catch { /* Ignore non-serializable drafts. */ }
+        if (host().FlowHubWidgetFrame.fitsConfig(config)) latest.current.onDraft(config);
       }
     };
     if (kind === 'editor') { window.addEventListener('message', ready); latest.current.onEditor?.(handle, false); }

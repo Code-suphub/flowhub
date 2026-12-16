@@ -114,6 +114,17 @@ test('React owns the entry and retains the original isolated bridge, with no leg
   assert.equal(fs.existsSync(path.join(app, 'ui/plugin/plugin-canvas.js')), false);
 });
 
+test('native post-save warnings do not discard acknowledged layout changes',async t=>{
+  const s=setup(t,{invoke:(_,args)=>args.action==='save'?{warning:'窗口状态未更新'}:undefined});
+  await ready(s);
+  s.w.document.getElementById('canvas-pinned').click();
+  await wait(()=>s.w.document.getElementById('notice').textContent.includes('窗口状态未更新'));
+  assert.equal(s.w.document.getElementById('canvas-pinned').getAttribute('aria-checked'),'true');
+  s.w.document.querySelector('[data-resize]').dispatchEvent(new s.w.KeyboardEvent('keydown',{bubbles:true,key:'ArrowRight'}));
+  await wait(()=>s.calls.filter(c=>c.action==='save').length===2);
+  assert.equal(s.calls.filter(c=>c.action==='save').at(-1).payload.pinned,true);
+});
+
 test('editor waits for native storage, rejects duplicate saves and retries without replacing the draft', async t => {
   let rejectWrite, attempts = 0;
   const s = setup(t, { invoke(command, args) {
@@ -830,8 +841,11 @@ test('native pointer exit preserves a pending editor; changing edit mode ignores
   const save = s.responses.find(message => message.type === 'flowhub:widget-save');
   s.setCursor({ x: -20, y: -20 }); await wait(() => s.w.document.querySelector('.surface-inactive'));
   assert.equal(s.w.document.getElementById('widgetEditor'), frame);
-  s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-layout-locked', { detail: true })); await wait(() => !s.w.document.querySelector('[role="dialog"]'));
+  s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-layout-locked', { detail: true }));
+  await wait(() => s.w.document.querySelector('.fh-canvas-app').dataset.layoutLocked==='true');
   s.message(frame, { type: 'flowhub:widget-config', id: save.id, config: { late: true } });
+  await wait(() => s.w.document.querySelector('.canvas-editor-dialog [role=alert]'));
+  assert.equal(s.w.document.getElementById('widgetEditor'),frame);
   await new Promise(resolve => setTimeout(resolve, 20)); assert.equal(s.calls.filter(call => call.action === 'save').length, 0);
 });
 
@@ -905,6 +919,80 @@ test('preview retry normalizes query and hash, clears the return link and loads 
   assert.equal(new URL(s.w.document.querySelector('.widget-content').src).pathname, '/demo/card.html');
   assert.equal(s.w.localStorage.getItem('flowhub-canvas-preview'), stored);
   assert.equal(s.calls.length, 0);
+});
+
+test('failed inline preferences cannot leak into queued resize, rename or later detail requests', async t => {
+  let rejectWrite;
+  const writes = [];
+  const s = setup(t,{ invoke(_, args) {
+    if (args.action !== 'save') return;
+    writes.push(args.payload);
+    if (writes.length === 1) return new Promise((_,reject) => { rejectWrite = reject; });
+  }});
+  await ready(s);
+  const frame = s.w.document.querySelector('.widget-content');
+  s.frameMessages(frame);
+  s.message(frame,{type:'flowhub:widget-rpc', id:'layout', params:{action:'configureCard',patch:{deviceLayout:'horizontal'}}});
+  await wait(() => rejectWrite);
+  s.w.document.querySelector('[data-resize]').dispatchEvent(new s.w.KeyboardEvent('keydown',{bubbles:true,key:'ArrowRight'}));
+  assert.equal(writes.length,1);
+  rejectWrite(Error('disk full'));
+  await wait(() => writes.length===2);
+  assert.equal(writes[1].boards[0].cards[0].width,394);
+  assert.ok(s.responses.some(m=>m.id==='layout' && m.error));
+  await more(s); s.button('重命名布局').click(); await wait(()=>s.w.document.getElementById('boardName'));
+  s.input(s.w.document.getElementById('boardName'),'其他工作'); s.submit('nameForm');
+  await wait(()=>writes.length===3);
+  for (const write of writes.slice(1)) assert.deepEqual(write.boards[0].cards[0].config, card.config);
+  s.message(frame,{type:'flowhub:widget-navigate',action:'detail'});
+  await wait(()=>s.calls.some(c=>c.action==='detail'));
+  assert.deepEqual(s.calls.find(c=>c.action==='detail').payload.config, card.config);
+});
+
+test('failed optimistic resize rolls back while unrelated queued pin survives',async t=>{
+  let rejectWrite;
+  const writes=[];
+  const s=setup(t,{invoke(_,args){
+    if(args.action!=='save')return;
+    writes.push(args.payload);
+    if(writes.length===1)return new Promise((_,reject)=>{rejectWrite=reject;});
+  }});
+  await ready(s);
+  const node=s.w.document.querySelector('.canvas-card');
+  node.querySelector('[data-resize]').dispatchEvent(new s.w.KeyboardEvent('keydown',{bubbles:true,key:'ArrowRight'}));
+  await wait(()=>rejectWrite);
+  s.w.document.getElementById('canvas-pinned').click();
+  rejectWrite(Error('disk full'));
+  await wait(()=>writes.length===2 && node.style.width==='384px');
+  assert.equal(writes[1].pinned,true);
+  assert.equal(writes[1].boards[0].cards[0].width,384);
+});
+
+test('external layout lock and view-only suspend a dirty editor and preserve it across unlock',async t=>{
+  const s=setup(t);await ready(s);
+  const frame=await edit(s); s.frameMessages(frame);
+  s.message(frame,{type:'flowhub:widget-ready'});
+  const title=s.w.document.getElementById('cardTitle');
+  s.input(title,'未完成的修改');
+  const submit=s.w.document.querySelector('button[form="widgetForm"]');
+  await wait(()=>!submit.disabled);
+  for(const event of ['flowhub:canvas-layout-locked','flowhub:canvas-view-only']){
+    s.w.dispatchEvent(new s.w.CustomEvent(event,{detail:true}));
+    await wait(()=>submit.disabled);
+    assert.equal(s.w.document.getElementById('widgetEditor'),frame);
+    assert.equal(title.value,'未完成的修改');
+    s.submit('widgetForm');
+    s.w.dispatchEvent(new s.w.CustomEvent(event,{detail:false}));
+    await wait(()=>!submit.disabled);
+    assert.equal(title.value,'未完成的修改');
+  }
+  assert.ok(!s.responses.some(m=>m.type==='flowhub:widget-save'));
+  s.w.dispatchEvent(new s.w.CustomEvent('flowhub:canvas-return',{detail:{boardId:'default',cardId:'one'}}));
+  s.button('取消').click();
+  await wait(()=>s.button('放弃修改'));
+  s.button('放弃修改').click();
+  await wait(()=>!frame.isConnected);
+  assert.ok(!s.calls.some(c=>c.action==='save'));
 });
 
 test('save queue serializes immutable snapshots and recovers after a failure', async t => {

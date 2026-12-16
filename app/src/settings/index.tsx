@@ -17,6 +17,7 @@ import { Tools } from './Tools';
 import { CanvasSettings } from './CanvasSettings';
 import { WebCatalog, Memos } from './Collections';
 import { Applications } from './Applications';
+import { useDraftClose } from '../shared/useDraftClose';
 import { call, host, readonly, type InstalledPlugin } from './api';
 import { SettingsStore, useSettings } from './store';
 import { signature } from './model';
@@ -74,7 +75,8 @@ export function Settings({ store }: { store: SettingsStore }) {
     try { store.applyJson(); setJson(false); return true; } catch (e) { store.notice(String(e), true); return false; }
   }
   function openJson() { jsonBefore.current = store.snapshot().jsonText; setJson(true); }
-  function cancelJson() { if (!store.snapshot().busy) { store.restoreJson(jsonBefore.current); setJson(false); } }
+  const jsonDraft = useDraftClose(json && s.jsonText !== null && s.jsonText !== (jsonBefore.current ?? JSON.stringify(s.config, null, 2)), s.busy);
+  function cancelJson() { jsonDraft.request(() => { store.restoreJson(jsonBefore.current); setJson(false); }); }
   function navigate(requested: string) {
     const id = settingsLocation(requested);
     if(!id && (readonly() || !requested.startsWith('plugin:')))return false;
@@ -181,6 +183,7 @@ export function Settings({ store }: { store: SettingsStore }) {
     {json && s.config ? <Dialog title={readonly() ? '查看完整配置 JSON' : '编辑完整配置 JSON'} busy={s.busy} onClose={cancelJson} notice={s.error ? s.notice : undefined} className="settings-json-dialog" fixedHeight
       footer={<div className="settings-dialog-actions">{!readonly() ? <Button disabled={s.busy} onClick={cancelJson}>取消编辑</Button> : null}<Button disabled={s.busy} onClick={() => { finishJson(); }}>{readonly() ? '完成' : '完成编辑'}</Button></div>}>
       <p className="fh-muted">{readonly() ? '此处查看 FlowHub 完整配置。' : '此处编辑完整配置；完成后进入草稿，保存后生效。'}</p>
+      {jsonDraft.confirmation}
       <Textarea aria-label="完整配置 JSON" className="settings-code" rows={18} spellCheck={false} readOnly={readonly() || s.busy || s.conflict} value={s.jsonText ?? JSON.stringify(s.config, null, 2)} onChange={e => store.setJson(e.target.value)} />
     </Dialog> : null}
     {reset ? <Dialog title="重置未保存修改" busy={s.busy} onClose={() => setReset(false)}><p>{s.conflict ? '保留源草稿并加载当前目标配置？' : '放弃当前编辑，重新加载已保存配置？'}</p><Button onClick={() => void store.run(async () => { await store.reset(); setReset(false); })}>确认重置</Button></Dialog> : null}

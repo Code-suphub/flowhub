@@ -436,7 +436,14 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
     if action=="save"{
         if payload.get("boards").is_some(){let next:Layout=serde_json::from_value(payload).map_err(|e|e.to_string())?;state.save_from_canvas(next)?;}
         else {let presentation:Presentation=serde_json::from_value(payload).map_err(|e|e.to_string())?;state.save_presentation(presentation)?;}
-        let pinned=state.layout.lock().unwrap().pinned;if let Some(w)=app.get_webview_window("plugin-canvas"){w.set_always_on_top(pinned).map_err(|e|e.to_string())?;}
+        // The atomic file write already succeeded. Failure of a window effect
+        // must not cause the next canvas transaction to undo the saved layout.
+        let pinned = state.layout.lock().unwrap().pinned;
+        if let Some(w) = app.get_webview_window("plugin-canvas") {
+            if let Err(err) = w.set_always_on_top(pinned) {
+                return Ok(json!({"warning": format!("布局已保存，但窗口置顶状态未更新：{err}")}));
+            }
+        }
     }
     else if action=="setGlassTransparency" {
         let value=payload["value"].as_u64().filter(|n|*n<=90).ok_or("背景透明度应在 0% 到 90% 之间")? as u8;
