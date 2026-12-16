@@ -1,3 +1,4 @@
+import { isComposingKey } from '../shared/shortcuts';
 import { orderKey, orderShortcuts } from '../shared/order';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { GripVerticalIcon, FolderIcon, FolderOpenIcon, Globe2Icon, TerminalSquareIcon, MoreHorizontalIcon, PlusIcon, MoveRightIcon, Trash2Icon, ListChecksIcon, SearchIcon, ChevronRightIcon, XIcon } from 'lucide-react';
@@ -10,7 +11,7 @@ import { Choice } from './fields';
 import { host, readonly, write } from './api';
 import { clone, entries, importWeb, moveNodes, moveMemo, removeNodes, webSelection, renameCategory, memoTree, type MemoBranch, type MemoMoveRef, type MemoDropPosition, type Bag, type Memo, type WebNode } from './model';
 import { useTreeView } from './useTreeView';
-import { useCatalogDragMotion } from './useCatalogDragMotion';
+import { useCatalogDragMotion } from '../shared/useCatalogDragMotion';
 import { SettingsStore, useSettings } from './store';
 import { ViewDetails, useViewScroll, useViewState } from './view-state';
 import './memo-settings.css';
@@ -107,7 +108,7 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
       setDropTarget(null);
     };
     const onCancel = () => { cleanup(); setDropTarget(null); };
-    const onKey = (key: KeyboardEvent) => { if (key.key === 'Escape') { key.preventDefault(); onCancel(); } };
+    const onKey = (key: KeyboardEvent) => { if (key.key === 'Escape' && !isComposingKey(key)) { key.preventDefault(); onCancel(); } };
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
@@ -156,7 +157,7 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
     });
   }
   function handleTreeKey(event: ReactKeyboardEvent<HTMLElement>, index: number) {
-    if (event.target !== event.currentTarget || event.altKey || event.nativeEvent.isComposing) return;
+    if (event.target !== event.currentTarget || event.altKey || isComposingKey(event.nativeEvent)) return;
     const { node: item, parent } = visible[index];
     const open = expanded.has(item.id);
     let target = -1;
@@ -365,7 +366,7 @@ export function Memos({ store }: { store: SettingsStore }) {
   function finishDrag() { dragging.current = null; setDropTarget(null); }
   useEffect(() => {
     const cancel = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !dragging.current) return;
+      if (event.key !== 'Escape' || isComposingKey(event) || !dragging.current) return;
       event.preventDefault(); event.stopPropagation(); finishDrag();
     };
     window.addEventListener('keydown', cancel, true);

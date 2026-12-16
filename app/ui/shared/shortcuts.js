@@ -43,8 +43,11 @@
     const key=keyName(event.key || '');
     return own(keyNames,key) || (/^f([1-9]|1\d|2[0-4])$/.test(key)?key.toUpperCase():null);
   }
+  function isComposingKey(event) {
+    return event.isComposing || event.key==='Process' || event.keyCode===229;
+  }
   function capture(event,allowBare=false,mac=isMac()) {
-    if (event.isComposing || event.key==='Process' || event.keyCode===229 || event.repeat || ['Shift','Control','Alt','Meta','OS','Super','AltGraph','Fn'].includes(event.key)) return null;
+    if (isComposingKey(event) || event.repeat || ['Shift','Control','Alt','Meta','OS','Super','AltGraph','Fn'].includes(event.key)) return null;
     if (!mac && event.getModifierState?.('AltGraph')) return {error:'暂不支持 AltGraph 组合，请换一组快捷键'};
     const key=eventKey(event);
     if (!key) return {error:'该按键暂不支持，请换一组快捷键'};
@@ -54,7 +57,7 @@
     return {value:[...mods,key].join('+')};
   }
   function matches(event,shortcut,mac=isMac()) {
-    if (event.isComposing || event.key==='Process' || event.keyCode===229) return false;
+    if (isComposingKey(event)) return false;
     const tokens=parts(shortcut,mac),keys=tokens.filter(key=>!modifiers.includes(key));
     if (tokens.some(key=>!key) || keys.length!==1) return false;
     const flags=[event.ctrlKey,event.altKey,event.shiftKey,event.metaKey];
@@ -69,7 +72,7 @@
     const pretty=key=>(own({arrowup:'↑',arrowdown:'↓',arrowleft:'←',arrowright:'→'},key) || own(punctuation,own(keyNames,key)) || own(keyNames,key) || (/^numpad\d$/.test(key)?'Num '+key.slice(-1):key.toUpperCase()));
     return [...modifiers.filter(key=>tokens.includes(key)).map(key=>labels[key]),...keys.map(pretty)].join(' + ');
   }
-  const api={isMac,canonical,capture,matches,format};
+  const api={isComposingKey,isMac,canonical,capture,matches,format};
   root.FlowHubShortcuts=api;
   if (typeof module !== 'undefined') module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

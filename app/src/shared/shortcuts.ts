@@ -5,6 +5,7 @@ export interface ShortcutEvent {
   isComposing?: boolean; keyCode?: number; repeat?: boolean; getModifierState?: (key: string) => boolean;
 }
 interface ShortcutKeys {
+  isComposingKey(event: ShortcutEvent): boolean;
   isMac(): boolean;
   canonical(text: string, mac?: boolean): string;
   capture(event: ShortcutEvent, allowBare?: boolean, mac?: boolean): {value?: string; error?: string} | null;
@@ -13,3 +14,4 @@ interface ShortcutKeys {
 }
 declare global { interface Window { FlowHubShortcuts: ShortcutKeys } }
 export const shortcutKeys = window.FlowHubShortcuts;
+export const { isComposingKey } = shortcutKeys;

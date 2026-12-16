@@ -1584,6 +1584,9 @@ bind(document, "keydown", (e) => {
   // is outside the search root; launcher shortcuts must not reach through it.
   if (document.querySelector('.fh-command-dialog')) return;
   if (document.querySelector('.clipboard-note-dialog,.clipboard-source-popup[data-open]')) return;
+  // 组合输入期间不抢焦点：IME 的按键交给输入法，F6 也在之后才处理。
+  const justCommittedComposition = e.key === "Enter" && performance.now() - searchCompositionEndedAt < 80;
+  if (searchInputComposing || window.FlowHubShortcuts.isComposingKey(e) || justCommittedComposition) return;
   if (externalActivation && e.key!=="Escape") {e.preventDefault();return;}
   // The shared Dialog owns Escape, Enter and its focus trap while confirming.
   if (state.deletingClipboard) return;
@@ -1594,9 +1597,6 @@ bind(document, "keydown", (e) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void saveClipboardEdit(); return; }
     return;
   }
-  // 组合输入期间不抢焦点：IME 的按键交给输入法，F6 也在之后才处理。
-  const justCommittedComposition = e.key === "Enter" && performance.now() - searchCompositionEndedAt < 80;
-  if (searchInputComposing || e.isComposing || e.keyCode === 229 || e.key === "Process" || justCommittedComposition) return;
   if (window.FlowHubShortcuts?.matches(e,'CommandOrControl+Shift+P')) {e.preventDefault();if(!e.repeat)requestCommands();return;}
   if (window.FlowHubShortcuts?.matches(e,'CommandOrControl+Shift+H')) {e.preventDefault();if(!e.repeat)requestQueryHistory();return;}
   if (e.key === "F6") { e.preventDefault(); focusResultAction(e.shiftKey ? -1 : 1); return; }

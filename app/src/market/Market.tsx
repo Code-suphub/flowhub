@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../shared/time';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderPlusIcon, ListFilterIcon, MoreHorizontalIcon, RefreshCwIcon, SearchIcon, SlidersHorizontalIcon } from 'lucide-react';
 import { Button, Dialog, Input, Tabs } from '../shared/ui';
@@ -21,12 +22,10 @@ type Confirmation = { title:string; detail:string; warning?:string; install?:boo
 type DetailTarget = {kind:'catalog';key:string;versionKey:string} | {kind:'installed';key:string};
 const names = new Intl.Collator('zh-CN');
 const candidateKey=(item:Candidate)=>JSON.stringify([item.source,item.manifest.id,item.manifest.version]);
-const checkedTimeFormat=new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit'});
-const checkedDateFormat=new Intl.DateTimeFormat('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
 function formatCheckedAt(timestamp:number) {
   const checked=new Date(timestamp), now=new Date();
   const sameDay=checked.getFullYear()===now.getFullYear() && checked.getMonth()===now.getMonth() && checked.getDate()===now.getDate();
-  return sameDay?checkedTimeFormat.format(checked):checkedDateFormat.format(checked);
+  return formatTimestamp(checked, sameDay ? 'minutes' : 'sample');
 }
 const capabilities=[{value:'all',label:'全部功能'},{value:'searchable',label:'搜索入口'},{value:'widget',label:'桌面组件'},{value:'statusSurface',label:'状态面板'}] as const;
 function MarketEmpty({title,description,children}: {title:string;description:string;children?:React.ReactNode}) {

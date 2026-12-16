@@ -230,16 +230,15 @@ test('Switch emits controlled booleans and exposes checked state and label', asy
   assert.deepEqual(s.calls, [true, false]);
 });
 
-test('Help renders single Info icon and toggles popup on click rather than hover', async t => {
-  const s = await setup(t, 'help', { label: '口径说明', content: '仅按点击展开说明' });
+test('Help renders single Info icon and previews on hover and pins until a second click', async t => {
+  const s = await setup(t, 'help', { label: '口径说明', content: '指标的计算方式' });
   const svg = s.trigger.querySelector('svg');
   assert.ok(svg, 'Help trigger renders icon SVG');
   assert.ok(svg.classList.contains('lucide-info'), 'Help uses Info icon rather than CircleHelp');
-  s.trigger.dispatchEvent(new s.w.MouseEvent('mouseenter', { bubbles: true }));
-  await new Promise(resolve => setTimeout(resolve, 25));
-  assert.equal(s.document.querySelector('.fh-help-popup'), null, 'Help must not open on hover');
+  s.trigger.dispatchEvent(new s.w.MouseEvent('pointerover', { bubbles: true }));
+  await wait(() => s.trigger.getAttribute('aria-expanded') === 'true');
   s.trigger.click();
-  await wait(() => s.document.querySelector('.fh-help-popup')?.textContent === '仅按点击展开说明');
+  await wait(() => s.document.querySelector('.fh-help-popup')?.textContent === '指标的计算方式');
   assert.equal(s.trigger.getAttribute('aria-expanded'), 'true');
   s.trigger.click();
   await wait(() => !s.document.querySelector('.fh-help-popup'));

@@ -1,3 +1,4 @@
+import { isComposingKey } from './shortcuts';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { observePopupOwner } from '../../../../common-components/packages/frontend/dom/popup';
 import { cn } from '../lib/utils';
@@ -22,17 +23,42 @@ export function Tooltip({children, content}: {children: ReactElement; content?: 
     </ShadcnTooltip>
   </TooltipProvider>;
 }
-/** 以无外框单层信息图标点击展开说明浮层。 */
+/** 悬停或聚焦预览，首次点击固定，再次点击或 Esc 关闭。 */
 export function Help({label = '说明', side = 'bottom', align = 'start', children}: {
   label?: string; side?: 'top' | 'bottom'; align?: 'start' | 'center' | 'end'; children: ReactNode;
 }) {
-  return <span className="fh-help"><Popover.Root>
-    <Popover.Trigger aria-label={label}>
+  const [mode, setMode] = useState<'closed' | 'preview' | 'pinned'>('closed');
+  const timer = useRef<number | undefined>(undefined);
+  const id = useId();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  function preview() {
+    clearTimeout(timer.current);
+    setMode(current => current === 'closed' ? 'preview' : current);
+  }
+  function leave() {
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setMode(current => current === 'preview' ? 'closed' : current), 160);
+  }
+  return <span className="fh-help"><Popover.Root open={mode !== 'closed'} onOpenChange={(next, details) => {
+    if (details.reason === 'escape-key' && isComposingKey(details.event)) { details.cancel(); return; }
+    if (details.reason === 'trigger-press' && mode === 'preview') {
+      details.cancel();
+      setMode('pinned');
+    } else setMode(next ? 'pinned' : 'closed');
+  }}>
+    <Popover.Trigger aria-label={label} aria-describedby={mode === 'closed' ? undefined : id}
+      onPointerEnter={event => { if (event.pointerType !== 'touch') preview(); }}
+      onPointerLeave={event => { if (!event.currentTarget.matches(':focus-visible')) leave(); }}
+      onFocus={preview}
+      onBlur={leave}>
       <Info size={15} strokeWidth={1.6} aria-hidden="true" />
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner className="fh-help-positioner" side={side} align={align} sideOffset={5} collisionPadding={12}>
-        <Popover.Popup className="fh-help-popup" aria-label={label} initialFocus={false}>{children}</Popover.Popup>
+        <Popover.Popup className="fh-help-popup" aria-label={label} initialFocus={false} finalFocus={false}
+          onPointerEnter={preview} onPointerLeave={leave}>
+          <span id={id}>{children}</span>
+        </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>
   </Popover.Root></span>;

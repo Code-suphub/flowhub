@@ -1,5 +1,5 @@
 import { orderKey, orderShortcuts } from '../shared/order';
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon } from 'lucide-react';
 import { Button, Dialog } from '../shared/ui';
@@ -8,7 +8,7 @@ import { Choice, Row, Shortcut, TextField, Toggle } from './fields';
 import { host, readonly, write } from './api';
 import { clipboardLimit, hasExclusions, searchScopeModes } from './model';
 import { SettingsStore, useSettings } from './store';
-import { useCatalogDragMotion } from './useCatalogDragMotion';
+import { useListDrag } from '../shared/useListDrag';
 import { MenuBar } from './MenuBar';
 import { DataPanel, PathControl } from './DataPanel';
 import { SettingsSection } from './SettingsSection';
@@ -29,13 +29,7 @@ export function Core({ store, section, onLocateStorage }: { store: SettingsStore
   const [previewOrder, setPreviewOrder] = useState<string[] | null>(null);
   const displayOrder = readonly() ? previewOrder ?? order : order;
   const searchPlugins = [...displayOrder.flatMap(id => s.plugins.filter(plugin => plugin.id === id)), ...s.plugins.filter(plugin => !displayOrder.includes(plugin.id))];
-  const [draggingSource, setDraggingSource] = useState('');
   const [orderNotice, setOrderNotice] = useState('');
-  const [dropTarget, setDropTarget] = useState<{ id: string; position: 'before' | 'after' } | null>(null);
-  const dropTargetRef = useRef<{ id: string; position: 'before' | 'after' } | null>(null);
-  const stopPointerDrag = useRef<(() => void) | null>(null);
-  const draggedHandle = useRef(false);
-  const dragMotion = useCatalogDragMotion({ rowSelector: '.settings-search-item[data-source]', identityAttribute: 'data-source', previewClassName: 'fh-root settings-search-drag-preview', draggingClassName: 'settings-search-dragging' });
   const moveOrder = (id: string, index: number) => {
     const from = displayOrder.indexOf(id);
     if (s.busy || s.conflict || index < 0 || index >= displayOrder.length || from < 0 || from === index) return;
@@ -44,80 +38,11 @@ export function Core({ store, section, onLocateStorage }: { store: SettingsStore
     const plugin = searchPlugins.find(source => source.id === id);
     setOrderNotice(`${plugin?.settingsName || plugin?.name || names[id] || id}已移至第 ${index + 1} 位`);
   };
-  const updateDropTarget = (next: { id: string; position: 'before' | 'after' } | null) => {
-    const current = dropTargetRef.current;
-    if (current?.id === next?.id && current?.position === next?.position) return;
-    dropTargetRef.current = next; setDropTarget(next);
-  };
-  function beginSearchDrag(source: string, event: ReactPointerEvent<HTMLButtonElement>) {
-    if (event.button !== 0 || s.busy || s.conflict) return;
-    draggedHandle.current = false;
-    const list = event.currentTarget.closest<HTMLElement>('.settings-search-list');
-    const sourceRow = event.currentTarget.closest<HTMLElement>('.settings-search-item[data-source]');
-    if (!list || !sourceRow) return;
-    stopPointerDrag.current?.();
-    const { pointerId, clientX, clientY } = event;
-    let moved = false;
-    const rowAt = (x: number, y: number) => {
-      const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('.settings-search-item[data-source]');
-      return row && list.contains(row) && row.dataset.source !== source && displayOrder.includes(row.dataset.source!) ? row : null;
-    };
-    const dropAt = (row: HTMLElement, y: number) => {
-      const rect = row.getBoundingClientRect(), position = (y - rect.top) < rect.height / 2 ? 'before' : 'after';
-      const id = row.dataset.source!;
-      updateDropTarget({ id, position });
-      return { id, position } as const;
-    };
-    const cleanup = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      window.removeEventListener('blur', onCancel);
-      window.removeEventListener('keydown', onKey);
-      dragMotion.end();
-      if (stopPointerDrag.current === cleanup) stopPointerDrag.current = null;
-    };
-    const onMove = (move: PointerEvent) => {
-      if (move.pointerId !== pointerId) return;
-      if (!moved && Math.hypot(move.clientX - clientX, move.clientY - clientY) < 5) return;
-      if (!moved) dragMotion.lift(sourceRow, list, [source], clientX, clientY);
-      moved = true;
-      draggedHandle.current = true;
-      dragMotion.move(move.clientX, move.clientY);
-      move.preventDefault();
-      const row = rowAt(move.clientX, move.clientY);
-      if (row) dropAt(row, move.clientY);
-      else updateDropTarget(null);
-    };
-    const onUp = (up: PointerEvent) => {
-      if (up.pointerId !== pointerId) return;
-      if (moved) {
-        const row = rowAt(up.clientX, up.clientY);
-        if (row) {
-          const { id, position } = dropAt(row, up.clientY), targetIndex = displayOrder.indexOf(id);
-          let index = targetIndex + (position === 'after' ? 1 : 0);
-          if (displayOrder.indexOf(source) < index) index--;
-          dragMotion.captureDrop();
-          moveOrder(source, index);
-        }
-      }
-      cleanup(); setDraggingSource(''); updateDropTarget(null);
-    };
-    const onCancel = () => { cleanup(); setDraggingSource(''); updateDropTarget(null); };
-    const onKey = (key: KeyboardEvent) => { if (key.key === 'Escape') { key.preventDefault(); onCancel(); } };
-    setDraggingSource(source);
-    window.addEventListener('pointermove', onMove, { passive: false });
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onCancel);
-    window.addEventListener('blur', onCancel);
-    window.addEventListener('keydown', onKey);
-    stopPointerDrag.current = cleanup;
-  }
+  const { draggingSource, dropTarget, draggedHandle, beginDrag } = useListDrag(displayOrder, moveOrder,
+    { disabled: s.busy || s.conflict, scope:activeSection });
   const savedOrganizer = s.saved?.core.menuBar.organizerEnabled;
   useEffect(() => { if (activeSection !== 'menubar' || readonly()) return; const refresh = () => void store.run(() => store.refreshMenu()); refresh(); window.addEventListener('focus', refresh); return () => window.removeEventListener('focus', refresh); }, [activeSection, savedOrganizer, store]);
   const previewInspect = readonly() && ['general', 'search', 'menubar', 'data', 'updates'].includes(activeSection);
-  useEffect(() => () => stopPointerDrag.current?.(), []);
-  useEffect(() => { stopPointerDrag.current?.(); setDraggingSource(''); updateDropTarget(null); }, [activeSection]);
   return <><fieldset disabled={s.busy || s.conflict || (readonly() && !previewInspect)} className="settings-fieldset"><section className="settings-core-panel" data-section={activeSection} id={`panel-${activeSection}`} aria-label={sectionLabels[activeSection]}>
     {activeSection === 'general' ? <GeneralSettings store={store} /> : null}
     {activeSection === 'search' ? <>
@@ -141,7 +66,7 @@ export function Core({ store, section, onLocateStorage }: { store: SettingsStore
           <span className="settings-search-toggle">启用</span>
           <span className="settings-search-shortcut">范围键<Help label="范围键录入说明" align="end">点击范围键后录入。录入时按 Delete 清空。</Help></span>
         </div>
-        <div className="settings-search-list" role="list" aria-label="搜索来源与顺序" data-setting-label="搜索来源与顺序" tabIndex={-1}>
+        <div className="settings-search-list" data-order-list="" role="list" aria-label="搜索来源与顺序" data-setting-label="搜索来源与顺序" tabIndex={-1}>
           {searchPlugins.map(plugin => {
             const index = displayOrder.indexOf(plugin.id), sortable = index >= 0;
             const label = plugin.settingsName || plugin.name || names[plugin.id] || plugin.id;
@@ -154,7 +79,7 @@ export function Core({ store, section, onLocateStorage }: { store: SettingsStore
                   // A drag can end back over the handle and emit a pointer click.
                   if (open && draggedHandle.current && details.event instanceof MouseEvent && details.event.detail > 0) details.cancel();
                 }}>
-                  <Popover.Trigger className="settings-search-grip" draggable={false} disabled={s.busy || s.conflict} aria-label={`调整${label}顺序`} aria-keyshortcuts={orderShortcuts} aria-description="拖动排序，方向键移动，Home 和 End 移到首尾" onPointerDown={e => beginSearchDrag(plugin.id, e)} onKeyDown={e => {
+                  <Popover.Trigger className="settings-search-grip" draggable={false} disabled={s.busy || s.conflict} aria-label={`调整${label}顺序`} aria-keyshortcuts={orderShortcuts} aria-description="拖动排序，方向键移动，Home 和 End 移到首尾" onPointerDown={e => beginDrag(plugin.id, e)} onKeyDown={e => {
                     orderKey(e, index, displayOrder.length, to => moveOrder(plugin.id, to));
                   }}><GripVerticalIcon aria-hidden="true" /></Popover.Trigger>
                   <Popover.Portal>

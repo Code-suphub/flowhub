@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
-// Presentation only: the catalog owns hit testing and configuration changes.
+// Presentation only: list and tree owners handle hit testing and configuration.
 // Pointer frames move one overlay without rerendering the entire tree.
 type DragMotionOptions = {
   rowSelector?: string;

@@ -1,3 +1,4 @@
+import { isComposingKey } from '../shared/shortcuts';
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Eye, GripVerticalIcon, LayoutGrid, Lock, LockOpen, Minimize2, Pin, Plus, RotateCcw, SlidersHorizontal, XIcon } from 'lucide-react';
 import { Button, Dialog, Input } from '../shared/ui';
@@ -515,7 +516,7 @@ export function Canvas() {
     }
     const move = (event: PointerEvent | MouseEvent) => { if (stopped) return; revision++; track(event.clientX, event.clientY); };
     const down = (event: PointerEvent) => { if (!menuNode.current?.contains(event.target as Node) && !(current.current.menu?.kind === 'toolbar' && moreButton()?.contains(event.target as Node))) close(); };
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && current.current.menu) { event.preventDefault(); cancelLeave(); closeMenu(true); } };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && !isComposingKey(event) && current.current.menu) { event.preventDefault(); cancelLeave(); closeMenu(true); } };
     const leave = () => { close(); if (!invoke) { revision++; track(-1, -1); } };
     const hide = () => { stopped = true; revision++; pollEpoch++; clearTimeout(timer); close(); };
     const show = () => { if (stopped && activity.isActive()) { stopped = false; if (invoke) void poll(); } };

@@ -1,3 +1,4 @@
+import { isComposingKey } from '../shared/shortcuts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { XIcon } from 'lucide-react';
 import { Button } from '../shared/ui';
@@ -46,7 +47,7 @@ export function MenuBarPanel() {
     open();
     let unlisten: (() => void) | undefined, disposed = false;
     void nativeHost()?.event?.listen('menu-bar-panel-opened', open).then(stop => {if (disposed) stop();else unlisten = stop;}).catch(error => setNotice(String(error)));
-    const key = (event: KeyboardEvent) => {if (event.key === 'Escape') close();};
+    const key = (event: KeyboardEvent) => {if (event.key === 'Escape' && !event.defaultPrevented && !isComposingKey(event)) close();};
     document.addEventListener('keydown', key);
     return () => {alive.current = false;disposed = true;unlisten?.();document.removeEventListener('keydown', key);};
   }, [available, close, open]);

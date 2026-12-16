@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../shared/time';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRightIcon, MonitorIcon } from 'lucide-react';
 import { Toggle } from '@base-ui/react/toggle';
@@ -239,7 +240,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
   ];
   const resourceStatus = resourcesError || resources?.error ||
     (!native ? '浏览器预览' : !resources?.at ? '等待资源监控采样' :
-      `${new Date(resources.at).toLocaleTimeString()} 更新${resources.stale ? ' · 采样已过期' : ''}`);
+      `${formatTimestamp(resources.at, 'clock')} 更新${resources.stale ? ' · 采样已过期' : ''}`);
 
   const dockStatus = desktopError || desktop?.error || dockFeedback ||
     (dockAction ? dockAction === 'moveDock' ? '正在切换屏幕…' : '正在调整停靠位置…' : '') ||

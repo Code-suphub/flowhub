@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../shared/time';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArchiveIcon, DatabaseIcon, FileCogIcon, HistoryIcon, ActivityIcon, RefreshCwIcon, FolderOpenIcon } from 'lucide-react';
 import { Button, Dialog, Input } from '../shared/ui';
@@ -16,8 +17,7 @@ import './data.css';
 
 const names: Record<string,string> = { all:'全部配置', core:'全局设置', web:'网页目录设置', app:'应用', clipboard:'剪贴板', memo:'备忘录', tools:'工具' };
 const message = (reason: unknown) => reason instanceof Error ? reason.message : String(reason);
-const historyDate=new Intl.DateTimeFormat('zh-CN',{dateStyle:'short',timeStyle:'medium',hour12:false});
-const stamp = (value: unknown) => { const date=new Date(Number(value));return Number.isFinite(date.getTime()) ? historyDate.format(date) : '未知时间'; };
+const stamp = (value: unknown) => { const date=new Date(Number(value));return Number.isFinite(date.getTime()) ? formatTimestamp(date) : '未知时间'; };
 const size = (value: unknown) => { const bytes=Number(value)||0;return bytes<1024?`${bytes} B`:`${(bytes/1024).toFixed(bytes%1024?1:0)} KB`; };
 
 export function PathControl({ store, storage = false, compact = false }: { store: SettingsStore; storage?: boolean; compact?: boolean }) {

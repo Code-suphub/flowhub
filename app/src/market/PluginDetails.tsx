@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../shared/time';
 import { useState } from 'react';
 import { ChevronDownIcon, MoreHorizontalIcon, ShieldCheckIcon } from 'lucide-react';
 import { Button, Dialog } from '../shared/ui';
@@ -14,7 +15,7 @@ type ReleaseHistory = {releases:Release[];bounded:boolean};
 type VersionPicker = {value:string;options:SelectOption[];onChange:(value:string)=>void};
 
 function ReleaseDate({value}: {value?:string}) {
-  return value && Number.isFinite(Date.parse(value))?<time dateTime={value}>{new Date(value).toLocaleDateString()}</time>:null;
+  return value && Number.isFinite(Date.parse(value))?<time dateTime={value}>{formatTimestamp(new Date(value), 'date')}</time>:null;
 }
 
 function OfficialHistory({id}: {id:string}) {
@@ -95,7 +96,7 @@ export function PluginDetails({item,source,installed,installedView,officialHisto
       <summary>本机信息<ChevronDownIcon aria-hidden="true"/></summary>
       <dl>
         <dt>安装目录</dt><dd><code>{installed.directory}</code></dd>
-        <dt>最近加载</dt><dd>{installed.lastLoadedAt?new Date(installed.lastLoadedAt).toLocaleString():'暂无记录'}</dd>
+        <dt>最近加载</dt><dd>{installed.lastLoadedAt?formatTimestamp(new Date(installed.lastLoadedAt)):'暂无记录'}</dd>
       </dl>
     </details>:null}
     <details className="market-current-release" open>

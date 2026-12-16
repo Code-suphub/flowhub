@@ -1,7 +1,9 @@
-name: Release macOS
+name: FlowHub UI and macOS Release
 
 on:
+  pull_request:
   push:
+    branches: [main]
     tags:
       - "v*"
 
@@ -13,7 +15,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  joint-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: flowhub
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Code-suphub/flowhub-plugins
+          ref: ${{ vars.FLOWHUB_PLUGINS_REF || 'main' }}
+          path: flowhub-plugins
+          persist-credentials: false
+      - uses: ./flowhub-plugins/.github/actions/joint-ui
   release:
+    needs: joint-ui
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-15
     strategy:
       fail-fast: false

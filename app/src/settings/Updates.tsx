@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../shared/time';
 import { useRef, useState } from 'react';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Button } from '../shared/ui';
@@ -19,7 +20,6 @@ const statusNames: Record<string, string> = {
   'up-to-date': '已是最新版本',
   error: '更新失败',
 };
-const dateFormat=new Intl.DateTimeFormat('zh-CN',{dateStyle:'short',timeStyle:'short',hour12:false});
 
 export function Updates({store, install}: {store:SettingsStore; install:()=>Promise<void>}) {
   const s=useSettings(store), core=s.config!.core, update=s.update;
@@ -92,7 +92,7 @@ export function Updates({store, install}: {store:SettingsStore; install:()=>Prom
         </div>}
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         {canInstall && <p className="settings-update-note">{dirty?'请先保存或放弃修改，再安装更新。':'安装完成后会重启 FlowHub。'}</p>}
-        {Number.isFinite(checkedAt) && <p className="settings-update-note">上次检查 <time dateTime={update.checkedAt}>{dateFormat.format(checkedAt)}</time></p>}
+        {Number.isFinite(checkedAt) && <p className="settings-update-note">上次检查 <time dateTime={update.checkedAt}>{formatTimestamp(checkedAt, 'short')}</time></p>}
         <div className="settings-update-actions">
           {canInstall && <Button variant="default" disabled={actionsDisabled || dirty} onClick={()=>void runInstall()}>
             {retainedDownload?'重试安装':status==='downloaded'?'重启安装':'下载并安装'}

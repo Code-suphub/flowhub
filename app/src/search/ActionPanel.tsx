@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../shared/time';
 import { useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Clipboard, Copy, FilePenLine, Pin, PinOff, Trash2 } from 'lucide-react';
 import { CommandDialog } from '../shared/CommandDialog';
@@ -34,7 +35,7 @@ export function ActionPanel({item,onClose,onChoose}: {item:SearchItem;onClose():
   const receivedAt = mailReceivedAt(item);
   return <CommandDialog title="结果操作" onClose={onClose} initialFocus={input} className="search-actions-dialog">
       <div className="search-action-target flex min-w-0 items-center gap-2"><span>{resultKind(item)}</span><strong>{title}</strong></div>
-      {receivedAt ? <p className="verification-time text-xs">收取时间 <time dateTime={receivedAt.toISOString()}>{receivedAt.toLocaleString()}</time></p> : null}
+      {receivedAt ? <p className="verification-time text-xs">收取时间 <time dateTime={receivedAt.toISOString()}>{formatTimestamp(receivedAt)}</time></p> : null}
       <CommandSearch label="搜索结果操作" placeholder="搜索操作，如复制、置顶…" listLabel="可用结果操作" clearLabel="清除操作搜索" inputRef={input} value={query} onValueChange={setQuery} items={matches} groupLabel={query.trim()?`${matches.length} 个匹配操作`:'当前结果的操作'} isItemDisabled={action=>Boolean(action.disabled)} onChoose={onChoose} renderItem={action=>{
         const Icon=action.action==='pin'?(item.pinnedAt?PinOff:Pin):action.action==='delete'?Trash2:action.action==='edit'?FilePenLine:['open','open-link'].includes(action.action)?ArrowUpRight:action.action==='plain'?Clipboard:Copy;
         return <><Icon aria-hidden="true"/><span className="min-w-0 flex-1">{action.label}</span>{action.shortcut?<kbd aria-label={`搜索框快捷键 ${action.shortcut}`}>{action.shortcut}</kbd>:null}</>;

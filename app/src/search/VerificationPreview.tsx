@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../shared/time';
 import { useEffect, useState } from 'react';
 import { host, type SearchItem } from './types';
 
@@ -68,7 +69,7 @@ export function MailCodeHistory({ item }: { item: SearchItem }) {
         return <li key={row.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-1">
           <span className="select-none font-mono text-sm tabular-nums">{row.code}</span>
           <span className="verification-time break-all text-xs">{row.sender}</span>
-          <time className="verification-time text-xs" dateTime={receivedAt.toISOString()}>{receivedAt.toLocaleString()}</time>
+          <time className="verification-time text-xs" dateTime={receivedAt.toISOString()}>{formatTimestamp(receivedAt)}</time>
         </li>;
       })}
     </ul>

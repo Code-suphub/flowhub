@@ -1,3 +1,4 @@
+import { isComposingKey } from '../shared/shortcuts';
 import { useEffect, useRef, useState } from 'react';
 import { Pin, Settings2 } from 'lucide-react';
 import { Button, Dialog } from '../shared/ui';
@@ -19,7 +20,7 @@ export function ClipboardFilters({snapshot,onKind,onFilter,onReset,onReturn}: {s
   if(source && !sources.some(item=>item.name===source))options.push({value:`source:${source}`,label:`${source}（无匹配记录）`});
   return <div id="clipboardKindRow" data-clipboard-filters className="search-scopes clipboard-filters flex flex-wrap items-center gap-2" aria-label="剪贴板筛选" onKeyDown={event=>{
     if(['Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','Enter',' '].includes(event.key))event.stopPropagation();
-    if(event.key==='Escape'){event.stopPropagation();if(!event.defaultPrevented){event.preventDefault();onReturn();}}
+    if(event.key==='Escape' && !isComposingKey(event.nativeEvent)){event.stopPropagation();if(!event.defaultPrevented){event.preventDefault();onReturn();}}
   }}>
     <div className="flex items-center gap-1" aria-label="剪贴板类型筛选">{[['all','全部'],['text','文本'],['image','图片'],['file','文件']].map(([kind,label])=><Button key={kind} data-clipboard-kind={kind} aria-pressed={state.clipboardKind===kind} onMouseDown={event=>event.preventDefault()} onClick={()=>onKind(kind)}>{label}</Button>)}</div>
     <Button variant="ghost" size="sm" aria-label="只看置顶记录" aria-pressed={pinned} onMouseDown={event=>event.preventDefault()} onClick={()=>onFilter(source,!pinned)}><Pin aria-hidden="true"/>只看置顶</Button>
@@ -45,7 +46,7 @@ export function ClipboardNoteEditor({target,onClose,onSaved}: {target:ClipboardN
     finally{pending.current=false;if(mounted.current)setBusy(false);}
   }
   return <Dialog title="编辑剪贴板备注" className="clipboard-note-dialog" initialFocus={input} restoreFocus={false} busy={busy} notice={error} onClose={onClose}>
-    <div data-clipboard-note-editor onCompositionStartCapture={()=>{composing.current=true;}} onCompositionEndCapture={()=>{composing.current=false;ended.current=performance.now();}} onKeyDownCapture={event=>{if(composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229 || event.key==='Enter' && performance.now()-ended.current<80){event.stopPropagation();return;}}} onKeyDown={event=>{if(event.key==='Enter' && (event.metaKey || event.ctrlKey)){event.preventDefault();event.stopPropagation();void save();}}}>
+    <div data-clipboard-note-editor onCompositionStartCapture={()=>{composing.current=true;}} onCompositionEndCapture={()=>{composing.current=false;ended.current=performance.now();}} onKeyDownCapture={event=>{if(composing.current || isComposingKey(event.nativeEvent) || event.key==='Enter' && performance.now()-ended.current<80){event.stopPropagation();return;}}} onKeyDown={event=>{if(event.key==='Enter' && (event.metaKey || event.ctrlKey)){event.preventDefault();event.stopPropagation();void save();}}}>
       <p className="clipboard-note-target">{target.summary}</p><label htmlFor="clipboard-note">备注</label>
       <Textarea id="clipboard-note" ref={input} aria-label="剪贴板备注" value={note} maxLength={500} disabled={busy} placeholder="例如：部署步骤、报销资料…" onChange={event=>setNote(event.target.value)}/>
       <div className="clipboard-note-help flex items-center justify-between gap-2"><span>备注可搜索，不改变复制或粘贴的原文。</span><span>{note.length}/500</span></div>

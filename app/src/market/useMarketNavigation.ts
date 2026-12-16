@@ -1,3 +1,4 @@
+import { isComposingKey } from '../shared/shortcuts';
 import { useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent } from 'react';
 
 export type MarketItemNavigation = Pick<HTMLAttributes<HTMLElement>, 'tabIndex' | 'onFocusCapture' | 'onPointerDownCapture' | 'onKeyDown' | 'aria-describedby'> & {'data-market-key':string};
@@ -54,7 +55,7 @@ export function useMarketNavigation({view,context,keys,limit,onReveal}: {view:st
     });
   }
   function navigate(event:KeyboardEvent<HTMLElement>,key:string,onEnter:()=>void) {
-    if(event.target!==event.currentTarget || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229)return;
+    if(event.target!==event.currentTarget || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || isComposingKey(event.nativeEvent))return;
     const index=keys.indexOf(key);if(index<0)return;
     if(event.key==='Enter'){event.preventDefault();event.stopPropagation();if(!event.repeat)onEnter();return;}
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();document.getElementById('market-query')?.focus();return;}
@@ -77,7 +78,7 @@ export function useMarketNavigation({view,context,keys,limit,onReveal}: {view:st
   }
   return {list,activeKey,restore,focusAt,
     searchKeyDown:(event:KeyboardEvent<HTMLInputElement>)=>{
-      if(event.key!=='ArrowDown' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229 || !keys.length)return;
+      if(event.key!=='ArrowDown' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || isComposingKey(event.nativeEvent) || !keys.length)return;
       event.preventDefault();column.current=null;focusAt(Math.max(0,keys.indexOf(activeKey)));
     },
     blur:(event:React.FocusEvent)=>{if(!list.current?.contains(event.relatedTarget as Node|null))focused.current=false;},

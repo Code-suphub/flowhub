@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../shared/time';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowLeftIcon, ArrowRightIcon, EllipsisIcon, PuzzleIcon, SearchIcon } from 'lucide-react';
@@ -9,7 +10,7 @@ import { DraftReview } from './DraftReview';
 import { SettingsSearch } from './SettingsSearch';
 import { SettingsFooter } from './SettingsFooter';
 import { useSettingLocation } from './useSettingLocation';
-import { shortcutKeys } from '../shared/shortcuts';
+import { isComposingKey, shortcutKeys } from '../shared/shortcuts';
 import { useMediaQuery } from '../shared/useMediaQuery';
 import { Core, Clipboard } from './Core';
 import { Tools } from './Tools';
@@ -108,7 +109,7 @@ export function Settings({ store }: { store: SettingsStore }) {
   const searchKey=useRef(openSettingsSearch);searchKey.current=openSettingsSearch;
   useEffect(()=>{
     const key=(event:KeyboardEvent)=>{
-      if(event.defaultPrevented || event.repeat || event.isComposing || event.keyCode===229 || !event.metaKey && !event.ctrlKey)return;
+      if(event.defaultPrevented || event.repeat || isComposingKey(event) || !event.metaKey && !event.ctrlKey)return;
       if(!shortcutKeys.matches(event,'CommandOrControl+K'))return;
       if(store.snapshot().busy || !store.snapshot().config)return;
       if(document.querySelector('[role=dialog]') && !document.querySelector('[aria-label="搜索设置项"]'))return;
@@ -186,7 +187,7 @@ export function Settings({ store }: { store: SettingsStore }) {
     {close ? <Dialog title="关闭设置" busy={s.busy} onClose={() => setClose(false)} notice={s.error ? s.notice : undefined}><p>尚有未保存修改，关闭前请选择如何处理。</p><div className="settings-dialog-actions"><Button disabled={s.busy} onClick={() => setClose(false)}>取消</Button><Button disabled={s.busy} onClick={() => void store.run(async () => { store.persist(); await call('closeSettings'); })}>保留草稿并关闭</Button><Button className="primary" disabled={s.busy || s.conflict} onClick={() => void store.run(async () => { await store.save(); if (!store.dirty) await call('closeSettings'); })}>保存并关闭</Button></div></Dialog> : null}
     {s.recovery ? <Dialog title="发现本地草稿" busy={false} onClose={() => store.patch({ recovery: null })} fixedHeight
       footer={<div className="settings-dialog-actions"><Button disabled={!s.recovery.origin} onClick={() => void store.run(async () => store.recoverDraft())}>恢复同源草稿</Button><Button onClick={() => store.patch({ recovery: null })}>暂不恢复</Button></div>}>
-      <p>{new Date(s.recovery.savedAt).toLocaleString()} 保存的草稿。{s.recovery.baseSignature !== signature(s.saved) ? '磁盘配置已发生变化，请核对后恢复。' : ''}</p>
+      <p>{formatTimestamp(new Date(s.recovery.savedAt))} 保存的草稿。{s.recovery.baseSignature !== signature(s.saved) ? '磁盘配置已发生变化，请核对后恢复。' : ''}</p>
       <pre className="settings-code">{s.recovery.jsonDirty ? s.recovery.jsonText : JSON.stringify(s.recovery.config, null, 2)}</pre>
     </Dialog> : null}
   </div></div></ViewStateContext.Provider>;

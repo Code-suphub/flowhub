@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode, type KeyboardEvent } from 'react';
 import { Button, Input } from '../shared/ui';
 import { Help, Switch, Select } from '../shared/controls';
 import { canonical } from './model';
-import { shortcutKeys } from '../shared/shortcuts';
+import { isComposingKey, shortcutKeys } from '../shared/shortcuts';
 export function Row({ label, help, note, noteId, children }: { label: string; help?: string; note?: ReactNode; noteId?: string; children: ReactNode }) {
   const hasNote = note != null && note !== '' && typeof note !== 'boolean';
   return <div className="settings-row grid gap-2 sm:grid-cols-2 items-center" data-setting-label={label} tabIndex={-1}>
@@ -25,8 +25,8 @@ export function Choice({ label, value, options, onChange, help, disabled }: { la
 export function Shortcut({ label, value, taken, onChange, allowBare = false, inline = false, disabled = false }: { label: string; value: string; taken: string[]; onChange: (value: string) => void; allowBare?: boolean; inline?: boolean; disabled?: boolean }) {
   const [capturing, setCapturing] = useState(false), [error, setError] = useState('');
   function key(event: KeyboardEvent) {
-    if (!capturing) return; event.preventDefault(); event.stopPropagation();
-    if (event.nativeEvent.isComposing) return;
+    if (!capturing || isComposingKey(event.nativeEvent)) return;
+    event.preventDefault(); event.stopPropagation();
     const modified = event.ctrlKey || event.altKey || event.shiftKey || event.metaKey;
     if (event.key === 'Escape' && !modified) { setCapturing(false); setError(''); return; }
     if (['Backspace', 'Delete'].includes(event.key) && allowBare && !modified) { onChange(''); setCapturing(false); return; }

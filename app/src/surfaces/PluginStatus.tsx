@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../shared/time';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon } from 'lucide-react';
 import { Button, Tabs } from '../shared/ui';
@@ -101,7 +102,7 @@ export function PluginStatus() {
             <span className="fh-status-key-metric">{keyMetric(row)}</span><span className="fh-status-age">{relativeTime(row.at, now)}</span><ChevronDownIcon className={open ? 'fh-status-chevron open' : 'fh-status-chevron'} aria-hidden="true" />
           </Button>
           <div id={detailId} className="fh-status-row-details" hidden={!open}><dl>{(['cpu', 'memory', 'disk'] as const).map((key, index) => <div key={key}><dt>{['CPU', '内存', '磁盘'][index]}</dt><dd>{metric(row.values?.[key])}</dd></div>)}</dl>
-            <small>{at ? <>采集于 <time dateTime={at.toISOString()}>{at.toLocaleString()}</time></> : '尚无有效采集时间'}</small>
+            <small>{at ? <>采集于 <time dateTime={at.toISOString()}>{formatTimestamp(at)}</time></> : '尚无有效采集时间'}</small>
           </div>
         </article>;
       })}

@@ -130,6 +130,9 @@ test('row expansion exposes complete metrics and timestamps without turning miss
   toggle.click();await settle(()=>toggle.getAttribute('aria-expanded')==='true');
   assert.deepEqual([...row.querySelectorAll('dd')].map(node=>node.textContent),['—','12.5%','—']);
   assert.equal(row.querySelector('time').dateTime,new Date(now-125000).toISOString());
+  const local = new Date(now-125000);
+  const clock = [local.getHours(),local.getMinutes(),local.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');
+  assert.ok(row.querySelector('time').textContent.endsWith(clock));
   assert.equal(w.document.querySelector('[data-row-id=b] .fh-status-age').textContent,'采集时间在未来');
   assert.equal(w.document.querySelector('[data-row-id=c] .fh-status-age').textContent,'尚无有效采集时间');
 });

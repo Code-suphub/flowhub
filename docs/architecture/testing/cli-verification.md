@@ -97,3 +97,9 @@ toolkit desktop huashu mac -- op <window-id> <x> <y> "" shot <after.png>
 5. 每次代码或构建变化后重新验证受影响项目，记录版本、提交、驱动模式、结果、受干扰／待验项和证据位置。原始截图、用户数据、会话文件和日志放 Git 外；测试收尾恢复自身修改的临时状态。
 
 锁屏时继续代码、构建、包和后台数据检查；不能把后台截图或隔离测试解释为原生交互通过。用户或其他会话切走窗口时停止该轮输入，待条件满足后重新验证。
+
+## 联合界面检查
+
+主程序与插件的 PR、main 推送和发布标签都会运行 `joint-ui`。主程序默认检出 `Code-suphub/flowhub-plugins` 的 main 并运行其中的联合检查。跨仓库同时开发时，可将主程序仓库变量 `FLOWHUB_PLUGINS_REF` 和插件仓库变量 `FLOWHUB_HOST_REF` 分别设置为配套提交。检查任务只有读取权限，失败会阻止标签发布。
+
+本地先在 app 目录执行 `pnpm run build:ui`，再在插件仓库执行 `FLOWHUB_HOST_ROOT=/path/to/flowhub pnpm run build`，需要 Python Playwright 和 Chromium。测试使用真实构建的界面及模拟数据，不访问本机业务服务。

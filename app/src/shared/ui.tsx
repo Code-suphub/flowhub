@@ -1,3 +1,4 @@
+import { isComposingKey } from './shortcuts';
 import { useEffect, useRef, type ComponentProps, type InputHTMLAttributes, type ReactNode } from 'react';
 import { XIcon } from 'lucide-react';
 import { Tooltip } from './controls';
@@ -40,7 +41,10 @@ export function Dialog({ title, onClose, busy, children, notice, className, moda
     });
   }, [restoreFocus]);
   const message = notice ? <p role="alert" className="fh-dialog-notice whitespace-pre-wrap">{notice}</p> : null;
-  return <ShadcnDialog open modal={modal} onOpenChange={open => { if (!open && !busy) onClose(); }} disablePointerDismissal>
+  return <ShadcnDialog open modal={modal} onOpenChange={(open, details) => {
+    if (details.reason === 'escape-key' && isComposingKey(details.event)) { details.cancel(); return; }
+    if (!open && !busy) onClose();
+  }} disablePointerDismissal>
     <DialogContent ref={panel} className={cn('fh-dialog gap-0', fixedHeight && 'fh-dialog-fixed', className)} showCloseButton={false} showBackdrop={modal} aria-busy={busy} initialFocus={initialFocus ?? (() => panel.current?.querySelector<HTMLElement>('[data-fh-cancel]:not(:disabled)') ?? true)} finalFocus={false}>
       <DialogHeader className="mb-4 flex-row items-center justify-between gap-4">
         <DialogTitle>{title}</DialogTitle>

@@ -1,3 +1,5 @@
+import { formatTimestamp } from '../shared/time';
+import { isComposingKey } from '../shared/shortcuts';
 import { Fragment, useEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react';
 import { ArrowLeft, ArrowUpRight, Clipboard, FileText, Image, Pin } from 'lucide-react';
 import { Button } from '../shared/ui';
@@ -75,7 +77,7 @@ export function Preview({item, clipboardUrl, splitLayout, index, snapshot, onBac
   const copyLabel = item.type === 'app' ? '复制路径' : clipboard ? item.kind === 'file' ? '复制文件名' : '复制全文' : item.type === 'memo' ? '复制命令' : '复制链接';
   const copyable = ['app', 'page', 'web', 'web-add', 'memo'].includes(item.type) || (clipboard && item.kind !== 'image');
   return <aside id="search-preview" className={clipboardImage ? 'search-preview search-preview--image' : 'search-preview'} aria-label="结果预览" onClick={onAction} onKeyDown={event=>{
-    if(event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.nativeEvent.isComposing && ['ArrowUp','ArrowDown'].includes(event.key)) {
+    if(event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && !isComposingKey(event.nativeEvent) && ['ArrowUp','ArrowDown'].includes(event.key)) {
       if((event.target as HTMLElement).closest('input,textarea,[contenteditable="true"]'))return;
       event.preventDefault();event.stopPropagation();onNavigate(event.key==='ArrowUp'?-1:1);
     }
@@ -98,12 +100,12 @@ export function Preview({item, clipboardUrl, splitLayout, index, snapshot, onBac
         <VerificationPreview key={`${item.source ?? 'totp'}:${identity}:${item.mailCodeId ?? ''}`} item={item}/>
         {item.issuer || receivedAt ? <dl className="preview-properties">
           {item.issuer ? <><dt>发行方</dt><dd>{item.issuer}</dd></> : null}
-          {receivedAt ? <><dt>收取时间</dt><dd><time dateTime={receivedAt.toISOString()}>{receivedAt.toLocaleString()}</time></dd></> : null}
+          {receivedAt ? <><dt>收取时间</dt><dd><time dateTime={receivedAt.toISOString()}>{formatTimestamp(receivedAt)}</time></dd></> : null}
         </dl> : null}
         {item.mailAccount ? <MailCodeHistory key={identity} item={item}/> : null}
         <p className="preview-note">{item.credentialsMissing?'邮箱地址已保留。请在验证码插件的“邮件验证码”中更新一次客户端授权码，之后会自动收件。':waitingForMail(item) ? '识别到新邮件验证码后，这里会自动更新。' : '按回车把验证码粘贴回唤出启动器的应用，也可以在操作菜单中选择复制。'}</p>
       </> : null}
-      {clipboard ? <dl className="preview-properties">{item.sourceName ? <><dt>来源</dt><dd>{item.sourceName}</dd></> : null}{date && Number.isFinite(date.getTime()) ? <><dt>复制时间</dt><dd>{date.toLocaleString()}</dd></> : null}<dt>使用次数</dt><dd>{item.copyCount || 1} 次</dd>{item.pinnedAt ? <><dt>状态</dt><dd>已置顶</dd></> : null}{item.kind === 'file' ? <><dt>文件</dt><dd>{(item.fileNames || []).join('\n') || `${item.fileCount || 0} 个文件`}</dd></> : null}</dl> : null}
+      {clipboard ? <dl className="preview-properties">{item.sourceName ? <><dt>来源</dt><dd>{item.sourceName}</dd></> : null}{date && Number.isFinite(date.getTime()) ? <><dt>复制时间</dt><dd>{formatTimestamp(date)}</dd></> : null}<dt>使用次数</dt><dd>{item.copyCount || 1} 次</dd>{item.pinnedAt ? <><dt>状态</dt><dd>已置顶</dd></> : null}{item.kind === 'file' ? <><dt>文件</dt><dd>{(item.fileNames || []).join('\n') || `${item.fileCount || 0} 个文件`}</dd></> : null}</dl> : null}
     </div>
     <div className="search-preview-actions">
       {clipboardUrl && !splitLayout ? <Button className="tool-action" variant="outline" size="sm" disabled={readonly || Boolean(snapshot.state.editingClipboard || snapshot.state.deletingClipboard)} data-result-action="open-link" data-result-key={actionIdentity(item)}><ArrowUpRight data-icon="inline-start"/>打开链接</Button> : null}

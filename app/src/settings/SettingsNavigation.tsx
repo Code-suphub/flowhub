@@ -1,3 +1,4 @@
+import { isComposingKey } from '../shared/shortcuts';
 import { useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { ChevronDownIcon, SearchIcon, XIcon } from 'lucide-react';
 import { FeatureIcon, FlowHubLogo, type IconTone } from '../shared/FeatureIcon';
@@ -25,7 +26,7 @@ export function Navigation({page,busy,preview,installedCount,useGlobalSearch=fal
   const groups=matchingNavigation(useGlobalSearch ? '' : query),matches=groups.flatMap(group=>group.items);
   const go=(id:string)=>{if(onNavigate(id))setQuery('');};
   function move(event:KeyboardEvent<HTMLElement>) {
-    if(event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.nativeEvent.isComposing)return;
+    if(event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || isComposingKey(event.nativeEvent))return;
     if(!(event.target instanceof HTMLElement) || !event.target.matches('button[data-page],button[data-nav-group]'))return;
     const items=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:is([data-page],[data-nav-group]):not(:disabled)')].filter(button=>!button.closest('[hidden]')),index=items.indexOf(event.target as HTMLButtonElement);
     const next=event.key==='Home'?0:event.key==='End'?items.length-1:event.key==='ArrowDown'?Math.min(index+1,items.length-1):event.key==='ArrowUp'?Math.max(index-1,0):-1;
@@ -35,7 +36,7 @@ export function Navigation({page,busy,preview,installedCount,useGlobalSearch=fal
   return <nav className="settings-sidebar flex flex-col" aria-label="设置模块" onKeyDown={move}>
     <div className="settings-brand"><FlowHubLogo/>FlowHub</div>
     {!useGlobalSearch && <div className="settings-navigation-search"><SearchIcon aria-hidden="true"/><Input aria-label="查找页面" type="search" placeholder="查找页面…" value={query} disabled={busy} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{
-      if(event.nativeEvent.isComposing || event.nativeEvent.keyCode===229)return;
+      if(isComposingKey(event.nativeEvent))return;
       if(event.key==='Escape' && query){event.preventDefault();event.stopPropagation();setQuery('');}
       if(event.key==='Enter' && matches.length===1){event.preventDefault();go(matches[0].id);}
     }}/>{query?<Button size="icon-xs" variant="ghost" aria-label="清除页面查找" onClick={()=>setQuery('')}><XIcon/></Button>:null}</div>}

@@ -1,3 +1,4 @@
+import { isComposingKey } from '../shared/shortcuts';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LoaderCircleIcon, PuzzleIcon, RefreshCwIcon, XIcon } from 'lucide-react';
@@ -65,7 +66,7 @@ export function PluginWorkspace({ view }: { view: 'dock' | 'panel' }) {
     </div> : null}
   </div>;
   return <section ref={panel} className="fh-root workspace-panel" role="dialog" aria-label={title} onKeyDown={event => {
-    if(event.key!=='Escape' || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229 || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)return;
+    if(event.key!=='Escape' || event.defaultPrevented || isComposingKey(event.nativeEvent) || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)return;
     if((event.target as HTMLElement).closest('[role=dialog],[role=menu],[role=listbox]')!==event.currentTarget)return;
     event.preventDefault();run('close');
   }}>

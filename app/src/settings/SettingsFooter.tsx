@@ -3,7 +3,7 @@ import { CircleCheckIcon, CircleDotIcon, LoaderCircleIcon, Redo2Icon, TriangleAl
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Button } from '../shared/ui';
 import { Help, Tooltip } from '../shared/controls';
-import { shortcutKeys } from '../shared/shortcuts';
+import { isComposingKey, shortcutKeys } from '../shared/shortcuts';
 import { readonly } from './api';
 import { SettingsStore, useSettings } from './store';
 
@@ -12,7 +12,7 @@ export function SettingsFooter({store,onReview,onReset,reviewTrigger,compact=fal
   const statusRef = useRef<HTMLParagraphElement>(null);
   useEffect(()=>{
     const save=(event:KeyboardEvent)=>{
-      if(event.defaultPrevented || event.isComposing || event.keyCode===229 || !event.metaKey && !event.ctrlKey || !shortcutKeys.matches(event,'CommandOrControl+S'))return;
+      if(event.defaultPrevented || isComposingKey(event) || !event.metaKey && !event.ctrlKey || !shortcutKeys.matches(event,'CommandOrControl+S'))return;
       event.preventDefault();
       const current=store.snapshot();
       if(event.repeat || readonly() || current.busy || current.conflict || !current.config || !store.dirty || document.querySelector('[role=dialog]'))return;
