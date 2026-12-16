@@ -79,8 +79,8 @@ test('memo creation clears filters and stale metadata, focuses title and preserv
   const title=view.container.querySelector('input[aria-label="标题"]');assert.equal(document.activeElement===title,true);assert.equal(title.value,'新备忘');assert.equal(view.container.querySelector('[aria-label="筛选备忘录"]').value,'');assert.equal(view.container.querySelector('[aria-label="分类路径"]').value,'其他');
   await h.input(title,'临时命令');await h.input(view.container.querySelector('textarea[aria-label="命令或备忘内容"]'),'printf example');
   assert.equal(store.snapshot().config.plugins.memo.settings.items.at(-1).content,'printf example');assert.equal(writes.length,0);
-  await menu(view,'备忘操作','删除备忘…');assert.match(dialog().textContent,/临时命令/);await h.click(h.button(dialog(),'取消'));assert.equal(store.snapshot().config.plugins.memo.settings.items.length,3);
-  await menu(view,'备忘操作','删除备忘…');await h.click(h.button(dialog(),'确认删除'));assert.equal(store.snapshot().config.plugins.memo.settings.items.length,2);
+  await h.click(h.button(view.container,'删除备忘…'));assert.match(dialog().textContent,/临时命令/);await h.click(h.button(dialog(),'取消'));assert.equal(store.snapshot().config.plugins.memo.settings.items.length,3);
+  await h.click(h.button(view.container,'删除备忘…'));await h.click(h.button(dialog(),'确认删除'));assert.equal(store.snapshot().config.plugins.memo.settings.items.length,2);
   await h.act(async()=>store.travel('undo'));assert.equal(store.snapshot().config.plugins.memo.settings.items.at(-1).title,'临时命令');
   await view.unmount();store.dispose();
 });
@@ -90,7 +90,7 @@ test('memo reset needs explicit confirmation and restores built-ins with one und
   await h.act(async()=>store.travel('undo'));assert.equal(store.snapshot().config.plugins.memo.settings.items.length,2);await view.unmount();store.dispose();
 });
 test('memo deletion refuses a stale confirmation after the underlying item changes',async()=>{
-  const {store}=await h.loaded(),view=await h.mount(Memos,{store});await menu(view,'备忘操作','删除备忘…');
+  const {store}=await h.loaded(),view=await h.mount(Memos,{store});await h.click(h.button(view.container,'删除备忘…'));
   await h.act(async()=>store.edit(c=>{c.plugins.memo.settings.items[0].title='已更新';}));await h.click(h.button(dialog(),'确认删除'));
   assert.match(dialog().querySelector('[role=alert]').textContent,/备忘录已变化/);assert.equal(store.snapshot().config.plugins.memo.settings.items.length,2);await h.click(h.button(dialog(),'取消'));await view.unmount();store.dispose();
 });

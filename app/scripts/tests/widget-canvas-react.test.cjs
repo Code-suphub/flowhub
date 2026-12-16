@@ -114,6 +114,61 @@ test('React owns the entry and retains the original isolated bridge, with no leg
   assert.equal(fs.existsSync(path.join(app, 'ui/plugin/plugin-canvas.js')), false);
 });
 
+test('editor waits for native storage, rejects duplicate saves and retries without replacing the draft', async t => {
+  let rejectWrite, attempts = 0;
+  const s = setup(t, { invoke(command, args) {
+    if (args.action === 'save' && ++attempts === 1) return new Promise((_, reject) => { rejectWrite = reject; });
+  } });
+  await ready(s);
+  const frame = await edit(s);
+  s.frameMessages(frame);
+  s.message(frame, { type: 'flowhub:widget-ready' });
+  const submit = s.w.document.querySelector('button[form="widgetForm"]');
+  await wait(() => !submit.disabled);
+  const requests = () => s.responses.filter(m => m.type === 'flowhub:widget-save');
+  async function save(attempt) {
+    s.submit('widgetForm');
+    await wait(() => requests().length === attempt);
+    s.message(frame, { type:'flowhub:widget-config', id: requests().at(-1).id, config:{ filter:'new' } });
+    await wait(() => attempts === attempt);
+  }
+  await save(1);
+  s.submit('widgetForm');
+  s.message(frame, { type:'flowhub:widget-editor-close' });
+  assert.ok(submit.disabled);
+  assert.equal(requests().length, 1);
+  rejectWrite(Error('storage full'));
+  await wait(() => s.w.document.querySelector('.canvas-editor-dialog [role="alert"]'));
+  assert.equal(s.w.document.getElementById('widgetEditor'), frame);
+  await save(2);
+  await wait(() => !s.w.document.getElementById('widgetForm'));
+  assert.equal(attempts, 2);
+});
+
+test('only authenticated editor messages can request discard, and reverting a draft closes without prompting', async t => {
+  const s = setup(t, { sources:[{...source,widget:{...source.widget,presentation:{preview:'embedded'}}}] });
+  await ready(s);
+  const frame = await edit(s);
+  const close = {type:'flowhub:widget-editor-close'};
+  const send = config => s.message(frame, {type:'flowhub:widget-draft',config});
+  send({filter:'first',order:[1,2]});
+  send({filter:'first',order:[2,1]});
+  s.message(frame, close, {source:s.w});
+  s.message(frame, close, {data:{...close,token:'wrong'}});
+  await new Promise(resolve => setTimeout(resolve,20));
+  assert.ok(!s.button('继续编辑'));
+  assert.ok(frame.isConnected);
+  s.message(frame, close);
+  await wait(() => s.button('继续编辑'));
+  s.button('继续编辑').click();
+  await wait(() => !s.button('继续编辑'));
+  send({order:[1,2],filter:'first'});
+  await new Promise(resolve => setTimeout(resolve,20));
+  s.message(frame, close);
+  await wait(() => !frame.isConnected);
+  assert.ok(!s.calls.some(call => call.action === 'save'));
+});
+
 test('empty canvas explains how to add a component and opens the editor', async t => {
   const emptyLayout = layout(); emptyLayout.boards[0].cards = [];
   const s = setup(t, { layout: emptyLayout });

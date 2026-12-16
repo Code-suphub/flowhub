@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { orderKey, orderShortcuts } from '../shared/order';
+import { moveWithFocus, orderKey, orderShortcuts } from '../shared/order';
 import { useListDrag } from '../shared/useListDrag';
 import { ChevronDown, ChevronUp, GripVerticalIcon } from 'lucide-react';
 import { Button } from '../shared/ui';
@@ -54,8 +54,8 @@ export function OverviewOptions({ config, change }: { config: Config; change(nex
           {selected && ([-1, 1] as const).map(step => {
             const target = visible[index + step];
             const action = (step < 0 ? '上移' : '下移') + label;
-            return <Button key={step} variant="ghost" size="icon-sm" aria-label={action} title={action} disabled={!target}
-              type="button" onClick={() => move(id, index + step)}>
+            return <Button key={step} variant="ghost" size="icon-sm" aria-label={action} title={action} aria-disabled={!target}
+              type="button" onClick={event => { if (target) moveWithFocus(event.currentTarget, () => move(id, index + step)); }}>
               {step < 0 ? <ChevronUp /> : <ChevronDown />}
             </Button>;
           })}

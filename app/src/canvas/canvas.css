@@ -194,6 +194,7 @@ body:has(.fh-canvas-app) .fh-widget-studio #widgetForm {
 .overview-option[data-selected=true] { background: var(--fh-card-rest); }
 .overview-option:hover { background: var(--fh-card-hover); }
 .overview-option label { display: flex; gap: 9px; align-items: center; flex: 1; min-height: 42px; cursor: pointer; }
+.overview-option .fh-button[aria-disabled=true] { opacity: .45; cursor: not-allowed; }
 .overview-option .fh-button { color: var(--fh-text); }
 @media(max-width:680px) {
   .draft-studio { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(220px, 42%) minmax(320px, 1fr); overflow-y: auto; }

@@ -14,8 +14,13 @@ export function orderKey(event: KeyboardEvent<HTMLElement>, index: number, count
   event.preventDefault();
   event.stopPropagation();
   if (event.repeat || to < 0 || to >= count || to === index) return;
-  const handle = event.currentTarget;
-  move(to);
+  moveWithFocus(event.currentTarget, () => move(to));
+}
+
+export function moveWithFocus(handle: HTMLElement, move: () => void) {
+  const focused = document.activeElement === handle;
+  move();
+  if (!focused) return;
   requestAnimationFrame(() => {
     if (!handle.isConnected) return;
     if (document.activeElement === document.body) handle.focus({preventScroll:true});

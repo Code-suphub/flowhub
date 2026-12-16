@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { cardConfig, host, surfaceUrl, type Card, type Config, type FrameHandle, type Invoke, type Source } from './model';
 import type { useCanvasActivity } from './useCanvasActivity';
 
-export function WidgetSurface({ overviewVisible, source, card, kind, invoke, preview, inactive = false, glass = false, transparency, activity, onContextMenu, onNavigate, onEditor, onConfigure, onDraft }: {
+export function WidgetSurface({ overviewVisible, source, card, kind, invoke, preview, inactive = false, glass = false, transparency, activity, onContextMenu, onNavigate, onEditor, onConfigure, onRequestClose, onDraft }: {
   source: Source; card?: Card; kind: 'card' | 'editor'; invoke?: Invoke; preview: string | null;
   inactive?: boolean; overviewVisible?: boolean;
   glass?: boolean; transparency?: number;
@@ -10,14 +10,15 @@ export function WidgetSurface({ overviewVisible, source, card, kind, invoke, pre
   onContextMenu?: (x: number, y: number) => void;
   onNavigate?: (action: string, selection?: Config) => void;
   onEditor?: (handle: FrameHandle | null, ready: boolean) => void;
+  onRequestClose?: () => void;
   onDraft?: (config: Config) => void;
   onConfigure?: (patch: Config) => Promise<void>;
 }) {
   const frame = useRef<HTMLIFrameElement>(null), bridge = useRef<FrameHandle | null>(null);
   const canSaveConfig = kind === 'card' && !!invoke && !!onConfigure && !inactive;
   const paired = source.id === 'resource-monitor' && overviewVisible === true;
-  const latest = useRef({ source, card, onContextMenu, onNavigate, onEditor, onConfigure, onDraft, canSaveConfig });
-  latest.current = { source, card, onContextMenu, onNavigate, onEditor, onConfigure, onDraft, canSaveConfig };
+  const latest = useRef({ source, card, onContextMenu, onNavigate, onEditor, onConfigure, onRequestClose, onDraft, canSaveConfig });
+  latest.current = { source, card, onContextMenu, onNavigate, onEditor, onConfigure, onRequestClose, onDraft, canSaveConfig };
   const path = source.widget![kind], revision = JSON.stringify(source.lastLoadedAt);
   useEffect(() => {
     const node = frame.current!;
@@ -42,10 +43,11 @@ export function WidgetSurface({ overviewVisible, source, card, kind, invoke, pre
     });
     bridge.current = handle;
     const unsubscribe = activity?.subscribe(active => handle.setActive(active));
-    // Draft notifications update only the inert preview. Saving still uses the frame bridge.
+    // Draft notifications track unsaved edits and update the inert preview. Saving still uses the frame bridge.
     const token = new URLSearchParams(new URL(node.src).hash.slice(1)).get('flowhubWidgetToken');
     const ready = (event: MessageEvent) => {
       if (!node.isConnected || event.source !== node.contentWindow || !token || event.data?.token !== token) return;
+      if (event.data.type === 'flowhub:widget-editor-close') latest.current.onRequestClose?.();
       if (event.data.type === 'flowhub:widget-ready') latest.current.onEditor?.(handle, true);
       if (event.data.type === 'flowhub:widget-draft' && latest.current.onDraft) {
         const config = event.data.config;

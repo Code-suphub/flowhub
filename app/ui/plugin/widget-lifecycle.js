@@ -44,6 +44,14 @@
     const root = document.documentElement;
     const surface = detail ? 'detail' : 'editor';
     root.toggleAttribute('data-fh-' + surface, true);
+    // Only unhandled Escape leaves the editor. Local menus and IME own it first.
+    if (editor) window.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing ||
+          event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const layers = document.querySelectorAll('dialog[open], [aria-modal="true"], [aria-expanded="true"][aria-haspopup]');
+      if (Array.from(layers).some(layer => layer.getClientRects().length)) return;
+      parent.postMessage({ type: 'flowhub:widget-editor-close', token }, '*');
+    });
     // Material changes must never reinitialize drafts or pause editor timers.
     window.addEventListener('message', event => {
       const message = event.data;
