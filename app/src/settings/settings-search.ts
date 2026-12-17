@@ -63,7 +63,7 @@ export const settingsSearchEntries: readonly SettingsSearchEntry[] = [
 ];
 const recommended = ['launcher-hotkey','theme','launch-at-login','clipboard-retention','database-location','config-history'];
 const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase().trim();
-const nativeMenu = entry('menubar:system','menubar','系统菜单栏',{label:'系统菜单栏'},'展开或收起系统隐藏项目，管理图标显示','隐藏分区 图标 收纳 显示 菜单栏 menubar');
+const nativeMenu = entry('menubar:system','menubar','系统菜单栏',{label:'系统菜单栏'},'展开或收起系统隐藏项目，管理图标显示','隐藏分区 图标 收纳 显示 菜单栏 始终隐藏 应用图标 插件图标 menubar');
 const prepared = [...settingsSearchEntries,nativeMenu].map(item=>{
   const page=navigationItems.find(page=>page.id===item.page);
   return {item,title:normalize(item.label),text:normalize([item.label,item.description,item.keywords,page?.label,page?.group].join(' '))};

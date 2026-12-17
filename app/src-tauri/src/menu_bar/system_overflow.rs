@@ -89,6 +89,17 @@ fn confirm_change(before: bool, mut observe: impl FnMut() -> Option<bool>) -> Re
     Err("未能确认系统菜单栏状态，请刷新查看。".into())
 }
 
+pub(super) fn press_button(element: &CFType) -> Result<(), String> {
+    let action = CFString::new("AXPress");
+    // Never retry the press, even if the response times out.
+    let result =
+        unsafe { AXUIElementPerformAction(element.as_CFTypeRef(), action.as_concrete_TypeRef()) };
+    if result != 0 {
+        return Err("系统未确认菜单栏操作，请刷新查看。".into());
+    }
+    Ok(())
+}
+
 fn press(expected: Option<bool>) -> Result<bool, String> {
     static PENDING: Mutex<()> = Mutex::new(());
     let _guard = PENDING.try_lock().map_err(|_| "正在切换系统菜单栏")?;
@@ -100,13 +111,7 @@ fn press(expected: Option<bool>) -> Result<bool, String> {
         // The user already toggled it from the menu bar since opening settings.
         return Ok(before);
     }
-    let action = CFString::new("AXPress");
-    // Never retry the press, even if the response times out.
-    let result =
-        unsafe { AXUIElementPerformAction(element.as_CFTypeRef(), action.as_concrete_TypeRef()) };
-    if result != 0 {
-        return Err("系统未确认菜单栏操作，请刷新查看。".into());
-    }
+    press_button(&element)?;
     confirm_change(before, || {
         thread::sleep(Duration::from_millis(80));
         state()

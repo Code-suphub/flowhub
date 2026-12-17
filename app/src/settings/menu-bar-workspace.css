@@ -25,6 +25,12 @@
   border-bottom:1px solid var(--fh-border);
   cursor:pointer;
 }
+.menu-visibility > section { border-top: 1px solid var(--fh-border); padding-top: 12px; margin-top: 14px; }
+.menu-visibility h3 { margin: 0; font-size: var(--fh-size-body); font-weight: 600; }
+.menu-visibility [role=alert] { color: var(--fh-danger); }
+.settings-menu-item.menu-visibility-row { cursor: default; min-height: 46px; }
+.menu-visibility-row [data-slot=select-trigger] { width: 112px; flex: none; }
+.menu-visibility-row .settings-menu-copy { flex: 1; }
 .settings-menu-item:last-child { border-bottom:0; }
 .settings-menu-item:has([aria-disabled="true"]) { cursor:default; }
 .settings-menu-icon { display:grid; flex:none; place-items:center; width:30px; height:30px; border-radius:7px; background:var(--fh-surface-soft); color:var(--fh-muted); }

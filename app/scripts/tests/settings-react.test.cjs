@@ -436,6 +436,49 @@ test('macOS system overflow follows the system arrow, never enumerates legacy wi
   assert.ok(!findSettings('隐藏分区',true).some(item=>item.id==='menubar:organizerEnabled'));
 });
 
+test('native overflow keeps plugin settings separate from explicit per-app system switches', async t => {
+  const calls = [];
+  let fail = false;
+  const {store,writes} = await h.loaded({
+    getMenuBarManagementState: async()=>({mode:'systemOverflow',trusted:true,collapsed:null,
+      plugins:[{id:'machines',name:'机器管理',hidden:false}]}),
+    setMenuBarPluginHidden: async(id,hidden)=>{calls.push([id,hidden]);return {preferences:{tray:!hidden}};},
+    menuBarAppVisibility: async change=>{
+      calls.push(change);
+      if (fail) throw Error('系统面板已关闭');
+      return {items:[{name:'Demo',hidden:change?.[1]??false,editable:true},
+        {name:'Locked',hidden:false,editable:false}]};
+    },
+  });
+  const view=await h.mount(Core,{store,section:'menubar'});
+  t.after(async()=>{await view.unmount();store.dispose();});
+  const root=view.container;
+  await h.act(async()=>store.refreshMenu());
+  const trigger=name=>root.querySelector('[aria-label="'+name+'菜单栏显示方式"]');
+  const select=async(name,label)=>{
+    await h.click(trigger(name));
+    const list=document.getElementById(trigger(name).getAttribute('aria-controls'));
+    await h.click([...list.querySelectorAll('[role="option"]')].find(option=>option.textContent===label));
+  };
+  assert.deepEqual(calls,[]);
+  await select('机器管理','始终隐藏');
+  assert.deepEqual(calls,[['machines',true]]);
+  assert.match(trigger('机器管理').textContent,/始终隐藏/);
+  await select('机器管理','系统收纳');
+  await h.click(h.button(root,'读取应用列表'));
+  assert.ok(trigger('Locked').disabled || trigger('Locked').getAttribute('aria-disabled')==='true');
+  await select('Demo','始终隐藏');
+  assert.match(trigger('Demo').textContent,/始终隐藏/);
+  assert.deepEqual(calls,[['machines',true],['machines',false],null,['Demo',true]]);
+  fail=true;
+  await select('Demo','系统收纳');
+  assert.match(root.textContent,/系统面板已关闭/);
+  assert.ok(h.button(root,'读取应用列表'));
+  assert.equal(trigger('Demo'),null);
+  assert.equal(store.dirty,false);
+  assert.equal(writes.length,0);
+});
+
 test('the menu-bar toggle reports the live hidden zone without modifying item visibility or the draft', async t => {
   let toggles = 0, finish;
   const { store, writes } = await h.loaded({

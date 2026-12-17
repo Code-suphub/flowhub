@@ -5,6 +5,10 @@
 pub(crate) mod icon;
 #[cfg(target_os = "macos")]
 pub(crate) mod system_overflow;
+#[cfg(target_os = "macos")]
+mod system_items;
+#[cfg(target_os = "macos")]
+const SYSTEM_MENU_SETTINGS: &str = "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension";
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod section_memory;
 #[cfg(any(target_os = "macos", test))]
@@ -866,7 +870,26 @@ pub(crate) async fn set_menu_bar_item_hidden(
 }
 
 #[tauri::command]
-pub(crate) async fn get_menu_bar_management_state() -> Value {
+pub(crate) async fn menu_bar_app_visibility(
+    window: tauri::WebviewWindow,
+    change: Option<(String, bool)>,
+) -> Result<Value, String> {
+    if window.label() != "settings" {
+        return Err("仅设置窗口可以管理菜单栏应用".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let items = tauri::async_runtime::spawn_blocking(move || system_items::execute(change))
+            .await
+            .map_err(|e| e.to_string())??;
+        Ok(json!({"items":items}))
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("仅支持 macOS".into())
+}
+
+#[tauri::command]
+pub(crate) async fn get_menu_bar_management_state(app: tauri::AppHandle) -> Value {
     #[cfg(target_os = "macos")]
     {
         let trusted = crate::macos::accessibility::is_trusted();
@@ -877,7 +900,8 @@ pub(crate) async fn get_menu_bar_management_state() -> Value {
                 None
             };
             return json!({"supported":true,"trusted":trusted,"mode":"systemOverflow",
-                "nativeControl":collapsed.is_some(),"collapsed":collapsed});
+                "nativeControl":collapsed.is_some(),"collapsed":collapsed,
+                "plugins":crate::plugin::status::menu_items(&app)});
         }
         return json!({
             "supported": true,
@@ -975,7 +999,7 @@ fn build_organizer_menu(
 pub(crate) fn open_system_menu_bar_settings(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     return app.opener()
-        .open_url("x-apple.systempreferences:com.apple.ControlCenter-Settings.extension", None::<&str>)
+        .open_url(SYSTEM_MENU_SETTINGS, None::<&str>)
         .map_err(|error| error.to_string());
     #[cfg(not(target_os = "macos"))]
     Err("仅支持 macOS".into())

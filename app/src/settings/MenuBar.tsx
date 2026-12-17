@@ -9,6 +9,7 @@ import { readonly, write } from './api';
 import { SettingsStore, useSettings } from './store';
 import { flowHubMenuIconLabel, flowHubMenuItems, type Bag } from './model';
 import { ViewDetails, useViewState } from './view-state';
+import { MenuBarVisibility } from './MenuBarVisibility';
 import './menu-bar-workspace.css';
 
 const examples = [
@@ -88,10 +89,11 @@ export function MenuBar({ store }: { store: SettingsStore }) {
       </div>
       <p className="settings-menu-status" role="status">{!trusted ? '授权辅助功能后，可在这里切换系统箭头。' :
         zoneLabel ? '系统隐藏项目' + zoneLabel + '。' : '未检测到系统箭头。菜单栏空间充足时，系统会自动隐藏箭头。'}</p>
-      <p className="settings-menu-status">macOS 自动收纳放不下的图标。按住 ⌘ 拖动图标可调整顺序，具体收起哪些由系统决定。</p>
+      <p className="settings-menu-status">按住 ⌘ 拖动菜单栏图标可调整顺序。</p>
       <Button className="mt-3" size="sm" variant="outline" disabled={locked} onClick={() => void store.run(async () => {
         await write('openSystemMenuBarSettings');
       })}>系统菜单栏设置…</Button>
+      <MenuBarVisibility store={store}/>
     </section> : <section className="settings-menubar-card settings-surface" aria-labelledby="menu-items-heading">
       <div className="settings-menubar-heading">
         <h2 id="menu-items-heading">菜单栏项目</h2>

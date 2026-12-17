@@ -36,6 +36,12 @@ impl State {
     }
 }
 fn label(id:&str)->String {format!("plugin-status-{id}")}
+#[cfg(target_os="macos")]
+pub(crate) fn menu_items(app:&tauri::AppHandle)->Vec<Value> {
+    let state=app.state::<State>();
+    app.state::<crate::plugin::runtime::Runtime>().status_plugins().into_iter()
+        .map(|(id,name)|json!({"id":id,"name":name,"hidden":!state.prefs(&id).tray})).collect()
+}
 fn available(app:&tauri::AppHandle,id:&str)->bool {
     app.state::<crate::plugin::runtime::Runtime>().status_plugins().iter().any(|(key,_)|key==id)
 }
@@ -109,7 +115,15 @@ pub(crate) fn plugin_status_api(window:tauri::WebviewWindow,app:tauri::AppHandle
             }
             state.save(&id,prefs.clone())?;
             if let Some(w)=app.get_webview_window(&label(&id)){w.set_always_on_top(prefs.pinned).map_err(|e|e.to_string())?;}
-            if !prefs.tray {app.remove_tray_by_id(label(&id).as_str());state.menus.lock().unwrap().remove(&id);}
+            if !prefs.tray {
+                app.remove_tray_by_id(label(&id).as_str());
+                state.menus.lock().unwrap().remove(&id);
+            } else if app.tray_by_id(label(&id).as_str()).is_none() {
+                let title=app.state::<crate::plugin::runtime::Runtime>().status_plugins().into_iter()
+                    .find(|(key,_)|key==&id).ok_or("插件已停用")?.1;
+                let snapshot=state.snapshot(&id).unwrap_or_else(||json!({"rows":[]}));
+                update_tray(&app,&id,&title,&snapshot)?;
+            }
         },
         "get"=>{},_=>return Err("未知状态组件操作".into()),
     }
@@ -135,9 +149,11 @@ fn update_tray(app:&tauri::AppHandle,id:&str,title:&str,snapshot:&Value)->Result
     }
     menu=menu.separator().text(format!("{prefix}desktop"),"打开桌面监控 / 配置").text(format!("{prefix}plugin"),"打开插件");
     let signature=json!([rows,snapshot["error"]]).to_string();
-    if state.menus.lock().unwrap().get(id)==Some(&signature){return Ok(());}
-    let menu=menu.build().map_err(|e|e.to_string())?;let tray_id=label(id);
-    if let Some(tray)=app.tray_by_id(&tray_id){tray.set_menu(Some(menu)).map_err(|e|e.to_string())?;}
+    let tray_id=label(id);
+    let existing=app.tray_by_id(&tray_id);
+    if existing.is_some() && state.menus.lock().unwrap().get(id)==Some(&signature){return Ok(());}
+    let menu=menu.build().map_err(|e|e.to_string())?;
+    if let Some(tray)=existing{tray.set_menu(Some(menu)).map_err(|e|e.to_string())?;}
     else {
         let plugin=id.to_string();
         let mut builder=TrayIconBuilder::with_id(&tray_id).title(title).tooltip(format!("{title} · 缓存状态")).menu(&menu).show_menu_on_left_click(true)

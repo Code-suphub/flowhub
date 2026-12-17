@@ -304,6 +304,8 @@ if (!window.weborg && window.__TAURI__?.core?.invoke) {
     sendTestNotification: () => invoke("send_test_notification"),
     toggleMenuBarItems: (expectedCollapsed) => invoke("toggle_menu_bar_items", {expectedCollapsed}),
     openSystemMenuBarSettings: () => invoke("open_system_menu_bar_settings"),
+    menuBarAppVisibility: (change = null) => invoke("menu_bar_app_visibility", {change}),
+    setMenuBarPluginHidden: (id, hidden) => invoke("plugin_status_api", {id, action:"save", payload:{tray:!hidden}}),
     checkForUpdates: () => invoke("check_for_updates"),
     downloadUpdate: () => invoke("download_update"),
     downloadAndInstallUpdate: () => invoke("download_and_install_update"),

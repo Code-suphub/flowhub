@@ -1586,6 +1586,7 @@ pub fn run() {
             menu_bar::list_menu_bar_items,
             menu_bar::toggle_menu_bar_panel,
             menu_bar::open_system_menu_bar_settings,
+            menu_bar::menu_bar_app_visibility,
             menu_bar::set_menu_bar_item_hidden,
             get_config_path_info,
             get_storage_info,
