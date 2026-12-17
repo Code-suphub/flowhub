@@ -507,6 +507,8 @@ fn find_submenu(menu: &NSMenu) -> Option<Retained<NSMenu>> {
 
 /// Call only on the main thread, after the parent tray menu has been assigned.
 pub fn install(app: &tauri::AppHandle, tray: &tray_icon::TrayIcon) -> Result<(), String> {
+    // System overflow uses the standard AppKit menu, without legacy per-icon overlays.
+    if crate::menu_bar::system_overflow::supported() { return Ok(()); }
     let mtm = MainThreadMarker::new().ok_or("原生子菜单必须在主线程安装")?;
     if is_tracking() {
         return Err("逐个图标控制正在跟踪，关闭后再安装".to_string());
@@ -579,6 +581,10 @@ pub fn defer_refresh() {
 
 /// Explicit app/diagnostic entry point; uses the same attached cascade as the menu.
 pub fn open_controls(app: &tauri::AppHandle) {
+    if crate::menu_bar::system_overflow::supported() {
+        let _ = crate::menu_bar::toggle_menu_bar_panel(app.clone());
+        return;
+    }
     let _ = app.run_on_main_thread(|| {
         if overlay::is_visible() {
             return;

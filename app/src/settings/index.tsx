@@ -172,7 +172,7 @@ export function Settings({ store }: { store: SettingsStore }) {
         </>}
       </div></main></div>
     <SettingsFooter store={store} compact reviewTrigger={reviewTrigger} onReview={()=>{if(finishJson())setReview(true);}} onReset={()=>setReset(true)} />
-    {searchOpen ? <SettingsSearch onClose={()=>setSearchOpen(false)} onChoose={entry=>{
+    {searchOpen ? <SettingsSearch systemOverflow={s.management.mode==='systemOverflow'} onClose={()=>setSearchOpen(false)} onChoose={entry=>{
       if(!navigate(entry.page))return {ok:false,error:store.snapshot().notice || '当前无法切换，请先处理未完成的配置编辑。'};
       setSearchOpen(false);requestLocation(entry.page,entry.target);return {ok:true};
     }} />:null}

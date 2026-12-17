@@ -3,6 +3,8 @@
 
 #[cfg(target_os = "macos")]
 pub(crate) mod icon;
+#[cfg(target_os = "macos")]
+pub(crate) mod system_overflow;
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod section_memory;
 #[cfg(any(target_os = "macos", test))]
@@ -455,6 +457,10 @@ fn configure_organizer_items(
 
 #[cfg(target_os = "macos")]
 pub(crate) fn apply_menu_bar_organizer(app: &tauri::AppHandle, config: &Value) -> Value {
+    if system_overflow::supported() {
+        // Keep legacy preferences intact without inserting a second arrow or a wide spacer.
+        return json!({"mode":"systemOverflow","enabled":true});
+    }
     let enabled = config_flag(config, "/core/menuBar/organizerEnabled", false);
     let collapsed = enabled && config_flag(config, "/core/menuBar/collapseOnLaunch", false);
     let handle = app.clone();
@@ -502,9 +508,13 @@ fn persist_organizer_enabled(state: &AppState) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub(crate) async fn toggle_menu_bar_items(app: tauri::AppHandle) -> Result<Value, String> {
+pub(crate) async fn toggle_menu_bar_items(app: tauri::AppHandle, expected_collapsed: Option<bool>) -> Result<Value, String> {
     #[cfg(target_os = "macos")]
     {
+        if system_overflow::supported() {
+            let collapsed = system_overflow::toggle(expected_collapsed).await?;
+            return Ok(json!({"ok":true, "collapsed":collapsed}));
+        }
         let (sender, receiver) = tokio::sync::oneshot::channel();
         let handle = app.clone();
         app.run_on_main_thread(move || {
@@ -568,6 +578,9 @@ pub(crate) fn menu_bar_item_display_name(item: &crate::macos::accessibility::Men
 pub(crate) async fn list_menu_bar_items(app: tauri::AppHandle) -> Result<Value, String> {
     #[cfg(target_os = "macos")]
     {
+        if system_overflow::supported() {
+            return Err("请在系统设置的「菜单栏」中选择要显示的图标。".into());
+        }
         if !ORGANIZER_ENABLED.load(AtomicOrdering::Acquire) {
             return Ok(json!({
                 "ok": true,
@@ -634,6 +647,9 @@ pub(crate) async fn set_menu_bar_item_hidden(
 ) -> Result<Value, String> {
     #[cfg(target_os = "macos")]
     {
+        if system_overflow::supported() {
+            return Err("请在系统设置的「菜单栏」中选择要显示的图标。".into());
+        }
         if !ORGANIZER_ENABLED.load(AtomicOrdering::Acquire) {
             return Ok(json!({ "ok": false, "reason": "请先启用菜单栏隐藏分区" }));
         }
@@ -850,10 +866,19 @@ pub(crate) async fn set_menu_bar_item_hidden(
 }
 
 #[tauri::command]
-pub(crate) fn get_menu_bar_management_state() -> Value {
+pub(crate) async fn get_menu_bar_management_state() -> Value {
     #[cfg(target_os = "macos")]
     {
         let trusted = crate::macos::accessibility::is_trusted();
+        if system_overflow::supported() {
+            let collapsed = if trusted {
+                tauri::async_runtime::spawn_blocking(system_overflow::state).await.ok().flatten()
+            } else {
+                None
+            };
+            return json!({"supported":true,"trusted":trusted,"mode":"systemOverflow",
+                "nativeControl":collapsed.is_some(),"collapsed":collapsed});
+        }
         return json!({
             "supported": true,
             "trusted": trusted,
@@ -905,6 +930,13 @@ pub(crate) fn schedule_flowhub_menu_refresh(app: &tauri::AppHandle) {
 fn build_organizer_menu(
     app: &tauri::AppHandle,
 ) -> Result<tauri::menu::Submenu<tauri::Wry>, String> {
+    if system_overflow::supported() {
+        return SubmenuBuilder::with_id(app, FLOWHUB_ORGANIZER_MENU_ID, "菜单栏整理")
+            .text(FLOWHUB_ORGANIZER_TOGGLE_MENU_ID, "展开或收起系统隐藏项")
+            .text("flowhub-organizer-system-settings", "系统菜单栏设置…")
+            .text("flowhub-organizer-open-settings", "在 FlowHub 中管理…")
+            .build().map_err(|error| error.to_string());
+    }
     let enabled = ORGANIZER_ENABLED.load(AtomicOrdering::Acquire);
     // Native child menu: hover/click expands beside the organizer menu instead
     // of launching an unrelated always-on-top webview window.
@@ -940,7 +972,21 @@ fn build_organizer_menu(
 }
 
 #[tauri::command]
+pub(crate) fn open_system_menu_bar_settings(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return app.opener()
+        .open_url("x-apple.systempreferences:com.apple.ControlCenter-Settings.extension", None::<&str>)
+        .map_err(|error| error.to_string());
+    #[cfg(not(target_os = "macos"))]
+    Err("仅支持 macOS".into())
+}
+
+#[tauri::command]
 pub(crate) fn toggle_menu_bar_panel(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if system_overflow::supported() {
+        return open_settings(app, None, Some("menubar".into())).map(|_| ());
+    }
     if let Some(window) = app.get_webview_window("menu-bar-panel") {
         if window.is_visible().map_err(|error| error.to_string())? {
             return window.hide().map_err(|error| error.to_string());
@@ -1082,8 +1128,10 @@ pub(crate) fn apply_menu_bar(app: &tauri::AppHandle, config: &Value) -> Result<V
         .default_window_icon()
         .cloned()
         .ok_or_else(|| "FlowHub 缺少菜单栏图标".to_string())?;
-    let control_position = organizer_position(ORGANIZER_CONTROL_AUTOSAVE).unwrap_or(1.0);
-    set_organizer_position(FLOWHUB_TRAY_AUTOSAVE, (control_position - 1.0).max(0.0));
+    if !system_overflow::supported() {
+        let control_position = organizer_position(ORGANIZER_CONTROL_AUTOSAVE).unwrap_or(1.0);
+        set_organizer_position(FLOWHUB_TRAY_AUTOSAVE, (control_position - 1.0).max(0.0));
+    }
     let tray = TrayIconBuilder::with_id(FLOWHUB_TRAY_ID)
         .icon(icon)
         .icon_as_template(true)
@@ -1118,6 +1166,15 @@ pub(crate) fn apply_menu_bar(app: &tauri::AppHandle, config: &Value) -> Result<V
                 // configuration guard. A newly created webview must finish loading.
                 let _ = crate::open_settings_window(app.clone(), None, true);
             }
+            FLOWHUB_ORGANIZER_TOGGLE_MENU_ID if system_overflow::supported() => {
+                let handle = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = system_overflow::toggle(None).await {
+                        eprintln!("[flowhub-tauri] {error}");
+                        let _ = open_settings(handle, None, Some("menubar".into()));
+                    }
+                });
+            }
             FLOWHUB_ORGANIZER_TOGGLE_MENU_ID => {
                 let result = if ORGANIZER_ENABLED.load(AtomicOrdering::Acquire) {
                     toggle_menu_bar_organizer(app).map(|_| ())
@@ -1132,8 +1189,11 @@ pub(crate) fn apply_menu_bar(app: &tauri::AppHandle, config: &Value) -> Result<V
                 let _ = request_menu_bar_management_permission(app.clone());
             }
             "flowhub-organizer-refresh" => schedule_flowhub_menu_refresh(app),
+            "flowhub-organizer-system-settings" => {
+                let _ = open_system_menu_bar_settings(app.clone());
+            }
             "flowhub-organizer-open-settings" => {
-                let _ = open_settings(app.clone(), None, None);
+                let _ = open_settings(app.clone(), None, Some("menubar".into()));
             }
             "flowhub-quit" => app.exit(0),
             id if id.starts_with(FLOWHUB_ORGANIZER_ITEM_PREFIX) => {
@@ -1277,6 +1337,7 @@ pub(crate) fn on_tray_event(app: &tauri::AppHandle, event: TrayIconEvent) {
 
 #[cfg(target_os = "macos")]
 pub(crate) fn run_smoke_test(app: &tauri::AppHandle) -> Result<(), String> {
+    if system_overflow::supported() { return Ok(()); }
     if let Ok(smoke_test) = std::env::var("FLOWHUB_TAURI_ORGANIZER_SMOKE_TEST") {
         if smoke_test == "single-control" {
             return run_single_control_smoke(app);

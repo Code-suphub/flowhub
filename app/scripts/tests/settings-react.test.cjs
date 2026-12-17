@@ -398,6 +398,44 @@ test('native canvas settings apply view-only and show or hide the widget surface
   assert.deepEqual(calls.filter(call=>call.action==='setVisible').map(call=>call.payload),[{enabled:true},{enabled:false}]);
   await view.unmount();store.dispose();
 });
+test('macOS system overflow follows the system arrow, never enumerates legacy windows or edits the old preference',async t=>{
+  let collapsed=true, trusted=true, scans=0, settings=0;
+  const presses=[];
+  const {store,writes}=await h.loaded({
+    getMenuBarManagementState:async()=>({mode:'systemOverflow',trusted,supported:true,collapsed}),
+    listMenuBarItems:async()=>{scans++;return [];},
+    toggleMenuBarItems:async expected=>{presses.push(expected);collapsed=!collapsed;return {ok:true,collapsed};},
+    openSystemMenuBarSettings:async()=>{settings++;return {ok:true};},
+  });
+  store.edit(c=>{c.core.menuBar.organizerEnabled=true;});
+  await store.save();
+  const view=await h.mount(Core,{store,section:'menubar'});
+  t.after(async()=>{await view.unmount();store.dispose();});
+  const root=view.container;
+  await h.act(async()=>store.refreshMenu());
+  assert.doesNotMatch(root.textContent,/启用菜单栏隐藏分区|启动时收起隐藏分区|扫描图标/);
+  await h.click(h.button(root,'展开隐藏项目'));
+  assert.deepEqual(presses,[true]);
+  assert.match(root.textContent,/系统隐藏项目已展开/);
+  await h.click(h.button(root,'收起隐藏项目'));
+  assert.deepEqual(presses,[true,false]);
+  collapsed=null;
+  await h.act(async()=>store.refreshMenu());
+  assert.match(root.textContent,/未检测到系统箭头/);
+  assert.doesNotMatch(root.textContent,/展开隐藏项目|收起隐藏项目/);
+  trusted=false;
+  await h.act(async()=>store.refreshMenu());
+  assert.ok(h.button(root,'授权辅助功能'));
+  await h.click(h.button(root,'系统菜单栏设置…'));
+  assert.equal(settings,1);
+  assert.equal(scans,0);
+  assert.equal(store.dirty,false);
+  assert.equal(writes.length,1);
+  const {findSettings}=require('../../src/settings/settings-search.ts');
+  assert.ok(findSettings('隐藏分区',true).some(item=>item.id==='menubar:system'));
+  assert.ok(!findSettings('隐藏分区',true).some(item=>item.id==='menubar:organizerEnabled'));
+});
+
 test('the menu-bar toggle reports the live hidden zone without modifying item visibility or the draft', async t => {
   let toggles = 0, finish;
   const { store, writes } = await h.loaded({

@@ -63,12 +63,16 @@ export const settingsSearchEntries: readonly SettingsSearchEntry[] = [
 ];
 const recommended = ['launcher-hotkey','theme','launch-at-login','clipboard-retention','database-location','config-history'];
 const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase().trim();
-const prepared = settingsSearchEntries.map(item=>{
+const nativeMenu = entry('menubar:system','menubar','系统菜单栏',{label:'系统菜单栏'},'展开或收起系统隐藏项目，管理图标显示','隐藏分区 图标 收纳 显示 菜单栏 menubar');
+const prepared = [...settingsSearchEntries,nativeMenu].map(item=>{
   const page=navigationItems.find(page=>page.id===item.page);
   return {item,title:normalize(item.label),text:normalize([item.label,item.description,item.keywords,page?.label,page?.group].join(' '))};
 });
-export function findSettings(query: string): SettingsSearchEntry[] {
+export function findSettings(query: string,systemOverflow=false): SettingsSearchEntry[] {
   const text=normalize(query),terms=text.split(/\s+/).filter(Boolean);
   if(!terms.length)return [...recommended.flatMap(id=>settingsSearchEntries.find(item=>item.id===id) || []),...pageEntries];
-  return prepared.filter(entry=>terms.every(term=>entry.text.includes(term))).map(entry=>({item:entry.item,score:entry.title===text?0:entry.title.startsWith(text)?1:entry.title.includes(text)?2:entry.item.kind==='页面'?4:3})).sort((a,b)=>a.score-b.score).slice(0,60).map(entry=>entry.item);
+  return prepared.filter(({item})=>systemOverflow
+    ? item.id!=='menubar:organizerEnabled' && item.id!=='menubar:collapseOnLaunch'
+    : item!==nativeMenu
+  ).filter(entry=>terms.every(term=>entry.text.includes(term))).map(entry=>({item:entry.item,score:entry.title===text?0:entry.title.startsWith(text)?1:entry.title.includes(text)?2:entry.item.kind==='页面'?4:3})).sort((a,b)=>a.score-b.score).slice(0,60).map(entry=>entry.item);
 }
