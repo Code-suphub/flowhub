@@ -31,7 +31,7 @@ export function Updates({store, install}: {store:SettingsStore; install:()=>Prom
   const downloading=status==='downloading', installing=status==='installing';
   const canInstall=status==='available' || status==='downloaded';
   const running=status==='checking' || downloading || installing;
-  const actionsDisabled=preview || unsupported || running || s.busy || s.conflict;
+  const actionsDisabled=store.editsLocked || unsupported || running;
   const dirty=store.dirty;
   const autoCheck=core.autoUpdateCheck!==false, autoInstall=core.autoUpdateInstall===true;
   const preferencesDirty=autoCheck!==(s.saved?.core.autoUpdateCheck!==false)
@@ -111,9 +111,9 @@ export function Updates({store, install}: {store:SettingsStore; install:()=>Prom
             {preferencesDirty?'未保存 · 保存后生效':'保存后生效'}
           </span>}
         </div>
-        <Toggle label="自动检查正式版" checked={autoCheck} disabled={preview}
+        <Toggle label="自动检查正式版" checked={autoCheck} disabled={store.editsLocked}
           onChange={value=>store.edit(c=>{c.core.autoUpdateCheck=value;})} help="每 10 分钟检查正式版。" />
-        <Toggle label="自动下载并重启安装" checked={autoInstall} disabled={preview}
+        <Toggle label="自动下载并重启安装" checked={autoInstall} disabled={store.editsLocked}
           onChange={value=>store.edit(c=>{c.core.autoUpdateInstall=value;})}
           note={!autoCheck && autoInstall ? '启用自动检查后才会自动安装。' : undefined}/>
       </section>

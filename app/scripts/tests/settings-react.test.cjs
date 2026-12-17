@@ -398,22 +398,80 @@ test('native canvas settings apply view-only and show or hide the widget surface
   assert.deepEqual(calls.filter(call=>call.action==='setVisible').map(call=>call.payload),[{enabled:true},{enabled:false}]);
   await view.unmount();store.dispose();
 });
-test('read-only general keeps adapter options inspectable while shortcuts and notifications stay disabled', async () => {
+test('the menu-bar toggle reports the live hidden zone without modifying item visibility or the draft', async t => {
+  let toggles = 0, finish;
+  const { store, writes } = await h.loaded({
+    getMenuBarManagementState: async () => ({ trusted: true, supported: true, collapsed: false }),
+    listMenuBarItems: async () => [{ windowId: 1, displayName: '图标', section: 'hidden', hideable: true }],
+    toggleMenuBarItems: async () => {
+      toggles++;
+      return toggles === 1 ? new Promise(resolve => { finish = resolve; }) : { ok: false, reason: '切换失败' };
+    },
+  });
+  store.edit(c => { c.core.menuBar.organizerEnabled = true; });
+  await store.save();
+  const view = await h.mount(Core, { store, section: 'menubar' });
+  t.after(async () => { await view.unmount(); store.dispose(); });
+  await h.act(async () => store.refreshMenu());
+  await h.click(h.button(view.container, '收起隐藏分区'));
+  const pending = h.button(view.container, '切换中…');
+  assert.equal(pending.getAttribute('aria-disabled'), 'true');
+  await h.click(pending);
+  assert.equal(toggles, 1);
+  await h.act(async () => finish({ ok: true, collapsed: true }));
+  assert.match(view.container.querySelector('.settings-menu-status').textContent, /隐藏分区已收起/);
+  const row = view.container.querySelector('.settings-menu-item');
+  assert.match(row.textContent, /随箭头展开／收起 · 已收起/);
+  assert.equal(row.querySelector('[role=switch]').getAttribute('aria-checked'), 'true');
+  await h.click(h.button(view.container, '展开隐藏分区'));
+  assert.equal(store.snapshot().notice, '切换失败');
+  assert.match(view.container.querySelector('.settings-menu-status').textContent, /隐藏分区已收起/);
+  assert.equal(store.dirty, false);
+  assert.equal(writes.length, 1);
+});
+
+test('read-only general shows the current adapter and disables settings changes', async () => {
   const { store, writes } = await h.loaded({}, true), view = await h.mount(Settings, { store });
   await h.click(view.container.querySelector('[data-page="core"]'));
   const before = store.snapshot().config.plugins.tools.settings.proxyAdapter;
   const select = view.container.querySelector('[aria-label="代理检测适配器"]');
-  assert.equal(select.disabled, false);
+  assert.equal(select.disabled, true);
+  assert.ok(select.textContent);
   assert.equal(view.container.querySelector('[aria-label="唤出 FlowHub"]').matches(':disabled'), true);
   assert.equal(view.container.querySelector('[aria-label="开机自动启动"]').getAttribute('aria-disabled'), 'true');
   assert.ok([...view.container.querySelectorAll('.settings-core-group[aria-labelledby="general-notifications-heading"] [role=switch]')].every(control => control.getAttribute('aria-disabled') === 'true'));
   assert.equal(h.button(view.container, '发送测试通知').matches(':disabled'), true);
   await h.click(select);
-  const options = [...document.querySelectorAll('[role=option]')];
-  assert.equal(options.length, 4);
-  const mihomo = options.find(option => option.textContent === 'Mihomo');
-  await h.act(async () => { mihomo.dispatchEvent(new window.Event('pointerdown', { bubbles: true })); mihomo.click(); });
+  assert.equal(document.querySelector('[role=listbox]'),null);
   assert.equal(store.snapshot().config.plugins.tools.settings.proxyAdapter, before);
+  assert.equal(writes.length, 0);
+  await view.unmount(); store.dispose();
+});
+test('busy and conflicting config disable a previously opened adapter picker', async () => {
+  const { store, writes } = await h.loaded(), view = await h.mount(Settings, { store });
+  const select = view.container.querySelector('[aria-label="代理检测适配器"]');
+  await h.click(select);
+  assert.ok(document.querySelector('[role=listbox]:not([hidden])'));
+  await h.act(async () => store.patch({ busy: true }));
+  assert.equal(select.disabled, true);
+  assert.equal(select.getAttribute('aria-expanded'), 'false');
+  await h.act(async () => store.patch({ busy: false, conflict: true }));
+  assert.equal(select.disabled, true);
+  assert.equal(view.container.querySelector('[aria-label="开机自动启动"]').getAttribute('aria-disabled'), 'true');
+  await h.act(async () => store.patch({ conflict: false }));
+  assert.equal(select.disabled, false);
+  assert.equal(writes.length, 0);
+  await view.unmount(); store.dispose();
+});
+test('the inline market toolbar can switch views in either direction', async () => {
+  const { store, writes } = await h.loaded({}, true);
+  window.history.replaceState({}, '', '/settings.html?module=plugins-discover');
+  const view = await h.mount(Settings, { store });
+  const toolbar = view.container.querySelector('.market-toolbar-actions');
+  await h.click(h.button(toolbar, '已安装 (0)'));
+  assert.ok(view.container.querySelector('.market-installed-list'));
+  await h.click(h.button(toolbar, '发现'));
+  assert.ok(view.container.querySelector('.market-catalog-grid:not(.market-installed-list)'));
   assert.equal(writes.length, 0);
   await view.unmount(); store.dispose();
 });

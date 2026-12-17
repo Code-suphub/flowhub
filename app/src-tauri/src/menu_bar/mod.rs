@@ -858,6 +858,7 @@ pub(crate) fn get_menu_bar_management_state() -> Value {
             "supported": true,
             "trusted": trusted,
             "nativeControl": true,
+            "collapsed": organizer_collapsed(),
             "mode": if trusted { "combined" } else { "native" }
         });
     }

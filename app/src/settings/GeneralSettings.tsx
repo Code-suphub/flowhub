@@ -17,7 +17,7 @@ export function GeneralSettings({ store }: { store: SettingsStore }) {
   const state = useSettings(store);
   const { core, plugins } = state.config!;
   const preview = readonly();
-  const locked = preview || state.busy || state.conflict;
+  const locked = store.editsLocked;
   const notificationsEnabled = core.notifications.enabled;
   const savedNotificationsEnabled = Boolean(state.saved?.core.notifications.enabled);
   const notificationPending = !preview && notificationsEnabled && !savedNotificationsEnabled;
@@ -55,7 +55,7 @@ export function GeneralSettings({ store }: { store: SettingsStore }) {
     </section>
     <section className="settings-core-group settings-surface" aria-labelledby="general-network-heading">
       <h2 id="general-network-heading" className="settings-core-group-title">网络</h2>
-      <Choice label="代理检测适配器" value={plugins.tools.settings.proxyAdapter} options={proxyAdapters}
+      <Choice label="代理检测适配器" disabled={locked} value={plugins.tools.settings.proxyAdapter} options={proxyAdapters}
         onChange={value => store.edit(config => { config.plugins.tools.settings.proxyAdapter = value; })} />
     </section>
     <section className="settings-core-group settings-surface" aria-labelledby="general-notifications-heading">

@@ -241,7 +241,9 @@ export function Market({ readOnly = false, section }: MarketProps = {}) {
   const compactSources=compact && (view==='installed' || found.length>0);
   const refreshLabel=operation==='scan'?'刷新中…':view==='installed'?(sources.length?'检查更新':'连接官方库'):'刷新插件';
   const toolbarActions = <div className="market-toolbar-actions">
-    {compactDiscovery && available?<Button size="sm" onClick={()=>{clearSearch();setView('installed');}}>已安装 ({installed.length})</Button>:null}
+    {compact?<Button size="sm" onClick={()=>{clearSearch();setView(compactDiscovery?'installed':'discover');}}>
+      {compactDiscovery?`已安装 (${installed.length})`:'发现'}
+    </Button>:null}
     <Button size="sm" disabled={!loaded} aria-label={compactSources && issues.length?`来源设置，${issues.length} 个来源需要处理`:undefined} onClick={()=>setSourcesOpen(true)}>
       <SlidersHorizontalIcon data-icon="inline-start" aria-hidden="true"/>来源设置
       {compactSources && issues.length?<span className="market-source-warning" aria-hidden="true" title={`${issues.length} 个来源需要处理`}>{issues.length}</span>:null}

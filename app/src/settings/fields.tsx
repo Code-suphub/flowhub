@@ -25,7 +25,7 @@ export function Choice({ label, value, options, onChange, help, disabled }: { la
 export function Shortcut({ label, value, taken, onChange, allowBare = false, inline = false, disabled = false }: { label: string; value: string; taken: string[]; onChange: (value: string) => void; allowBare?: boolean; inline?: boolean; disabled?: boolean }) {
   const [capturing, setCapturing] = useState(false), [error, setError] = useState('');
   function key(event: KeyboardEvent) {
-    if (!capturing || isComposingKey(event.nativeEvent)) return;
+    if (disabled || !capturing || isComposingKey(event.nativeEvent)) return;
     event.preventDefault(); event.stopPropagation();
     const modified = event.ctrlKey || event.altKey || event.shiftKey || event.metaKey;
     if (event.key === 'Escape' && !modified) { setCapturing(false); setError(''); return; }

@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { AppWindowIcon, ClipboardIcon, CommandIcon, Layers2Icon, PackageOpenIcon, RefreshCwIcon, ShieldIcon } from 'lucide-react';
 import { FlowHubLogo } from '../shared/FeatureIcon';
 import { Button, Tabs } from '../shared/ui';
@@ -29,7 +30,12 @@ export function MenuBar({ store }: { store: SettingsStore }) {
   const organizerPending = draftOrganizer !== liveOrganizer;
   const hasAccess = supported && trusted && liveOrganizer;
   const locked = s.busy || s.conflict;
-  const canManage = hasAccess && !organizerPending && !locked;
+  const collapsed = s.management.collapsed;
+  const zoneLabel = collapsed === true ? '已收起' : collapsed === false ? '已展开' : '';
+  const toggleLabel = collapsed === true ? '展开隐藏分区' : collapsed === false ? '收起隐藏分区' : '展开／收起隐藏分区';
+  const [togglingZone, setTogglingZone] = useState(false);
+  const pending = useRef(false);
+  const canManage = !preview && hasAccess && !organizerPending && !locked && !togglingZone;
   const [filter, setFilter] = useViewState('menubar:filter', 'all');
   const [demo, setDemo] = useViewState('menubar:preview', () => examples.map(item => ({ ...item })));
   const items: Bag[] = preview ? demo : hasAccess ? s.menuItems : [];
@@ -41,6 +47,22 @@ export function MenuBar({ store }: { store: SettingsStore }) {
       : !liveOrganizer ? '开启隐藏分区并保存，即可开始管理图标。'
         : '授权辅助功能后可扫描菜单栏图标。';
   const change = (key: string, value: boolean) => store.edit(c => { c.core.menuBar[key] = value; });
+
+  async function toggleHiddenZone() {
+    if (!canManage || pending.current) return;
+    pending.current = true;
+    setTogglingZone(true);
+    try {
+      await store.run(async () => {
+        const result = await write<{ collapsed: boolean }>('toggleMenuBarItems');
+        if (typeof result?.collapsed !== 'boolean') throw new Error('未能确认隐藏分区的状态。');
+        store.patch({ management: { ...store.snapshot().management, collapsed: result.collapsed } });
+      });
+    } finally {
+      pending.current = false;
+      setTogglingZone(false);
+    }
+  }
 
   return <div className="settings-menubar">
     {preview && <section className="settings-menu-demo settings-surface" aria-label="菜单栏效果演示">
@@ -58,7 +80,7 @@ export function MenuBar({ store }: { store: SettingsStore }) {
         <h2 id="menu-items-heading">菜单栏项目</h2>
         {!preview && hasAccess && <div className="settings-menu-native-actions">
           <Button size="sm" variant="outline" disabled={!canManage} onClick={() => void store.run(() => store.refreshMenu())}><RefreshCwIcon aria-hidden="true" />扫描图标</Button>
-          <Button size="sm" variant="ghost" disabled={!canManage} onClick={() => void store.run(async () => { await write('toggleMenuBarItems'); })}>展开 / 收起</Button>
+          <Button size="sm" variant="ghost" disabled={!canManage && !togglingZone} aria-disabled={togglingZone || undefined} onClick={() => void toggleHiddenZone()}>{togglingZone ? '切换中…' : toggleLabel}</Button>
         </div>}
       </div>
       {(preview || hasAccess) ? <>
@@ -66,7 +88,7 @@ export function MenuBar({ store }: { store: SettingsStore }) {
           <Tabs label="筛选菜单栏项目" items={[{ id: 'all', label: '全部项目' }, { id: 'visible', label: preview ? '已显示' : '可显示' }]} value={filter} onChange={setFilter} />
           <span>{shown.length} / {items.length} 项{preview ? '显示' : '可显示'}</span>
         </div>
-        {!preview && <p className="settings-menu-status" role="status">{organizerPending ? '保存后关闭隐藏分区。' : '图标开关即时生效。'}</p>}
+        {!preview && <p className="settings-menu-status" role="status">{organizerPending ? '保存后关闭隐藏分区。' : `${zoneLabel ? `Mac 菜单栏的隐藏分区${zoneLabel}。 ` : ''}图标开关即时生效。`}</p>}
         <div className="settings-menu-items" role="tabpanel" id={`panel-${filter}`} aria-labelledby={`tab-${filter}`}>{filtered.map(item => {
           const id = Number(item.windowId ?? item.window_id);
           const name = item.displayName || item.accessibilityLabel || item.name || item.ownerName || item.owner_name || item.title || '菜单栏图标';
@@ -77,7 +99,7 @@ export function MenuBar({ store }: { store: SettingsStore }) {
             <span className="settings-menu-icon">{item.displayName === 'FlowHub' ? <FlowHubLogo /> : <Icon aria-hidden="true" />}</span>
             <span className="settings-menu-copy">
               <strong>{name}</strong>
-              <small>{menuBarSectionLabel(item.section)}{!item.hideable ? ' · 系统固定' : ''}</small>
+              <small>{menuBarSectionLabel(item.section)}{!item.hideable ? ' · 系统固定' : ''}{item.section === 'hidden' && zoneLabel ? ' · ' + zoneLabel : ''}</small>
             </span>
             <Switch label={`显示 ${name}`} checked={known && item.section !== 'alwaysHidden'} disabled={disabled} onChange={visible => {
               if (preview) setDemo(previous => previous.map(entry => entry.windowId === id ? { ...entry, section: visible ? 'visible' : 'alwaysHidden' } : entry));
@@ -90,8 +112,8 @@ export function MenuBar({ store }: { store: SettingsStore }) {
     <section className="settings-menubar-card settings-surface settings-menubar-controls" aria-labelledby="menu-controls-heading">
       <div className="settings-menubar-heading"><h2 id="menu-controls-heading">显示设置</h2><Help label="显示设置生效说明">修改后保存设置。</Help></div>
       <fieldset className="settings-fieldset" disabled={preview || locked}>
-        <Toggle label="启用菜单栏隐藏分区" checked={draftOrganizer} disabled={!supported} onChange={value => change('organizerEnabled', value)} />
-        <Toggle label="启动时收起隐藏分区" checked={config.collapseOnLaunch === true} disabled={!supported || !draftOrganizer} onChange={value => change('collapseOnLaunch', value)} />
+        <Toggle label="启用菜单栏隐藏分区" checked={draftOrganizer} disabled={preview || locked || !supported} onChange={value => change('organizerEnabled', value)} />
+        <Toggle label="启动时收起隐藏分区" checked={config.collapseOnLaunch === true} disabled={preview || locked || !supported || !draftOrganizer} onChange={value => change('collapseOnLaunch', value)} />
       </fieldset>
       {!preview && supported && <div className="settings-menu-permission" data-setting-label="菜单栏权限" tabIndex={-1}>
         <div>
@@ -106,13 +128,13 @@ export function MenuBar({ store }: { store: SettingsStore }) {
       <ViewDetails memoryKey="menubar:options" className="settings-menu-options">
         <summary>FlowHub 图标与菜单</summary>
         <fieldset className="settings-fieldset" disabled={preview || locked}>
-          <Toggle label={flowHubMenuIconLabel} checked={iconVisible} onChange={value => change('enabled', value)} />
+          <Toggle label={flowHubMenuIconLabel} checked={iconVisible} disabled={preview || locked} onChange={value => change('enabled', value)} />
           <fieldset className="settings-fieldset settings-flowhub-menu-items" disabled={!iconVisible} aria-describedby={iconVisible ? undefined : 'flowhub-menu-icon-off'}>
             <legend>点开图标后显示</legend>
             {!iconVisible && <p className="fh-copy-note" id="flowhub-menu-icon-off">开启图标后可设置菜单项。</p>}
             <div className="settings-flowhub-menu-list">
               {flowHubMenuItems.map(([key, label]) => <Row key={key} label={label} note={key === 'showOpenLauncher' ? '唤出搜索启动器' : undefined}>
-                <Switch label={`在图标菜单中显示「${label}」`} checked={config[key] === true} disabled={!iconVisible} onChange={value => change(key, value)} />
+                <Switch label={`在图标菜单中显示「${label}」`} checked={config[key] === true} disabled={preview || locked || !iconVisible} onChange={value => change(key, value)} />
               </Row>)}
             </div>
           </fieldset>

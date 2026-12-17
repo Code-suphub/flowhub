@@ -136,7 +136,7 @@ export function DataPanel({ store, onLocateStorage }: { store: SettingsStore; on
     store.replace(plan.config);setPending(null);setTransferError('');
   }
   async function diagnose(action:()=>Promise<void>) {
-    if(preview || diagnosticRef.current || s.busy)return;
+    if(store.editsLocked || diagnosticRef.current)return;
     diagnosticRef.current=true;setDiagnosing(true);setDiagnosticError('');
     try{await action();}catch(reason){if(alive.current)setDiagnosticError(message(reason));}
     finally{diagnosticRef.current=false;if(alive.current)setDiagnosing(false);}
@@ -187,7 +187,7 @@ export function DataPanel({ store, onLocateStorage }: { store: SettingsStore; on
         <div className="settings-data-action-row flex flex-wrap items-center justify-between gap-2" data-setting-label="导出范围" tabIndex={-1}>
           <span id="settings-export-scope-label">导出范围</span>
           <div className="settings-data-export-actions" data-setting-control>
-            <Select label="导出范围" labelledBy="settings-export-scope-label" value={scope} options={[{value:'all',label:'全部配置'},{value:'core',label:'全局设置'},...Object.keys(s.config!.plugins).sort().map(value=>({value,label:names[value] || value}))]} onChange={setScope} />
+            <Select label="导出范围" disabled={store.editsLocked || transferring} labelledBy="settings-export-scope-label" value={scope} options={[{value:'all',label:'全部配置'},{value:'core',label:'全局设置'},...Object.keys(s.config!.plugins).sort().map(value=>({value,label:names[value] || value}))]} onChange={setScope} />
             <Button disabled={preview || transferring || s.busy || s.conflict} onClick={()=>void transfer('export')}>导出配置…</Button>
           </div>
           {store.dirty && <p className="settings-data-note basis-full" role="status">如需导出当前草稿，请先保存。</p>}
@@ -202,7 +202,7 @@ export function DataPanel({ store, onLocateStorage }: { store: SettingsStore; on
         <header className="settings-data-heading flex items-center gap-2"><ActivityIcon aria-hidden="true" /><h2 id="settings-diagnostics-title">本地诊断</h2><Badge variant="outline">立即生效</Badge><Help label="本地诊断说明">FlowHub 与 WebKit 的资源采样仅存于本机。</Help></header>
         <div className="settings-diagnostics-grid grid min-w-0 grid-cols-1 gap-3">
           <div className="settings-diagnostic-section">
-            <Toggle label="性能采样" checked={s.diagnostics.enabled===true} disabled={preview || diagnosing || s.busy} onChange={enabled=>void diagnose(async()=>{
+            <Toggle label="性能采样" checked={s.diagnostics.enabled===true} disabled={store.editsLocked || diagnosing} onChange={enabled=>void diagnose(async()=>{
               const result=await write('setDiagnosticsEnabled',enabled);
               store.patch({diagnostics:{...store.snapshot().diagnostics,...result,enabled}});
               host().flowhubPerformance?.enable(enabled);
@@ -215,8 +215,8 @@ export function DataPanel({ store, onLocateStorage }: { store: SettingsStore; on
               <p className="settings-data-note settings-diagnostic-path">{s.diagnostics.path || (preview ? '仅桌面 App 可用' : s.diagnostics.error || '暂无日志位置信息')}</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              <Button disabled={preview || diagnosing || s.busy} onClick={()=>void diagnose(async()=>{const result=await write('sampleDiagnostics');store.notice(result.reason || '已记录性能采样');})}>采样一次</Button>
-              <Button variant="ghost" disabled={preview || diagnosing || s.busy} onClick={()=>{setDiagnosticError('');setClearSampling(true);}}>清理采样</Button>
+              <Button disabled={store.editsLocked || diagnosing} onClick={()=>void diagnose(async()=>{const result=await write('sampleDiagnostics');store.notice(result.reason || '已记录性能采样');})}>采样一次</Button>
+              <Button variant="ghost" disabled={store.editsLocked || diagnosing} onClick={()=>{setDiagnosticError('');setClearSampling(true);}}>清理采样</Button>
             </div>
             {diagnosticError && !clearSampling?<Alert className="mt-2" variant="destructive"><AlertDescription>{diagnosticError}</AlertDescription></Alert>:null}
           </div>
@@ -248,9 +248,9 @@ export function DataPanel({ store, onLocateStorage }: { store: SettingsStore; on
         <p className="settings-review-context">{pending.payload.path} · 范围 {names[pending.payload.scope || 'all'] || pending.payload.scope}</p>
         {pending.payload.appVersion && pending.payload.currentAppVersion!==pending.payload.appVersion?<Alert variant="warning" role="status" className="mb-4"><AlertDescription>导出版本 {pending.payload.appVersion} 与当前版本不同，请核对字段。</AlertDescription></Alert>:null}
         {(transferError || plan.error) && <Alert variant="destructive"><AlertDescription>{transferError || plan.error}</AlertDescription></Alert>}
-        <Choice label="导入方式" value={mode} options={[{value:'merge',label:'递归合并（数组替换）'},{value:'replace',label:'替换所选范围'}]} onChange={setMode} />
+        <Choice label="导入方式" disabled={store.editsLocked} value={mode} options={[{value:'merge',label:'递归合并（数组替换）'},{value:'replace',label:'替换所选范围'}]} onChange={setMode} />
         {plan.config?<ConfigChanges before={pending.base} after={plan.config} />:null}
     </Dialog>:null}
-    {clearSampling?<Dialog title="清理性能采样" busy={diagnosing} onClose={()=>setClearSampling(false)} notice={diagnosticError} className="settings-data-dialog"><p>只清理本机性能记录，不影响网页、剪贴板或备忘录数据。</p><div className="settings-dialog-actions"><Button disabled={diagnosing} onClick={()=>setClearSampling(false)}>取消</Button><Button variant="destructive" disabled={diagnosing} onClick={()=>void diagnose(async()=>{await write('clearDiagnostics');if(alive.current)setClearSampling(false);store.notice('性能数据已清理');})}>确认清理</Button></div></Dialog>:null}
+    {clearSampling?<Dialog title="清理性能采样" busy={diagnosing} onClose={()=>setClearSampling(false)} notice={diagnosticError} className="settings-data-dialog"><p>只清理本机性能记录，不影响网页、剪贴板或备忘录数据。</p><div className="settings-dialog-actions"><Button disabled={diagnosing} onClick={()=>setClearSampling(false)}>取消</Button><Button variant="destructive" disabled={store.editsLocked || diagnosing} onClick={()=>void diagnose(async()=>{await write('clearDiagnostics');if(alive.current)setClearSampling(false);store.notice('性能数据已清理');})}>确认清理</Button></div></Dialog>:null}
   </div>;
 }

@@ -31,12 +31,12 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
   const [moveTarget,setMoveTarget] = useState('root'), [actionError,setActionError] = useState('');
   function path(id: string) { const parts:string[]=[]; let entry=byId.get(id); while(entry) { parts.unshift(entry.node.title || entry.node.id); entry=entry.parent ? byId.get(entry.parent.id) : undefined; } return parts.join(' / '); }
   function prepareAction(kind:'delete'|'move') {
-    if(preview || !selection.roots.length) return;
+    if(store.editsLocked || !selection.roots.length) return;
     setAction({kind,ids:selection.roots.map(node=>node.id),titles:selection.roots.map(node=>node.title || node.id),blocked:new Set(selection.blocked),count:selection.count,descendants:selection.descendants,snapshot:JSON.stringify(nodes)});
     setMoveTarget('root');setActionError('');
   }
   function applyAction() {
-    if(!action || preview) return;
+    if(!action || store.editsLocked) return;
     const current=store.snapshot().config!.plugins.web.settings.items;
     if(JSON.stringify(current)!==action.snapshot) { setActionError('目录已变化，请关闭并重新选择后再试。');return; }
     if(action.kind==='delete') { editNodes(removeNodes(current,action.ids));pane.back('', 'data-node-id'); }
@@ -187,9 +187,9 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
     <div className="settings-collection settings-surface grid" data-detail-open={pane.detailOpen} style={{ '--settings-tree-width': `${width}px` } as CSSProperties}>
       <aside className="settings-catalog-nav min-w-0" data-collection-list onFocusCapture={pane.onListFocus}>
         <div className="settings-catalog-actions flex items-center justify-between gap-2">
-          <Button variant="default" size="default" disabled={preview} onClick={() => add('root')}><PlusIcon data-icon="inline-start" aria-hidden="true" />新建节点</Button>
+          <Button variant="default" size="default" disabled={store.editsLocked} onClick={() => add('root')}><PlusIcon data-icon="inline-start" aria-hidden="true" />新建节点</Button>
           <ActionMenu label="目录操作" icon={<MoreHorizontalIcon aria-hidden="true" />} popupClassName="settings-collection-menu" items={[
-            {id:'import',label:'导入目录…',disabled:preview,onSelect:()=>void store.run(async()=>{const result=await write('pickWebImport');if(!result.canceled){if(!result.items?.length)throw new Error('导入文件里没有网页节点');setPending(result);}})},
+            {id:'import',label:'导入目录…',disabled:store.editsLocked,onSelect:()=>void store.run(async()=>{const result=await write('pickWebImport');if(!result.canceled){if(!result.items?.length)throw new Error('导入文件里没有网页节点');setPending(result);}})},
             {id:'expand',label:'全部展开',disabled:Boolean(filter.trim()),onSelect:()=>setExpanded(new Set(all.map(e=>e.node.id)))},
             {id:'collapse',label:'全部收起',disabled:Boolean(filter.trim()),onSelect:()=>setExpanded(new Set())}
           ]} />
@@ -231,21 +231,21 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
       <div className="settings-catalog-detail min-w-0" data-collection-detail onFocusCapture={pane.onDetailFocus}>
         {activeIds.length > 1 ? <>
           <CollectionHeading title={`已选择 ${activeIds.length} 项`} location={`${selection.roots.length} 个独立分支 · 含子节点共 ${selection.count} 个节点`} icon={<ListChecksIcon />} onBack={()=>pane.back(activeIds[0],'data-node-id')} backLabel="返回网页列表" />
-          <div className="settings-collection-bulk-actions flex flex-wrap gap-2"><Button disabled={preview} onClick={()=>prepareAction('move')}><MoveRightIcon data-icon="inline-start" />移动所选…</Button><Button variant="destructive" disabled={preview} onClick={()=>prepareAction('delete')}><Trash2Icon data-icon="inline-start" />删除所选…</Button></div>
+          <div className="settings-collection-bulk-actions flex flex-wrap gap-2"><Button disabled={store.editsLocked} onClick={()=>prepareAction('move')}><MoveRightIcon data-icon="inline-start" />移动所选…</Button><Button variant="destructive" disabled={store.editsLocked} onClick={()=>prepareAction('delete')}><Trash2Icon data-icon="inline-start" />删除所选…</Button></div>
           <ul className="settings-selection-list">{selection.roots.map(item=><li key={item.id}><FolderIcon aria-hidden="true" /><span>{path(item.id)}</span></li>)}</ul>
         </> : node ? <>
           <CollectionHeading title={node.title || '未命名节点'} location={byId.get(node.id)?.parent ? path(byId.get(node.id)!.parent!.id) : '根目录'} icon={node.url ? <Globe2Icon /> : <FolderIcon />} onBack={()=>pane.back(node.id,'data-node-id')} backLabel="返回网页列表">
             <ActionMenu label="节点操作" icon={<MoreHorizontalIcon />} popupClassName="settings-collection-menu" items={[
-              {id:'child',label:'添加子节点',disabled:preview,onSelect:()=>add('child')},
-              {id:'sibling',label:'添加同级节点',disabled:preview,onSelect:()=>add('sibling')},
-              {id:'move',label:'移动到…',disabled:preview,onSelect:()=>prepareAction('move')},
-              {id:'delete',label:'删除节点…',disabled:preview,onSelect:()=>prepareAction('delete')}
+              {id:'child',label:'添加子节点',disabled:store.editsLocked,onSelect:()=>add('child')},
+              {id:'sibling',label:'添加同级节点',disabled:store.editsLocked,onSelect:()=>add('sibling')},
+              {id:'move',label:'移动到…',disabled:store.editsLocked,onSelect:()=>prepareAction('move')},
+              {id:'delete',label:'删除节点…',disabled:store.editsLocked,onSelect:()=>prepareAction('delete')}
             ]} />
           </CollectionHeading>
           <FieldGroup className="settings-collection-fields" key={node.id}>
-            {(['title','url','note'] as const).map((key,i)=><CollectionField key={key} label={['标题','页面链接','备注'][i]} value={node[key]} readOnly={preview} multiline={key==='note'} onChange={value=>store.edit(c=>{const target=entries(c.plugins.web.settings.items).find(e=>e.node.id===node.id);if(target)target.node[key]=value;},`web:${node.id}:${key}`)} help={key==='url'?'留空作为目录，填写后可直接打开，也可保留子节点。':undefined} />)}
+            {(['title','url','note'] as const).map((key,i)=><CollectionField key={key} label={['标题','页面链接','备注'][i]} value={node[key]} readOnly={store.editsLocked} multiline={key==='note'} onChange={value=>store.edit(c=>{const target=entries(c.plugins.web.settings.items).find(e=>e.node.id===node.id);if(target)target.node[key]=value;},`web:${node.id}:${key}`)} help={key==='url'?'留空作为目录，填写后可直接打开，也可保留子节点。':undefined} />)}
             <ViewDetails memoryKey={`web:advanced:${node.id}`} className="settings-collection-advanced"><summary>图标与高级属性</summary><FieldGroup className="pt-4">
-              {(['icon','accent'] as const).map((key,i)=><CollectionField key={key} label={['图标（Emoji / 图片 URL）','强调色'][i]} value={node[key]} readOnly={preview} onChange={value=>store.edit(c=>{const target=entries(c.plugins.web.settings.items).find(e=>e.node.id===node.id);if(target)target.node[key]=value;},`web:${node.id}:${key}`)} />)}
+              {(['icon','accent'] as const).map((key,i)=><CollectionField key={key} label={['图标（Emoji / 图片 URL）','强调色'][i]} value={node[key]} readOnly={store.editsLocked} onChange={value=>store.edit(c=>{const target=entries(c.plugins.web.settings.items).find(e=>e.node.id===node.id);if(target)target.node[key]=value;},`web:${node.id}:${key}`)} />)}
               <div className="settings-catalog-metadata"><span>节点 ID</span><code>{node.id}</code></div>
             </FieldGroup></ViewDetails>
           </FieldGroup>
@@ -255,13 +255,13 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
     {action ? <Dialog title={action.kind==='delete'?'删除节点':'移动节点'} busy={false} onClose={()=>setAction(null)} notice={actionError}>
       <p>{action.kind==='delete'?`将删除 ${action.titles.length} 个分支，共 ${action.count} 个节点（含 ${action.descendants} 个子节点）。保存前可撤销。`:`将移动 ${action.titles.length} 个分支，子节点保持原有层级。`}</p>
       <ul className="settings-confirm-list">{action.titles.map((title,i)=><li key={action.ids[i]}>{title}</li>)}</ul>
-      {action.kind==='move'?<FieldGroup><Field><FieldLabel>目标目录</FieldLabel><Select label="目标目录" value={moveTarget} onChange={setMoveTarget} options={[{value:'root',label:'根目录'},...all.filter(entry=>!action.blocked.has(entry.node.id)&&(!entry.node.url || entry.node.children?.length)).map(entry=>({value:`node:${entry.node.id}`,label:path(entry.node.id)}))]} /></Field></FieldGroup>:null}
-      <div className="settings-dialog-actions"><Button data-fh-cancel onClick={()=>setAction(null)}>取消</Button><Button variant={action.kind==='delete'?'destructive':'default'} disabled={Boolean(actionError)} onClick={applyAction}>{action.kind==='delete'?'确认删除':'确认移动'}</Button></div>
+      {action.kind==='move'?<FieldGroup><Field><FieldLabel>目标目录</FieldLabel><Select label="目标目录" disabled={store.editsLocked} value={moveTarget} onChange={setMoveTarget} options={[{value:'root',label:'根目录'},...all.filter(entry=>!action.blocked.has(entry.node.id)&&(!entry.node.url || entry.node.children?.length)).map(entry=>({value:`node:${entry.node.id}`,label:path(entry.node.id)}))]} /></Field></FieldGroup>:null}
+      <div className="settings-dialog-actions"><Button data-fh-cancel onClick={()=>setAction(null)}>取消</Button><Button variant={action.kind==='delete'?'destructive':'default'} disabled={store.editsLocked || Boolean(actionError)} onClick={applyAction}>{action.kind==='delete'?'确认删除':'确认移动'}</Button></div>
     </Dialog> : null}
     {pending && plan ? <Dialog title="核对目录导入" busy={false} onClose={() => setPending(null)} fixedHeight
-      footer={<div className="settings-dialog-actions"><Button onClick={() => { editNodes(plan.nodes); setPending(null); }}>应用为草稿</Button></div>}>
+      footer={<div className="settings-dialog-actions"><Button disabled={store.editsLocked} onClick={() => { editNodes(plan.nodes); setPending(null); }}>应用为草稿</Button></div>}>
       <p>{pending.path}</p>
-      <Choice label="重复 ID" value={overwrite} options={[{ value: 'skip', label: '跳过' }, { value: 'overwrite', label: '覆盖属性并合并子节点' }]} onChange={setOverwrite} />
+      <Choice label="重复 ID" disabled={store.editsLocked} value={overwrite} options={[{ value: 'skip', label: '跳过' }, { value: 'overwrite', label: '覆盖属性并合并子节点' }]} onChange={setOverwrite} />
       <pre className="settings-code">{plan.changes.join('\n')}</pre>
     </Dialog> : null}
   </div>;
@@ -421,11 +421,11 @@ export function Memos({ store }: { store: SettingsStore }) {
             {deferred ? `匹配 ${tree.count} / ${items.length} 条` : `${items.length} 条 · ${previewItems ? '临时预览' : configured ? '自定义库' : '内置命令库'}`}
           </span>
           <div className="flex items-center gap-1">
-            <Button className="primary" disabled={preview} onClick={addMemo}><PlusIcon data-icon="inline-start" />新增备忘</Button>
+            <Button className="primary" disabled={store.editsLocked} onClick={addMemo}><PlusIcon data-icon="inline-start" />新增备忘</Button>
             <ActionMenu label="备忘录操作" icon={<MoreHorizontalIcon />} popupClassName="settings-collection-menu" items={[
               {id:'expand',label:'全部展开',onSelect:()=>setCollapsed(new Set())},
               {id:'collapse',label:'全部收起',onSelect:()=>setCollapsed(new Set(tree.children.map(child=>child.path)))},
-              {id:'reset',label:'恢复内置备忘录…',disabled:preview,onSelect:()=>prepareConfirm('reset')}
+              {id:'reset',label:'恢复内置备忘录…',disabled:store.editsLocked,onSelect:()=>prepareConfirm('reset')}
             ]} />
           </div>
         </div>
@@ -442,25 +442,25 @@ export function Memos({ store }: { store: SettingsStore }) {
         </div>
       </aside>
       <div className="settings-memo-detail min-w-0" data-collection-detail onFocusCapture={pane.onDetailFocus}>{current ? <div className={preview ? 'settings-memo-reader' : 'settings-memo-editor'}>
-        <CollectionHeading title={current.title || '未命名备忘'} location={preview ? current.category || '未分类' : ''} icon={<TerminalSquareIcon />} onBack={()=>pane.back(current.id,'data-memo-key')} backLabel="返回备忘列表"><ActionMenu label="备忘操作" icon={<MoreHorizontalIcon />} popupClassName="settings-collection-menu" items={[{id:'delete',label:'删除备忘…',disabled:preview,onSelect:()=>prepareConfirm('delete')}]} /></CollectionHeading>
+        <CollectionHeading title={current.title || '未命名备忘'} location={preview ? current.category || '未分类' : ''} icon={<TerminalSquareIcon />} onBack={()=>pane.back(current.id,'data-memo-key')} backLabel="返回备忘列表"><ActionMenu label="备忘操作" icon={<MoreHorizontalIcon />} popupClassName="settings-collection-menu" items={[{id:'delete',label:'删除备忘…',disabled:store.editsLocked,onSelect:()=>prepareConfirm('delete')}]} /></CollectionHeading>
         <FieldGroup className="settings-collection-fields" key={current.id}>
           {!preview && <div className="settings-memo-meta-grid">
-            <CollectionField label="标题" value={current.title} readOnly={false} onChange={value=>edit(list=>{const item=list.find(item=>item.id===current.id);if(item)item.title=value;},`memo:${current.id}:title`)} />
+            <CollectionField label="标题" value={current.title} readOnly={store.editsLocked} onChange={value=>edit(list=>{const item=list.find(item=>item.id===current.id);if(item)item.title=value;},`memo:${current.id}:title`)} />
             <div className="min-w-0" onBlur={event=>{if(event.currentTarget.contains(event.relatedTarget as Node))return;if(category!==null && category!==current.category){const before=current.category || '';edit(list=>{const item=list.find(value=>value.id===current.id);if(!item)return;item.category=category;renameCategory(list,before,category,item.id);},`memo:${current.id}:category`);setCollapsed(previous=>new Set([...previous].map(path=>path===before || path.startsWith(before+' / ')?category+path.slice(before.length):path)));setCategory(null);}}}>
-              <CollectionField label="分类路径" value={category ?? current.category} readOnly={false} onChange={setCategory} help="使用 / 分层；离开输入框时同步修改后代分类路径。" />
+              <CollectionField label="分类路径" value={category ?? current.category} readOnly={store.editsLocked} onChange={setCategory} help="使用 / 分层；离开输入框时同步修改后代分类路径。" />
             </div>
           </div>}
-          <CollectionField label="命令或备忘内容" value={current.content} readOnly={preview} multiline code onChange={value=>edit(list=>{const item=list.find(item=>item.id===current.id);if(item)item.content=value;},`memo:${current.id}:content`)} />
+          <CollectionField label="命令或备忘内容" value={current.content} readOnly={store.editsLocked} multiline code onChange={value=>edit(list=>{const item=list.find(item=>item.id===current.id);if(item)item.content=value;},`memo:${current.id}:content`)} />
           <ViewDetails memoryKey={`memo:advanced:${current.id}`} className="settings-collection-advanced"><summary aria-label="说明与搜索标签">说明与搜索标签{advancedSummary && <span className="settings-memo-advanced-meta"> {advancedSummary}</span>}</summary><FieldGroup className="pt-4">
-            <CollectionField label="说明" value={current.description} readOnly={preview} multiline onChange={value=>edit(list=>{const item=list.find(item=>item.id===current.id);if(item)item.description=value;},`memo:${current.id}:description`)} />
-            <div onBlur={()=>{if(preview || tags===null)return;edit(list=>{const item=list.find(item=>item.id===current.id);if(item)item.tags=tags.split(/[,，]/).map(value=>value.trim()).filter(Boolean);},`memo:${current.id}:tags`);setTags(null);}}><CollectionField label="搜索标签" value={tags ?? (Array.isArray(current.tags)?current.tags.join(', '):current.tags || '')} readOnly={preview} onChange={setTags} help="使用逗号分隔多个标签。" /></div>
+            <CollectionField label="说明" value={current.description} readOnly={store.editsLocked} multiline onChange={value=>edit(list=>{const item=list.find(item=>item.id===current.id);if(item)item.description=value;},`memo:${current.id}:description`)} />
+            <div onBlur={()=>{if(preview || tags===null)return;edit(list=>{const item=list.find(item=>item.id===current.id);if(item)item.tags=tags.split(/[,，]/).map(value=>value.trim()).filter(Boolean);},`memo:${current.id}:tags`);setTags(null);}}><CollectionField label="搜索标签" value={tags ?? (Array.isArray(current.tags)?current.tags.join(', '):current.tags || '')} readOnly={store.editsLocked} onChange={setTags} help="使用逗号分隔多个标签。" /></div>
           </FieldGroup></ViewDetails>
         </FieldGroup>
       </div> : <CollectionEmpty title="暂无备忘录" icon={<TerminalSquareIcon />} onBack={()=>pane.back('','data-memo-key')} backLabel="返回备忘列表" />}</div>
     </div>
     {confirm ? <Dialog title={confirm.kind==='reset'?'恢复内置备忘录':'删除备忘'} busy={false} onClose={()=>setConfirm(null)} notice={confirmError}>
       <p>{confirm.kind==='reset'?`当前 ${confirm.count} 条自定义备忘将替换为内置库；保存前可撤销。`:`删除“${confirm.title}”？保存前可撤销。`}</p>
-      <div className="settings-dialog-actions"><Button data-fh-cancel onClick={()=>setConfirm(null)}>取消</Button><Button variant="destructive" disabled={Boolean(confirmError)} onClick={()=>{
+      <div className="settings-dialog-actions"><Button data-fh-cancel onClick={()=>setConfirm(null)}>取消</Button><Button variant="destructive" disabled={store.editsLocked || Boolean(confirmError)} onClick={()=>{
         const currentItems=store.snapshot().config!.plugins.memo.settings.items || defaults;
         if(JSON.stringify(currentItems)!==confirm.snapshot){setConfirmError('备忘录已变化，请关闭并重新选择后再试。');return;}
         if(confirm.kind==='reset')store.edit(c=>{delete c.plugins.memo.settings.items;});

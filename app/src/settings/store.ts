@@ -37,8 +37,9 @@ export class SettingsStore {
   get dirty() { return this.value.conflict || this.value.jsonText !== null || this.configText !== this.savedText; }
   notice(message: string, error = false) { this.patch({ notice: message, error }); }
   async run(action: () => Promise<void>) { try { await action(); } catch (e) { this.notice(String(e instanceof Error ? e.message : e), true); } }
+  get editsLocked() { return readonly() || this.value.busy || this.value.conflict; }
   edit(action: (config: Config) => void, key?: string) {
-    if (!this.value.config || this.value.busy || this.value.conflict || readonly()) return;
+    if (!this.value.config || this.editsLocked) return;
     const next = clone(this.value.config); action(next);
     const text = JSON.stringify(next);
     if (text === this.configText) return;

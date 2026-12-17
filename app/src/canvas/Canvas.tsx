@@ -406,7 +406,7 @@ export function Canvas() {
     cancelGesture(); setMenu(null); setDetailFailure(null);
     const next = normalize({ ...layoutRef.current, active: target.boardId }, sourcesRef.current);
     layoutRef.current = next; setLayout(next); setSelected(target);
-    if (!invoke) {
+    if (!invoke && !demo) {
       try {
         const stored: unknown = JSON.parse(localStorage.getItem('flowhub-canvas-preview') || 'null');
         if (isLayout(stored)) localStorage.setItem('flowhub-canvas-preview', JSON.stringify({ ...stored, active: target.boardId }));
@@ -713,6 +713,10 @@ export function Canvas() {
   return <div className="fh-canvas-app" data-glass={glass} data-view-only={viewOnly} data-layout-locked={layoutLocked} data-compact={presentation.collapsed} data-presentation-active={activity.active}>
     {presentation.collapsed ? <><CompactBar layout={layout} sources={sources} presentation={presentation} busy={compactBusy} native={Boolean(invoke)} demo={demo}
       refreshError={refreshError} onRetry={() => refreshCanvas.current()}
+      onFavorite={async target => {
+        const expanded = await changeCompact('setCompact', { collapsed: false });
+        if (expanded && alive.current && !presentationRef.current.collapsed) restoreReturn(target);
+      }}
       onExpand={() => { void changeCompact('setCompact', { collapsed: false }); }}
       onDrag={() => { if (invoke) void api('drag').catch(error => setNotice(String(error))); }}
       onMore={() => { if (invoke) void api('compactMenu').catch(error => setNotice(`无法打开状态条菜单：${String(error)}`)); }} />
@@ -753,7 +757,7 @@ export function Canvas() {
         const foldable = !demo && source?.widget?.presentation?.foldViews?.includes(String(cardConfig(card).view ?? ''));
         const foldKey = board.id + ':' + card.id;
         const collapsed = foldable && !!folded[foldKey] && !viewOnly;
-        return <article key={`${board.id}:${card.id}`} data-id={card.id} data-builtin={source?.builtin} data-selected={selected?.boardId === board.id && selected.cardId === card.id} tabIndex={0} className={`canvas-card absolute overflow-hidden ${interactive ? 'interactive' : ''} ${hasDetail ? 'has-detail' : ''}`} aria-label={`${title}，${viewOnly ? '仅查看，右键可退出' : hasDetail ? layoutLocked ? '布局已锁定，点击打开详情' : interactive ? '顶部拖动或右键编辑，列表可操作' : '点击打开详情，右键编辑' : source?.builtin ? layoutLocked ? '布局已锁定' : '顶部拖动或右键编辑' : '右键编辑组件'}`}
+        return <article key={`${board.id}:${card.id}`} data-id={card.id} data-builtin={source?.builtin} data-selected={selected?.boardId === board.id && selected.cardId === card.id} tabIndex={0} className={`canvas-card absolute overflow-hidden ${interactive ? 'interactive' : ''} ${hasDetail ? 'has-detail' : ''}`} aria-label={`${title}，${viewOnly ? '仅查看，右键可退出' : hasDetail ? layoutLocked ? '布局已锁定，点击打开详情' : interactive ? '顶部拖动或右键编辑，列表可操作' : '点击打开详情，右键编辑' : layoutLocked ? '布局已锁定' : source?.builtin ? '顶部拖动或右键编辑' : '右键编辑组件'}`}
           data-foldable={foldable || undefined} data-folded={collapsed ? ((card.height || 0) <= 180 || (card.width || 0) <= 221 ? 'small' : 'regular') : undefined}
           style={{ left: card.x, top: card.y, width: card.width, height: card.height }}
           onPointerDown={event => start(event, card)} onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)}

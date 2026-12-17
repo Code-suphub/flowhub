@@ -8,16 +8,27 @@ import { Checkbox } from '../components/ui/checkbox';
 import type { Layout, Source } from './model';
 import { compactStatus, favoriteCards, favoriteKey, type Favorite, type Presentation } from './compact-model';
 
-export function CompactBar({ layout, sources, presentation, busy, native, demo, onExpand, onDrag, onMore, refreshError, onRetry }: {
+export function CompactBar({ layout, sources, presentation, busy, native, demo, onExpand, onFavorite, onDrag, onMore, refreshError, onRetry }: {
   layout: Layout; sources: Source[]; presentation: Presentation; busy: boolean; native: boolean; demo: boolean;
-  onExpand(): void; onDrag(): void; onMore(): void;
+  onExpand(): void; onFavorite(target: Favorite): void; onDrag(): void; onMore(): void;
   refreshError?: string; onRetry?(): void;
 }) {
   const favorites = favoriteCards(layout, presentation.favorites);
   return <section className="canvas-compact-bar" aria-label="紧凑状态条">
     <Button className="compact-icon" variant="ghost" aria-label="拖动状态条" disabled={!native || busy} onMouseDown={event => { if (event.button === 0) onDrag(); }}><GripVertical aria-hidden="true" /></Button>
     <div className="compact-favorites" role="list" aria-label="关注组件，可左右滚动查看更多" tabIndex={0}>
-      {favorites.map(({ card, ...favorite }) => { const source = sources.find(source => source.id === card.plugin), status = compactStatus(card, source), title = card.title || source?.title || card.plugin; return <div key={favoriteKey(favorite)} role="listitem" className="compact-favorite" data-status={status.status}><span className="compact-avatar" aria-hidden="true">{Array.from(title)[0]}</span><span className="compact-favorite-copy"><strong>{title}</strong><span>{status.label}{status.metric !== '—' && status.metric !== '指标 —' ? ` · ${status.metric}` : ''}</span></span></div>; })}
+      {favorites.map(({ card, boardId, cardId, boardTitle }) => {
+        const source = sources.find(source => source.id === card.plugin);
+        const status = compactStatus(card, source), title = card.title || source?.title || card.plugin;
+        const target = { boardId, cardId };
+        return <div key={favoriteKey(target)} role="listitem" className="compact-favorite" data-status={status.status}>
+          <Button className="compact-favorite-button" variant="ghost" size="sm" title={`在${boardTitle}中定位${title}`} disabled={busy} onClick={() => onFavorite(target)}>
+            <span className="sr-only">在{boardTitle}中定位</span>
+            <span className="compact-avatar" aria-hidden="true">{Array.from(title)[0]}</span>
+            <span className="compact-favorite-copy"><strong>{title}</strong><span>{status.label}{status.metric !== '—' && status.metric !== '指标 —' ? ` · ${status.metric}` : ''}</span></span>
+          </Button>
+        </div>;
+      })}
       {!favorites.length ? <span className="compact-empty">尚未关注组件，展开画布后在“更多”中选择</span> : null}
     </div>
     {demo ? <span className="compact-demo">演示</span> : null}

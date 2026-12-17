@@ -20,6 +20,7 @@ const sectionLabels:Record<string,string>={general:'通用设置',data:'数据�
 const names: Record<string, string> = { all: '全部', app: '应用', web: '网页目录', clipboard: '剪贴板', memo: '备忘录', tools: '工具' };
 export function Core({ store, section, onLocateStorage }: { store: SettingsStore; section: string; onLocateStorage?: () => void }) {
   const s = useSettings(store), c = s.config!, core = c.core;
+  const locked = store.editsLocked;
   const activeSection = section === 'network' || section === 'notifications' ? 'general' : section;
   const setCore = (key: string, value: unknown) => store.edit(c => { c.core[key] = value; });
   const savedOrder = Array.isArray(core.searchResultOrder) ? core.searchResultOrder as string[] : [];
@@ -55,7 +56,7 @@ export function Core({ store, section, onLocateStorage }: { store: SettingsStore
           <div className="settings-search-all" data-setting-label="全部结果范围键" tabIndex={-1}>
             <span>「全部」范围键</span>
             <div data-setting-control>
-              <Shortcut inline label="全部结果范围键" value={core.scopeShortcuts.all} allowBare disabled={readonly()} taken={[core.hotkey, ...Object.entries(core.scopeShortcuts).filter(([k]) => k !== 'all').map(([, v]) => String(v))]} onChange={v => store.edit(c => { c.core.scopeShortcuts.all = v; })} />
+              <Shortcut inline label="全部结果范围键" value={core.scopeShortcuts.all} allowBare disabled={locked} taken={[core.hotkey, ...Object.entries(core.scopeShortcuts).filter(([k]) => k !== 'all').map(([, v]) => String(v))]} onChange={v => store.edit(c => { c.core.scopeShortcuts.all = v; })} />
             </div>
           </div>
         </div>
@@ -93,9 +94,9 @@ export function Core({ store, section, onLocateStorage }: { store: SettingsStore
                 </Popover.Root>}
               </div>
               <div className="settings-search-name"><span>{label}</span>{sourceNote ? <small>{sourceNote}</small> : null}</div>
-              <div className="settings-search-toggle"><Switch label={`启用${label}`} checked={c.plugins[plugin.id]?.enabled !== false} disabled={readonly() || plugin.available === false} onChange={v => store.edit(c => { c.plugins[plugin.id] ||= { settings: {} }; c.plugins[plugin.id].enabled = v; })} /></div>
+              <div className="settings-search-toggle"><Switch label={`启用${label}`} checked={c.plugins[plugin.id]?.enabled !== false} disabled={locked || plugin.available === false} onChange={v => store.edit(c => { c.plugins[plugin.id] ||= { settings: {} }; c.plugins[plugin.id].enabled = v; })} /></div>
               <div className="settings-search-shortcut">
-                {plugin.id in core.scopeShortcuts ? <Shortcut inline label={`${names[plugin.id] || label}范围键`} value={core.scopeShortcuts[plugin.id]} allowBare disabled={readonly()} taken={[core.hotkey, ...Object.entries(core.scopeShortcuts).filter(([k]) => k !== plugin.id).map(([, v]) => String(v))]} onChange={v => store.edit(c => { c.core.scopeShortcuts[plugin.id] = v; })} /> : <span className="settings-search-none"><span aria-hidden="true">—</span><span className="sr-only">无范围快捷键</span></span>}
+                {plugin.id in core.scopeShortcuts ? <Shortcut inline label={`${names[plugin.id] || label}范围键`} value={core.scopeShortcuts[plugin.id]} allowBare disabled={locked} taken={[core.hotkey, ...Object.entries(core.scopeShortcuts).filter(([k]) => k !== plugin.id).map(([, v]) => String(v))]} onChange={v => store.edit(c => { c.core.scopeShortcuts[plugin.id] = v; })} /> : <span className="settings-search-none"><span aria-hidden="true">—</span><span className="sr-only">无范围快捷键</span></span>}
               </div>
             </div>;
           })}
@@ -103,11 +104,11 @@ export function Core({ store, section, onLocateStorage }: { store: SettingsStore
       </section>
       <section className="settings-search-behavior settings-surface" aria-labelledby="search-behavior-heading">
         <h2 id="search-behavior-heading">搜索行为</h2>
-        <Choice label="分类搜索方式" value={core.searchScopeMode === 'priority' ? 'priority' : 'only'} options={searchScopeModes} disabled={readonly()}
+        <Choice label="分类搜索方式" value={core.searchScopeMode === 'priority' ? 'priority' : 'only'} options={searchScopeModes} disabled={locked}
           onChange={value => setCore('searchScopeMode', value)} help="输入关键词时，当前分类优先会先显示所选分类的结果，再显示其他已启用分类的匹配项。" />
-        <Toggle label="优先复用浏览器标签页" checked={core.reuseBrowserTabs === true} disabled={readonly()} onChange={v => setCore('reuseBrowserTabs', v)} help="默认浏览器为 Arc 时复用完整链接相同的普通标签页；未找到则新建。" />
-        <Toggle label="长内容自动预览" checked={core.autoPreviewLongContent !== false} disabled={readonly()} onChange={v => setCore('autoPreviewLongContent', v)} help="宽窗口中，选中超过 80 个字符或至少 3 行的剪贴板文本或命令备忘时自动展开。" />
-        <Toggle label="记录搜索历史" checked={core.searchHistoryEnabled !== false} disabled={readonly()} onChange={v => setCore('searchHistoryEnabled', v)} help="执行或复制搜索结果时记录查询。疑似凭据、过长查询和 JWT／验证码／JSON 正文不记录。" note="本机最多保留 100 条。关闭后停止新增，可在搜索历史中清理。" />
+        <Toggle label="优先复用浏览器标签页" checked={core.reuseBrowserTabs === true} disabled={locked} onChange={v => setCore('reuseBrowserTabs', v)} help="默认浏览器为 Arc 时复用完整链接相同的普通标签页；未找到则新建。" />
+        <Toggle label="长内容自动预览" checked={core.autoPreviewLongContent !== false} disabled={locked} onChange={v => setCore('autoPreviewLongContent', v)} help="宽窗口中，选中超过 80 个字符或至少 3 行的剪贴板文本或命令备忘时自动展开。" />
+        <Toggle label="记录搜索历史" checked={core.searchHistoryEnabled !== false} disabled={locked} onChange={v => setCore('searchHistoryEnabled', v)} help="执行或复制搜索结果时记录查询。疑似凭据、过长查询和 JWT／验证码／JSON 正文不记录。" note="本机最多保留 100 条。关闭后停止新增，可在搜索历史中清理。" />
       </section>
     </> : null}
     {activeSection === 'menubar' ? <MenuBar store={store} /> : null}
@@ -135,7 +136,7 @@ export function Clipboard({ store }: { store: SettingsStore }) {
   const isSavedPaused = s.saved?.plugins.clipboard.settings.capturePaused === true;
   const pausePending = isPaused && !isSavedPaused;
   const resumePending = !isPaused && isSavedPaused;
-  const preview = readonly();
+  const locked = store.editsLocked;
   const showLegacyExclusions = hasExclusions(s.config) || hasExclusions(s.saved);
   const pauseNote = pausePending
     ? '暂停尚未生效。复制敏感内容前请先保存。'
@@ -147,7 +148,7 @@ export function Clipboard({ store }: { store: SettingsStore }) {
         <Toggle
           label="暂停采集"
           checked={isPaused}
-          disabled={preview}
+          disabled={locked}
           onChange={value => store.edit(next => { next.plugins.clipboard.settings.capturePaused = value; })}
           help="暂停时仍可搜索和粘贴历史记录。恢复后不回补。"
           note={pauseNote}
@@ -162,7 +163,7 @@ export function Clipboard({ store }: { store: SettingsStore }) {
         <Toggle
           label="敏感标记保护"
           checked={config.protectSensitive !== false}
-          disabled={preview}
+          disabled={locked}
           onChange={value => store.edit(next => { next.plugins.clipboard.settings.protectSensitive = value; })}
           help="按 macOS 标记跳过隐藏、临时和自动生成的内容。"
           note="未标记的密码仍可能被记录，历史不会自动脱敏。请勿依赖来源筛选保护隐私。"
@@ -171,7 +172,7 @@ export function Clipboard({ store }: { store: SettingsStore }) {
           label="旧来源应用排除列表"
           note="旧列表会阻止新增采集。清空会一并保存其他草稿。"
         >
-          <Button disabled={preview} onClick={() => void store.run(async () => {
+          <Button disabled={locked} onClick={() => void store.run(async () => {
             store.edit(next => {
               next.plugins.clipboard.settings.excludedApps = [];
               next.plugins.clipboard.settings.excludedBundleIds = [];
@@ -194,7 +195,7 @@ export function Clipboard({ store }: { store: SettingsStore }) {
           value={config[key] ?? defaultValue}
           onChange={value => store.edit(next => { next.plugins.clipboard.settings[key] = clipboardLimit(value, key); })}
           help={help}
-          readOnly={preview}
+          readOnly={locked}
         />)}
       </SettingsSection>
     </div>

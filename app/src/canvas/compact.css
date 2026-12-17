@@ -13,10 +13,13 @@ body.canvas-compact-mode:has(#canvas-root) { padding: 4px; overflow: hidden; }
 .compact-action-menu [data-highlighted] { background: var(--fh-accent-soft); }
 .compact-action-menu [data-disabled] { opacity: .55; }
 .compact-favorite { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; min-width: 80px; max-width: 160px; }
+.compact-favorite .compact-favorite-button { width: 100%; min-width: 0; height: 34px; gap: 6px; padding: 1px 4px; text-align: start; justify-content: flex-start; }
+.compact-favorite .compact-favorite-button:hover { background: var(--fh-accent-soft); }
+.compact-favorite .compact-favorite-button:focus-visible { outline-offset: -2px; }
 .compact-avatar { display: grid; place-items: center; flex: 0 0 26px; height: 26px; border:1px solid var(--fh-window-edge); border-radius: 9px; background: var(--fh-card-rest); box-shadow:inset 0 1px 0 var(--fh-window-highlight); font-size: var(--fh-size-body); }
 .compact-favorite-copy { display: grid; min-width: 0; font-size: var(--fh-size-micro); line-height: 16px; color: var(--fh-muted); }
 .compact-favorite-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fh-text); font-size: var(--fh-size-caption); font-weight: 500; }
-.compact-favorite-copy > span { white-space: nowrap; }
+.compact-favorite-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compact-favorite[data-status="error"] .compact-avatar { color: var(--fh-danger); }
 .compact-favorite[data-status="healthy"] .compact-avatar { color: var(--fh-accent); }
 .compact-empty { font-size: var(--fh-size-caption); color: var(--fh-muted); min-width: 150px; }

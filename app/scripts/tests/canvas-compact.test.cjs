@@ -152,6 +152,29 @@ test('view-only compact presentation keeps an accessible route back without chan
   assert.equal(s.w.document.querySelector('.fh-canvas-app').dataset.viewOnly,'true');assert.equal(s.w.document.querySelector('.canvas-view-only-compact').closest('[inert]'),null);
 });
 
+test('opening a favorite locates its board-scoped card after expansion without modifying a locked layout',async t=>{
+  const saved=layout();
+  saved.boards.push({id:'other',title:'其他布局',cards:[{...saved.boards[0].cards[0],title:'其他接口'}]});
+  const compact=presentation({collapsed:true,favorites:[{boardId:'other',cardId:'one'}]});
+  let expand;
+  const s=setup(t,{layout:saved,sources:[source],invoke:(command,args)=>{
+    if(args.action==='get')return Promise.resolve({layout:saved,sources:[source],presentation:compact});
+    if(args.action==='setCompact')return new Promise(resolve=>{expand=resolve;});
+  }});
+  const favorite=()=>s.w.document.querySelector('.compact-favorite-button');
+  await wait(favorite);
+  favorite().click();
+  await wait(()=>favorite().disabled);
+  assert.equal(s.w.document.querySelector('.canvas-card'),null);
+  assert.deepEqual(s.calls.find(call=>call.action==='setCompact').payload,{collapsed:false});
+  expand({presentation:{...compact,collapsed:false,revision:2}});
+  await wait(()=>s.w.document.activeElement.matches('.canvas-card[data-selected="true"]'));
+  assert.equal(s.w.document.activeElement.getAttribute('aria-label'),'其他接口，布局已锁定');
+  assert.match(s.w.document.getElementById('boards').textContent,/其他布局/);
+  assert.equal(s.w.document.querySelector('.fh-canvas-app').dataset.layoutLocked,'true');
+  assert.equal(s.calls.some(call=>call.action==='save' || call.action==='detail'),false);
+});
+
 test('generic compact status respects declared state, missing data, errors and board-scoped favorites',()=>{
   const {buildSync}=require('esbuild'),vm=require('node:vm'),path=require('node:path');
   const bundle=buildSync({entryPoints:[path.join(__dirname,'../../src/canvas/compact-model.ts')],bundle:true,write:false,format:'iife',globalName:'CompactModel'}).outputFiles[0].text;

@@ -58,7 +58,7 @@ export function Applications({ store }: { store: SettingsStore }) {
   }, [preview]);
 
   async function openAccessibilitySettings() {
-    if (preview || openingRequest.current) return;
+    if (store.editsLocked || openingRequest.current) return;
     openingRequest.current = true;
     setOpening(true);
     setPermissionError('');
@@ -78,7 +78,7 @@ export function Applications({ store }: { store: SettingsStore }) {
         label="启用应用搜索"
         note="保存后生效。"
         checked={s.config!.plugins.app.enabled !== false}
-        disabled={preview}
+        disabled={store.editsLocked}
         onChange={value => store.edit(config => { config.plugins.app.enabled = value; })}
       />
       <Row
@@ -86,7 +86,7 @@ export function Applications({ store }: { store: SettingsStore }) {
         note={preview ? '请在 FlowHub App 中查看授权状态。' : <span role="status">{permissionLabels[permission]}</span>}
         noteId={permissionNote}
       >
-        <Button aria-describedby={permissionNote} className="max-sm:min-h-11" disabled={preview || opening || permission === 'unsupported'} onClick={() => void openAccessibilitySettings()}>
+        <Button aria-describedby={permissionNote} className="max-sm:min-h-11" disabled={store.editsLocked || opening || permission === 'unsupported'} onClick={() => void openAccessibilitySettings()}>
           {opening ? '正在打开…' : '打开系统设置'}<SquareArrowOutUpRightIcon data-icon="inline-end" aria-hidden="true" />
         </Button>
       </Row>
