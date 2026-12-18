@@ -9,21 +9,25 @@ use objc2::{
 use objc2_app_kit::{
     NSAppKitVersionNumber, NSAutoresizingMaskOptions, NSGlassEffectView, NSGlassEffectViewStyle,
     NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
-    NSVisualEffectView, NSWindowOrderingMode,
+    NSVisualEffectView, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification,
+    NSWindowOrderingMode,
 };
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, NSSize};
 use std::cell::RefCell;
+use std::ptr::NonNull;
 
 // AppKit owns these views. Weak references do not keep a closed canvas alive.
 thread_local! {
     static PANES: RefCell<Vec<Tile>> = const { RefCell::new(Vec::new()) };
     static WINDOW_BACKDROPS: RefCell<Vec<(String, Weak<NSVisualEffectView>)>> = const { RefCell::new(Vec::new()) };
+    static OBSERVERS: RefCell<Option<[Retained<objc2::runtime::ProtocolObject<dyn NSObjectProtocol>>; 2]>> = const { RefCell::new(None) };
 }
 
 #[derive(Default)]
 struct Tile {
     parent: Weak<NSView>,
     view: Weak<NSView>,
+    glass: bool,
     mask: Option<(NSSize, f64)>,
 }
 
@@ -39,7 +43,7 @@ fn supports_liquid_glass() -> bool {
 }
 
 fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
-    fn call_int(view: &NSGlassEffectView, name: &'static str, value: isize) -> bool {
+    fn call_int(view: &NSGlassEffectView, name: &'static str, value: i64) -> bool {
         let name = std::ffi::CString::new(name).unwrap();
         let selector = Sel::register(name.as_c_str());
         if !view.respondsToSelector(selector) {
@@ -49,7 +53,7 @@ fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
             Some(method) => method,
             None => return false,
         };
-        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel, isize);
+        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel, i64);
         let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
         unsafe { implementation(view as &AnyObject, selector, value) };
         true
@@ -72,10 +76,50 @@ fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
     }
 
     let _ = call_int(glass, "set_variant:", 3);
-    let _ = call_int(glass, "set_subduedState:", 0);
-    let _ = call_bool(glass, "set_tintOpacityReduced:", false);
     let _ = call_bool(glass, "setEffectIsInteractive:", true);
     true
+}
+
+fn reapply_clear_variant() {
+    PANES.with_borrow(|views| {
+        for tile in views {
+            if !tile.glass {
+                continue;
+            }
+            if let Some(view) = tile.view.load() {
+                if let Some(glass) = view.downcast_ref::<NSGlassEffectView>() {
+                    apply_clear_variant(glass);
+                }
+            }
+        }
+    });
+}
+
+fn install_window_key_observer() {
+    if OBSERVERS.with_borrow(|observers| observers.is_some()) {
+        return;
+    }
+    let center = NSNotificationCenter::defaultCenter();
+    let callback = block2::RcBlock::new(move |_: NonNull<objc2_foundation::NSNotification>| {
+        reapply_clear_variant();
+    });
+    let tokens = unsafe {
+        [
+            center.addObserverForName_object_queue_usingBlock(
+                Some(NSWindowDidBecomeKeyNotification),
+                None,
+                Some(&NSOperationQueue::mainQueue()),
+                &callback,
+            ),
+            center.addObserverForName_object_queue_usingBlock(
+                Some(NSWindowDidResignKeyNotification),
+                None,
+                Some(&NSOperationQueue::mainQueue()),
+                &callback,
+            ),
+        ]
+    };
+    OBSERVERS.set(Some(tokens));
 }
 
 #[derive(serde::Deserialize)]
@@ -108,7 +152,11 @@ pub(super) fn material_alpha(transparency: u8) -> f64 {
     }
 }
 
-pub(super) fn backdrop(mtm: MainThreadMarker, rect: NSRect, transparency: u8) -> Retained<NSVisualEffectView> {
+pub(super) fn backdrop(
+    mtm: MainThreadMarker,
+    rect: NSRect,
+    transparency: u8,
+) -> Retained<NSVisualEffectView> {
     let view = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), rect);
     view.setMaterial(NSVisualEffectMaterial::HUDWindow);
     view.setAlphaValue(material_alpha(transparency));
@@ -175,6 +223,7 @@ pub(crate) fn set_transparency(transparency: u8) {
             }
         }
     });
+    reapply_clear_variant();
 }
 
 pub(crate) fn sync(
@@ -191,6 +240,7 @@ pub(crate) fn sync(
     let parent = unsafe { &*raw.cast::<NSView>() };
     let flipped = parent.isFlipped();
     let height = parent.bounds().size.height;
+    install_window_key_observer();
     PANES.with_borrow_mut(|views| {
         for old in views.drain(panes.len().min(views.len())..) {
             if let Some(view) = old.view.load() {
@@ -240,12 +290,22 @@ pub(crate) fn sync(
                         });
                         view.into_super()
                     };
-                    parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
+                    parent.addSubview_positioned_relativeTo(
+                        &view,
+                        NSWindowOrderingMode::Below,
+                        None,
+                    );
                     tile.parent = Weak::new(parent);
                     tile.view = Weak::from_retained(&view);
+                    tile.glass = supports_liquid_glass();
                     tile.mask = None;
                     view
                 });
+            if tile.glass {
+                if let Some(glass) = view.downcast_ref::<NSGlassEffectView>() {
+                    apply_clear_variant(glass);
+                }
+            }
             let r = (pane.radius.min(pane.height / 2.).min(pane.width / 2.) - inset).max(0.);
             if view.frame() != rect {
                 view.setFrame(rect);
