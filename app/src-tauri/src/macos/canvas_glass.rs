@@ -7,8 +7,9 @@ use objc2::{
     MainThreadMarker, MainThreadOnly,
 };
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
-    NSVisualEffectState, NSVisualEffectView, NSWindowOrderingMode,
+    NSAppKitVersionNumber, NSAutoresizingMaskOptions, NSGlassEffectView, NSGlassEffectViewStyle,
+    NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+    NSVisualEffectView, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use std::cell::RefCell;
@@ -22,7 +23,7 @@ thread_local! {
 #[derive(Default)]
 struct Tile {
     parent: Weak<NSView>,
-    view: Weak<NSVisualEffectView>,
+    view: Weak<NSView>,
     mask: Option<(NSSize, f64)>,
 }
 
@@ -31,6 +32,10 @@ struct Tile {
 fn bitmap_size(size: NSSize) -> (NSSize, f64) {
     let scale = (524_288. / (size.width * size.height)).sqrt().min(1.);
     (NSSize::new(size.width * scale, size.height * scale), scale)
+}
+
+fn supports_liquid_glass() -> bool {
+    (unsafe { NSAppKitVersionNumber }) >= 2685.0
 }
 
 #[derive(serde::Deserialize)]
@@ -124,7 +129,9 @@ pub(crate) fn set_transparency(transparency: u8) {
     PANES.with_borrow(|views| {
         for tile in views {
             if let Some(view) = tile.view.load() {
-                view.setAlphaValue(material_alpha(transparency));
+                if let Some(view) = view.downcast_ref::<NSVisualEffectView>() {
+                    view.setAlphaValue(material_alpha(transparency));
+                }
             }
         }
     });
@@ -172,18 +179,27 @@ pub(crate) fn sync(
                 .load()
                 .filter(|_| tile.parent.load().as_deref() == Some(parent))
                 .unwrap_or_else(|| {
-                    let view = backdrop(mtm, rect, transparency);
-                    view.setWantsLayer(true);
-                    view.setAutoresizingMask(if flipped {
-                        NSAutoresizingMaskOptions::ViewMaxYMargin
+                    let view: Retained<NSView> = if supports_liquid_glass() {
+                        let glass = NSGlassEffectView::initWithFrame(mtm.alloc(), rect);
+                        glass.setStyle(NSGlassEffectViewStyle::Regular);
+                        glass.setCornerRadius(pane.radius);
+                        glass.setAutoresizingMask(if flipped {
+                            NSAutoresizingMaskOptions::ViewMaxYMargin
+                        } else {
+                            NSAutoresizingMaskOptions::ViewMinYMargin
+                        });
+                        glass.into_super()
                     } else {
-                        NSAutoresizingMaskOptions::ViewMinYMargin
-                    });
-                    parent.addSubview_positioned_relativeTo(
-                        &view,
-                        NSWindowOrderingMode::Below,
-                        None,
-                    );
+                        let view = backdrop(mtm, rect, transparency);
+                        view.setWantsLayer(true);
+                        view.setAutoresizingMask(if flipped {
+                            NSAutoresizingMaskOptions::ViewMaxYMargin
+                        } else {
+                            NSAutoresizingMaskOptions::ViewMinYMargin
+                        });
+                        view.into_super()
+                    };
+                    parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
                     tile.parent = Weak::new(parent);
                     tile.view = Weak::from_retained(&view);
                     tile.mask = None;
@@ -199,7 +215,9 @@ pub(crate) fn sync(
                 if scale < 1. {
                     mask.setSize(rect.size);
                 }
-                view.setMaskImage(Some(&mask));
+                if let Some(view) = view.downcast_ref::<NSVisualEffectView>() {
+                    view.setMaskImage(Some(&mask));
+                }
                 // The image shapes the blur. Clip the composited layer too,
                 // otherwise its tint can still bleed into the square corners.
                 // NSView.layer returns a CALayer when layer backing is enabled.
