@@ -48,7 +48,9 @@ export function useCanvasGlass(invoke: Invoke | undefined, enabled: boolean, com
       if (disposed || frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const surfaces = Array.from(root!.querySelectorAll(compact ? '.canvas-compact-bar' : '.canvas-toolbar, .canvas-card'));
+        const toolbar = root!.querySelector('.canvas-toolbar');
+        const surfaces = Array.from(root!.querySelectorAll(compact ? '.canvas-compact-bar' : '.canvas-card'));
+        if (toolbar && !toolbar.classList.contains('surface-inactive')) surfaces.unshift(toolbar);
         for (const node of observed) {
           if (!node.isConnected) { resize.unobserve(node); observed.delete(node); }
         }

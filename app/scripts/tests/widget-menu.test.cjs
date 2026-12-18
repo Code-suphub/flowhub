@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { setup, ready, wait } = require('./widget-canvas-react.test.cjs');
+const glassLayout = () => ({ active: 'default', pinned: false, glass: true, boards: [{ id: 'default', title: '默认布局', cards: [{ id: 'glass-card', plugin: 'test', title: '玻璃卡片', width: 200, height: 184, x: 0, y: 0 }] }] });
 
 test('layout dropdown vanishes with the native toolbar instead of remaining above desktop cards', async t => {
   const s = setup(t); await ready(s);
@@ -71,13 +72,32 @@ test('returning to a card cancels menu dismissal and replacement menus ignore st
 });
 
 test('toolbar follows native cursor exit and re-entry; iframe pointerleave alone never hides it', async t => {
-  const s = setup(t); await ready(s);
+  const s = setup(t, {
+    layout: glassLayout(),
+    installClock(w) {
+      w.matchMedia = () => Object.assign(new w.EventTarget(), { matches: false });
+      w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+      const rect = w.HTMLElement.prototype.getBoundingClientRect;
+      w.HTMLElement.prototype.getBoundingClientRect = function () {
+        if (this.classList.contains('canvas-toolbar')) return { x: 0, y: 0, width: 320, height: 44, right: 320, bottom: 44 };
+        return rect.call(this);
+      };
+    },
+    invoke: (command, args) => args.action === 'glassRegions' ? true : undefined
+  });
+  await ready(s);
   const toolbar = s.w.document.querySelector('.canvas-toolbar');
+  const glass = () => s.calls.filter(call => call.action === 'glassRegions').at(-1)?.payload;
+  await wait(() => glass()?.length === 2);
+  assert.equal(glass()[0].width, 320);
   s.w.document.documentElement.dispatchEvent(new s.w.Event('pointerleave'));
   await new Promise(resolve => setTimeout(resolve, 20)); assert.equal(toolbar.hasAttribute('inert'), false);
   for (let index = 0; index < 3; index++) {
     s.setCursor({ x: -1, y: 20 }); await wait(() => toolbar.hasAttribute('inert')); assert.ok(toolbar.classList.contains('surface-inactive'));
+    await wait(() => glass()?.length === 1);
     s.setCursor({ x: 20, y: 20 }); await wait(() => !toolbar.hasAttribute('inert')); assert.equal(toolbar.classList.contains('surface-inactive'), false);
+    await wait(() => glass()?.length === 2);
   }
   s.setCursor({ x: 20, y: 20, frontmost: false }); await wait(() => toolbar.hasAttribute('inert'));
+  await wait(() => glass()?.length === 1);
 });

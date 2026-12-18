@@ -57,7 +57,7 @@ pub(super) struct MenuBackdrop {
 
 impl MenuBackdrop {
     pub(super) fn new(mtm: MainThreadMarker, bounds: NSRect) -> Self {
-        let glass = backdrop::backdrop(mtm, bounds, 0);
+        let glass = backdrop::backdrop(mtm, bounds, 0, false);
         glass.setMaskImage(Some(&rounded_mask(bounds.size, 8.)));
         let solid = NSImageView::initWithFrame(NSImageView::alloc(mtm), bounds);
         solid.setImage(Some(&rounded_fill(bounds.size, 8., &NSColor::windowBackgroundColor())));

@@ -58,9 +58,13 @@ pub(super) fn material_alpha(transparency: u8) -> f64 {
     f64::from(100 - transparency.min(90)) / 100.0
 }
 
-pub(super) fn backdrop(mtm: MainThreadMarker, rect: NSRect, transparency: u8) -> Retained<NSVisualEffectView> {
+pub(super) fn backdrop(mtm: MainThreadMarker, rect: NSRect, transparency: u8, tile: bool) -> Retained<NSVisualEffectView> {
     let view = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), rect);
-    view.setMaterial(NSVisualEffectMaterial::Popover);
+    view.setMaterial(if tile {
+        NSVisualEffectMaterial::HUDWindow
+    } else {
+        NSVisualEffectMaterial::Popover
+    });
     view.setAlphaValue(material_alpha(transparency));
     view.setState(NSVisualEffectState::Active);
     view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
@@ -86,7 +90,7 @@ pub(crate) fn attach_window(window: &tauri::WebviewWindow, transparency: u8) -> 
             }
             true
         });
-        let view = backdrop(mtm, parent.bounds(), transparency);
+        let view = backdrop(mtm, parent.bounds(), transparency, false);
         if let Some(radius) = super::shared_radius(window.label()).filter(|r| *r > 0.) {
             // Clip the layer so resizing the launcher or dock never stretches a bitmap mask.
             view.setWantsLayer(true);
@@ -167,7 +171,7 @@ pub(crate) fn sync(
                 .load()
                 .filter(|_| tile.parent.load().as_deref() == Some(parent))
                 .unwrap_or_else(|| {
-                    let view = backdrop(mtm, rect, transparency);
+                    let view = backdrop(mtm, rect, transparency, true);
                     view.setWantsLayer(true);
                     view.setAutoresizingMask(if flipped {
                         NSAutoresizingMaskOptions::ViewMaxYMargin

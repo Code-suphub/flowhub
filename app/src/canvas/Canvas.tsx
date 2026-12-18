@@ -242,8 +242,10 @@ export function Canvas() {
   function fitSurface() {
     if (!loaded || !invoke || !activity.isActive() || presentationRef.current.collapsed || compactPending.current || gesture.current || modalOpen() || !canvas.current || !toolbar.current) return;
     if (restoredGeometryFit.current) { restoredGeometryFit.current = false; return; }
-    const width = Math.max(360, canvas.current.offsetWidth + 32, toolbar.current.scrollWidth + 32);
-    const height = canvas.current.offsetTop + canvas.current.offsetHeight + 16, key = `${width}:${height}`;
+    const toolbarHidden = layout.viewOnly === true || toolbar.current.classList.contains('surface-inactive');
+    const width = Math.max(320, canvas.current.offsetWidth, toolbarHidden ? 0 : toolbar.current.scrollWidth);
+    const height = Math.max(120, canvas.current.offsetTop + canvas.current.offsetHeight - (toolbarHidden ? toolbar.current.offsetHeight + 12 : 0));
+    const key = `${width}:${height}`;
     if (key === fitted.current) return;
     fitted.current = key; void api('fit', { width, height }).catch(() => { fitted.current = ''; });
   }
