@@ -12,7 +12,7 @@ use objc2_app_kit::{
     NSVisualEffectView, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification,
     NSWindowOrderingMode,
 };
-use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSNotificationCenter, NSNumber, NSOperationQueue, NSPoint, NSRect, NSSize};
 use std::cell::RefCell;
 use std::ptr::NonNull;
 
@@ -91,7 +91,25 @@ fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
         true
     }
 
+    fn call_object(view: &NSGlassEffectView, name: &'static str, value: &AnyObject) -> bool {
+        let name = std::ffi::CString::new(name).unwrap();
+        let selector = Sel::register(name.as_c_str());
+        if !view.respondsToSelector(selector) {
+            return false;
+        }
+        let method = match view.class().instance_method(selector) {
+            Some(method) => method,
+            None => return false,
+        };
+        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel, &AnyObject);
+        let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
+        unsafe { implementation(view as &AnyObject, selector, value) };
+        true
+    }
+
     let _ = call_int(glass, "set_variant:", 3);
+    let subdued = NSNumber::numberWithInt(0);
+    let _ = call_object(glass, "set_subduedState:", subdued.as_ref());
     let _ = call_bool(glass, "setEffectIsInteractive:", true);
     let _ = call_void(glass, "_windowChangedKeyState");
     true
