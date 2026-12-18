@@ -60,7 +60,7 @@ pub(super) fn material_alpha(transparency: u8) -> f64 {
 
 pub(super) fn backdrop(mtm: MainThreadMarker, rect: NSRect, transparency: u8) -> Retained<NSVisualEffectView> {
     let view = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), rect);
-    view.setMaterial(NSVisualEffectMaterial::Popover);
+    view.setMaterial(NSVisualEffectMaterial::HUDWindow);
     view.setAlphaValue(material_alpha(transparency));
     view.setState(NSVisualEffectState::Active);
     view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
