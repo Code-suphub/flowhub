@@ -43,6 +43,22 @@ fn supports_liquid_glass() -> bool {
 }
 
 fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
+    fn call_void(view: &NSGlassEffectView, name: &'static str) -> bool {
+        let name = std::ffi::CString::new(name).unwrap();
+        let selector = Sel::register(name.as_c_str());
+        if !view.respondsToSelector(selector) {
+            return false;
+        }
+        let method = match view.class().instance_method(selector) {
+            Some(method) => method,
+            None => return false,
+        };
+        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel);
+        let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
+        unsafe { implementation(view as &AnyObject, selector) };
+        true
+    }
+
     fn call_int(view: &NSGlassEffectView, name: &'static str, value: i64) -> bool {
         let name = std::ffi::CString::new(name).unwrap();
         let selector = Sel::register(name.as_c_str());
@@ -77,6 +93,7 @@ fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
 
     let _ = call_int(glass, "set_variant:", 3);
     let _ = call_bool(glass, "setEffectIsInteractive:", true);
+    let _ = call_void(glass, "_windowChangedKeyState");
     true
 }
 
