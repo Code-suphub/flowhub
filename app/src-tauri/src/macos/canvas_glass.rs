@@ -55,7 +55,12 @@ impl Pane {
 // The web content sits above these views. Fade only the native material,
 // leaving text and icons at full opacity. The slider is a percentage.
 pub(super) fn material_alpha(transparency: u8) -> f64 {
-    f64::from(100 - transparency.min(90)) / 100.0
+    let level = transparency.min(90);
+    if level <= 40 {
+        1.0 - f64::from(level) * 0.0025
+    } else {
+        0.9 - f64::from(level - 40) * 0.01
+    }
 }
 
 pub(super) fn backdrop(mtm: MainThreadMarker, rect: NSRect, transparency: u8) -> Retained<NSVisualEffectView> {
@@ -216,7 +221,7 @@ mod tests {
 
     #[test]
     fn slider_percent_is_the_transparency_of_every_native_backdrop() {
-        for (level, alpha) in [(0, 1.), (15, 0.85), (50, 0.5), (90, 0.1)] {
+        for (level, alpha) in [(0, 1.), (15, 0.9625), (40, 0.9), (50, 0.8), (90, 0.4)] {
             assert_eq!(material_alpha(level), alpha);
         }
     }
