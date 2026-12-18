@@ -4,7 +4,6 @@ use objc2::{
     msg_send,
     rc::{Retained, Weak},
     runtime::{AnyObject, NSObjectProtocol, Sel},
-    sel,
     MainThreadMarker, MainThreadOnly,
 };
 use objc2_app_kit::{
@@ -40,16 +39,42 @@ fn supports_liquid_glass() -> bool {
 }
 
 fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
-    if !glass.respondsToSelector(sel!(set_variant:)) {
-        return false;
+    fn call_int(view: &NSGlassEffectView, name: &'static str, value: isize) -> bool {
+        let name = std::ffi::CString::new(name).unwrap();
+        let selector = Sel::register(name.as_c_str());
+        if !view.respondsToSelector(selector) {
+            return false;
+        }
+        let method = match view.class().instance_method(selector) {
+            Some(method) => method,
+            None => return false,
+        };
+        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel, isize);
+        let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
+        unsafe { implementation(view as &AnyObject, selector, value) };
+        true
     }
-    type SetVariant = unsafe extern "C-unwind" fn(&AnyObject, Sel, isize);
-    let method = match glass.class().instance_method(sel!(set_variant:)) {
-        Some(method) => method,
-        None => return false,
-    };
-    let implementation: SetVariant = unsafe { std::mem::transmute(method.implementation()) };
-    unsafe { implementation(glass as &AnyObject, sel!(set_variant:), 3) };
+
+    fn call_bool(view: &NSGlassEffectView, name: &'static str, value: bool) -> bool {
+        let name = std::ffi::CString::new(name).unwrap();
+        let selector = Sel::register(name.as_c_str());
+        if !view.respondsToSelector(selector) {
+            return false;
+        }
+        let method = match view.class().instance_method(selector) {
+            Some(method) => method,
+            None => return false,
+        };
+        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel, bool);
+        let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
+        unsafe { implementation(view as &AnyObject, selector, value) };
+        true
+    }
+
+    let _ = call_int(glass, "set_variant:", 3);
+    let _ = call_int(glass, "set_subduedState:", 0);
+    let _ = call_bool(glass, "set_tintOpacityReduced:", false);
+    let _ = call_bool(glass, "setEffectIsInteractive:", true);
     true
 }
 
