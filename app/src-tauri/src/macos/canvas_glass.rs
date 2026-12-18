@@ -3,31 +3,26 @@
 use objc2::{
     msg_send,
     rc::{Retained, Weak},
-    runtime::{AnyObject, NSObjectProtocol, Sel},
+    runtime::AnyObject,
     MainThreadMarker, MainThreadOnly,
 };
 use objc2_app_kit::{
-    NSAppKitVersionNumber, NSAutoresizingMaskOptions, NSGlassEffectView, NSGlassEffectViewStyle,
-    NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
-    NSVisualEffectView, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification,
-    NSWindowOrderingMode,
+    NSAutoresizingMaskOptions, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
+    NSVisualEffectState, NSVisualEffectView, NSWindowOrderingMode,
 };
-use objc2_foundation::{NSNotificationCenter, NSNumber, NSOperationQueue, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 use std::cell::RefCell;
-use std::ptr::NonNull;
 
 // AppKit owns these views. Weak references do not keep a closed canvas alive.
 thread_local! {
     static PANES: RefCell<Vec<Tile>> = const { RefCell::new(Vec::new()) };
     static WINDOW_BACKDROPS: RefCell<Vec<(String, Weak<NSVisualEffectView>)>> = const { RefCell::new(Vec::new()) };
-    static OBSERVERS: RefCell<Option<[Retained<objc2::runtime::ProtocolObject<dyn NSObjectProtocol>>; 2]>> = const { RefCell::new(None) };
 }
 
 #[derive(Default)]
 struct Tile {
     parent: Weak<NSView>,
-    view: Weak<NSView>,
-    glass: bool,
+    view: Weak<NSVisualEffectView>,
     mask: Option<(NSSize, f64)>,
 }
 
@@ -36,125 +31,6 @@ struct Tile {
 fn bitmap_size(size: NSSize) -> (NSSize, f64) {
     let scale = (524_288. / (size.width * size.height)).sqrt().min(1.);
     (NSSize::new(size.width * scale, size.height * scale), scale)
-}
-
-fn supports_liquid_glass() -> bool {
-    (unsafe { NSAppKitVersionNumber }) >= 2685.0
-}
-
-fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
-    fn call_void(view: &NSGlassEffectView, name: &'static str) -> bool {
-        let name = std::ffi::CString::new(name).unwrap();
-        let selector = Sel::register(name.as_c_str());
-        if !view.respondsToSelector(selector) {
-            return false;
-        }
-        let method = match view.class().instance_method(selector) {
-            Some(method) => method,
-            None => return false,
-        };
-        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel);
-        let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
-        unsafe { implementation(view as &AnyObject, selector) };
-        true
-    }
-
-    fn call_int(view: &NSGlassEffectView, name: &'static str, value: i64) -> bool {
-        let name = std::ffi::CString::new(name).unwrap();
-        let selector = Sel::register(name.as_c_str());
-        if !view.respondsToSelector(selector) {
-            return false;
-        }
-        let method = match view.class().instance_method(selector) {
-            Some(method) => method,
-            None => return false,
-        };
-        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel, i64);
-        let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
-        unsafe { implementation(view as &AnyObject, selector, value) };
-        true
-    }
-
-    fn call_bool(view: &NSGlassEffectView, name: &'static str, value: bool) -> bool {
-        let name = std::ffi::CString::new(name).unwrap();
-        let selector = Sel::register(name.as_c_str());
-        if !view.respondsToSelector(selector) {
-            return false;
-        }
-        let method = match view.class().instance_method(selector) {
-            Some(method) => method,
-            None => return false,
-        };
-        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel, bool);
-        let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
-        unsafe { implementation(view as &AnyObject, selector, value) };
-        true
-    }
-
-    fn call_object(view: &NSGlassEffectView, name: &'static str, value: &AnyObject) -> bool {
-        let name = std::ffi::CString::new(name).unwrap();
-        let selector = Sel::register(name.as_c_str());
-        if !view.respondsToSelector(selector) {
-            return false;
-        }
-        let method = match view.class().instance_method(selector) {
-            Some(method) => method,
-            None => return false,
-        };
-        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel, &AnyObject);
-        let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
-        unsafe { implementation(view as &AnyObject, selector, value) };
-        true
-    }
-
-    let _ = call_int(glass, "set_variant:", 3);
-    let subdued = NSNumber::numberWithInt(0);
-    let _ = call_object(glass, "set_subduedState:", subdued.as_ref());
-    let _ = call_bool(glass, "setEffectIsInteractive:", true);
-    let _ = call_void(glass, "_windowChangedKeyState");
-    true
-}
-
-fn reapply_clear_variant() {
-    PANES.with_borrow(|views| {
-        for tile in views {
-            if !tile.glass {
-                continue;
-            }
-            if let Some(view) = tile.view.load() {
-                if let Some(glass) = view.downcast_ref::<NSGlassEffectView>() {
-                    apply_clear_variant(glass);
-                }
-            }
-        }
-    });
-}
-
-fn install_window_key_observer() {
-    if OBSERVERS.with_borrow(|observers| observers.is_some()) {
-        return;
-    }
-    let center = NSNotificationCenter::defaultCenter();
-    let callback = block2::RcBlock::new(move |_: NonNull<objc2_foundation::NSNotification>| {
-        reapply_clear_variant();
-    });
-    let tokens = unsafe {
-        [
-            center.addObserverForName_object_queue_usingBlock(
-                Some(NSWindowDidBecomeKeyNotification),
-                None,
-                Some(&NSOperationQueue::mainQueue()),
-                &callback,
-            ),
-            center.addObserverForName_object_queue_usingBlock(
-                Some(NSWindowDidResignKeyNotification),
-                None,
-                Some(&NSOperationQueue::mainQueue()),
-                &callback,
-            ),
-        ]
-    };
-    OBSERVERS.set(Some(tokens));
 }
 
 #[derive(serde::Deserialize)]
@@ -187,11 +63,7 @@ pub(super) fn material_alpha(transparency: u8) -> f64 {
     }
 }
 
-pub(super) fn backdrop(
-    mtm: MainThreadMarker,
-    rect: NSRect,
-    transparency: u8,
-) -> Retained<NSVisualEffectView> {
+pub(super) fn backdrop(mtm: MainThreadMarker, rect: NSRect, transparency: u8) -> Retained<NSVisualEffectView> {
     let view = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), rect);
     view.setMaterial(NSVisualEffectMaterial::HUDWindow);
     view.setAlphaValue(material_alpha(transparency));
@@ -252,13 +124,10 @@ pub(crate) fn set_transparency(transparency: u8) {
     PANES.with_borrow(|views| {
         for tile in views {
             if let Some(view) = tile.view.load() {
-                if let Some(view) = view.downcast_ref::<NSVisualEffectView>() {
-                    view.setAlphaValue(material_alpha(transparency));
-                }
+                view.setAlphaValue(material_alpha(transparency));
             }
         }
     });
-    reapply_clear_variant();
 }
 
 pub(crate) fn sync(
@@ -275,7 +144,6 @@ pub(crate) fn sync(
     let parent = unsafe { &*raw.cast::<NSView>() };
     let flipped = parent.isFlipped();
     let height = parent.bounds().size.height;
-    install_window_key_observer();
     PANES.with_borrow_mut(|views| {
         for old in views.drain(panes.len().min(views.len())..) {
             if let Some(view) = old.view.load() {
@@ -304,27 +172,13 @@ pub(crate) fn sync(
                 .load()
                 .filter(|_| tile.parent.load().as_deref() == Some(parent))
                 .unwrap_or_else(|| {
-                    let view: Retained<NSView> = if supports_liquid_glass() {
-                        let glass = NSGlassEffectView::initWithFrame(mtm.alloc(), rect);
-                        glass.setStyle(NSGlassEffectViewStyle::Clear);
-                        apply_clear_variant(&glass);
-                        glass.setCornerRadius(pane.radius);
-                        glass.setAutoresizingMask(if flipped {
-                            NSAutoresizingMaskOptions::ViewMaxYMargin
-                        } else {
-                            NSAutoresizingMaskOptions::ViewMinYMargin
-                        });
-                        glass.into_super()
+                    let view = backdrop(mtm, rect, transparency);
+                    view.setWantsLayer(true);
+                    view.setAutoresizingMask(if flipped {
+                        NSAutoresizingMaskOptions::ViewMaxYMargin
                     } else {
-                        let view = backdrop(mtm, rect, transparency);
-                        view.setWantsLayer(true);
-                        view.setAutoresizingMask(if flipped {
-                            NSAutoresizingMaskOptions::ViewMaxYMargin
-                        } else {
-                            NSAutoresizingMaskOptions::ViewMinYMargin
-                        });
-                        view.into_super()
-                    };
+                        NSAutoresizingMaskOptions::ViewMinYMargin
+                    });
                     parent.addSubview_positioned_relativeTo(
                         &view,
                         NSWindowOrderingMode::Below,
@@ -332,15 +186,9 @@ pub(crate) fn sync(
                     );
                     tile.parent = Weak::new(parent);
                     tile.view = Weak::from_retained(&view);
-                    tile.glass = supports_liquid_glass();
                     tile.mask = None;
                     view
                 });
-            if tile.glass {
-                if let Some(glass) = view.downcast_ref::<NSGlassEffectView>() {
-                    apply_clear_variant(glass);
-                }
-            }
             let r = (pane.radius.min(pane.height / 2.).min(pane.width / 2.) - inset).max(0.);
             if view.frame() != rect {
                 view.setFrame(rect);
@@ -351,9 +199,7 @@ pub(crate) fn sync(
                 if scale < 1. {
                     mask.setSize(rect.size);
                 }
-                if let Some(view) = view.downcast_ref::<NSVisualEffectView>() {
-                    view.setMaskImage(Some(&mask));
-                }
+                view.setMaskImage(Some(&mask));
                 // The image shapes the blur. Clip the composited layer too,
                 // otherwise its tint can still bleed into the square corners.
                 // NSView.layer returns a CALayer when layer backing is enabled.
