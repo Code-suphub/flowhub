@@ -1,6 +1,6 @@
 /* React canvas geometry and plugin surfaces; layout utilities come from Tailwind. */
 html:has(#canvas-root), body:has(#canvas-root) { background: transparent; }
-body:has(#canvas-root) { margin: 0; padding: 0; }
+body:has(#canvas-root) { margin: 0; padding: 16px; }
 body.preview:has(#canvas-root) { min-height: 100vh; background: var(--fh-surface); }
 .fh-canvas-app { color: var(--fh-text); font: var(--fh-size-body)/1.5 var(--fh-font); }
 .fh-canvas-app :is(button,input,select) { font-family:inherit; }
@@ -74,7 +74,7 @@ body.preview:has(#canvas-root) { min-height: 100vh; background: var(--fh-surface
 .canvas-preview-return:focus-visible { outline: 2px solid var(--fh-accent); outline-offset: -2px; }
 .fh-canvas-app #canvas { z-index: 0; isolation: isolate; }
 .fh-canvas-app .primary { background: var(--fh-accent); color: var(--fh-on-accent); }
-.canvas-card { position: relative; min-width: 160px; min-height: 120px; border: 1px solid var(--fh-border); border-radius: 18px; background: var(--fh-surface); box-shadow: 0 7px 18px color-mix(in srgb, var(--fh-text) 10%, transparent); cursor: pointer; touch-action: none; }
+.canvas-card { min-width: 160px; min-height: 120px; border: 1px solid var(--fh-border); border-radius: 22px; background: var(--fh-surface); box-shadow: 0 7px 18px color-mix(in srgb, var(--fh-text) 10%, transparent); cursor: pointer; touch-action: none; }
 .canvas-card:focus-visible { outline: none; }
 /* Paint above opaque widget frames, inside the existing rounded edge. */
 .canvas-card:is([data-selected="true"], :focus-visible, .swap-target)::before {
@@ -217,8 +217,8 @@ body:has(.fh-canvas-app) .fh-widget-studio #widgetForm {
 /* Only the AppKit pane paints the background. Keep the rim and hit targets. */
 .fh-canvas-app[data-glass="true"] :is(.canvas-card, .canvas-toolbar) {
   background: transparent;
-  border-color: color-mix(in srgb, var(--fh-glass-edge) 52%, transparent);
-  box-shadow: inset 0 1px 0 var(--fh-glass-highlight), 0 6px 22px color-mix(in srgb, var(--fh-smoke) 16%, transparent);
+  border-color: var(--fh-glass-edge);
+  box-shadow: inset 0 1px 0 var(--fh-glass-highlight), var(--fh-glass-shadow);
 }
 :root[data-widget-studio] .fh-canvas-app[data-glass="true"] :is(.canvas-card, .canvas-toolbar) {
   background: var(--fh-preview-material);
@@ -227,6 +227,7 @@ body:has(.fh-canvas-app) .fh-widget-studio #widgetForm {
 .fh-canvas-app[data-glass="true"] .canvas-card {
   /* A single rim. Avoid a second halo outside the mask on dark wallpapers. */
   background-clip: padding-box;
+  box-shadow: none;
   isolation: isolate;
 }
 .canvas-card[data-foldable] .widget-content { border-radius: 18px; }
