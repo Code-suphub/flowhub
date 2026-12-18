@@ -3,7 +3,8 @@
 use objc2::{
     msg_send,
     rc::{Retained, Weak},
-    runtime::AnyObject,
+    runtime::{AnyObject, NSObjectProtocol, Sel},
+    sel,
     MainThreadMarker, MainThreadOnly,
 };
 use objc2_app_kit::{
@@ -36,6 +37,20 @@ fn bitmap_size(size: NSSize) -> (NSSize, f64) {
 
 fn supports_liquid_glass() -> bool {
     (unsafe { NSAppKitVersionNumber }) >= 2685.0
+}
+
+fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
+    if !glass.respondsToSelector(sel!(set_variant:)) {
+        return false;
+    }
+    type SetVariant = unsafe extern "C-unwind" fn(&AnyObject, Sel, isize);
+    let method = match glass.class().instance_method(sel!(set_variant:)) {
+        Some(method) => method,
+        None => return false,
+    };
+    let implementation: SetVariant = unsafe { std::mem::transmute(method.implementation()) };
+    unsafe { implementation(glass as &AnyObject, sel!(set_variant:), 3) };
+    true
 }
 
 #[derive(serde::Deserialize)]
@@ -182,6 +197,7 @@ pub(crate) fn sync(
                     let view: Retained<NSView> = if supports_liquid_glass() {
                         let glass = NSGlassEffectView::initWithFrame(mtm.alloc(), rect);
                         glass.setStyle(NSGlassEffectViewStyle::Clear);
+                        apply_clear_variant(&glass);
                         glass.setCornerRadius(pane.radius);
                         glass.setAutoresizingMask(if flipped {
                             NSAutoresizingMaskOptions::ViewMaxYMargin
