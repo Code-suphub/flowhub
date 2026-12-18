@@ -181,7 +181,7 @@ pub(crate) fn sync(
                 .unwrap_or_else(|| {
                     let view: Retained<NSView> = if supports_liquid_glass() {
                         let glass = NSGlassEffectView::initWithFrame(mtm.alloc(), rect);
-                        glass.setStyle(NSGlassEffectViewStyle::Regular);
+                        glass.setStyle(NSGlassEffectViewStyle::Clear);
                         glass.setCornerRadius(pane.radius);
                         glass.setAutoresizingMask(if flipped {
                             NSAutoresizingMaskOptions::ViewMaxYMargin
