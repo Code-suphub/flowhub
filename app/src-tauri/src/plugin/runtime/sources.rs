@@ -137,13 +137,30 @@ fn report(progress:Option<&tauri::ipc::Channel<Value>>,phase:&str,received:usize
 // removes the uncommitted directory. The previous installed record stays intact.
 struct StagedDirectory(Option<PathBuf>);
 impl Drop for StagedDirectory {fn drop(&mut self){if let Some(path)=self.0.take(){let _=std::fs::remove_dir_all(path);}}}
+/// 清理已被新版本替换的旧市场插件包目录；仅删除 `packages_dir` 的直接子目录，避免误删本地开发目录或外部路径。
+fn cleanup_superseded_package(packages_dir: &Path, old_dir: &Path, new_dir: &Path) {
+    if old_dir == new_dir || old_dir.parent() != Some(packages_dir) {
+        return;
+    }
+    if let Err(err) = std::fs::remove_dir_all(old_dir) {
+        if err.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("清理旧插件包目录失败 ({}): {err}", old_dir.display());
+        }
+    }
+}
 fn commit_package(rt:&Runtime,source:&Source,expected:&Manifest,package:Installed,staged:&mut StagedDirectory)->Result<Value,String>{
     // Hold source configuration stable through the atomic manifest replacement.
     let sources=rt.sources.lock().unwrap();
     if !sources.iter().any(|s|s.id==source.id && s.location==source.location && s.key==source.key){return Err("来源已变更，请重新扫描后安装".into());}
     if serde_json::to_value(&package.manifest).unwrap()!=serde_json::to_value(expected).unwrap(){return Err("安装包与索引清单不一致，请重新扫描".into());}
-    let result=rt.update(|items|{let mut package=package;package.origin=Some(InstallOrigin::Market{source:Some(source.id.clone())});if let Some(old)=items.iter().find(|p|p.manifest.id==package.manifest.id){package.enabled=old.enabled;}items.retain(|p|p.manifest.id!=package.manifest.id);items.push(package);})?;
-    staged.0=None;Ok(result)
+    let new_dir=package.directory.clone();
+    let mut previous_dir=None;
+    let result=rt.update(|items|{let mut package=package;package.origin=Some(InstallOrigin::Market{source:Some(source.id.clone())});if let Some(old)=items.iter().find(|p|p.manifest.id==package.manifest.id){package.enabled=old.enabled;previous_dir=Some(old.directory.clone());}items.retain(|p|p.manifest.id!=package.manifest.id);items.push(package);})?;
+    staged.0=None;
+    if let Some(old_dir)=previous_dir{
+        cleanup_superseded_package(&rt.root.join("plugin-packages"),&old_dir,&new_dir);
+    }
+    Ok(result)
 }
 fn scan_local(source:&Source)->Result<(Vec<Candidate>,Vec<String>),String>{
     let root=PathBuf::from(&source.location).canonicalize().map_err(|e|e.to_string())?;
@@ -329,6 +346,51 @@ mod tests{
         }
         assert!(root.join("success").exists());assert_eq!(rt.list()[0]["manifest"]["version"],"2.0.0");assert_eq!(rt.list()[0]["enabled"],false);assert_eq!(std::fs::read_to_string(data.join("config.json")).unwrap(),"user data");
         assert_eq!(rt.list()[0]["origin"],json!({"kind":"market","source":"test"}));
+        // 外部目录（不在 plugin-packages 下）不得被清理
+        assert!(old.join("keep").exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn commit_package_cleans_only_superseded_market_packages_dir() {
+        let root = std::env::temp_dir().join(format!("plugin-cleanup-test-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+        let packages_dir = root.join("plugin-packages");
+        let local_builds_dir = root.join("local-plugin-builds");
+        std::fs::create_dir_all(&packages_dir).unwrap();
+        std::fs::create_dir_all(&local_builds_dir).unwrap();
+        let rt = Runtime::new(root.clone()).unwrap();
+        let source = Source { id: "official".into(), name: "official".into(), kind: "https".into(), location: "https://example.test/catalog.json".into(), key: "pinned".into() };
+        rt.sources.lock().unwrap().push(source.clone());
+        let manifest_v1: Manifest = serde_json::from_value(json!({"schema":2,"id":"example","name":"Example","version":"1.0.0","ui":"ui/index.html","executable":"bin/run","permissions":["native-process"]})).unwrap();
+        let mut manifest_v2 = manifest_v1.clone();
+        manifest_v2.version = "2.0.0".into();
+
+        // 1. 从旧市场包升级到新市场包：旧目录应被删除，新目录保留
+        let old_market = packages_dir.join("example-1.0.0-old");
+        let new_market = packages_dir.join("example-2.0.0-new");
+        std::fs::create_dir_all(&old_market).unwrap();
+        std::fs::create_dir_all(&new_market).unwrap();
+        rt.update(|items| items.push(Installed { manifest: manifest_v1.clone(), directory: old_market.clone(), enabled: true, last_loaded_at: None, origin: None })).unwrap();
+        let mut staged = StagedDirectory(Some(new_market.clone()));
+        commit_package(&rt, &source, &manifest_v2, Installed { manifest: manifest_v2.clone(), directory: new_market.clone(), enabled: true, last_loaded_at: None, origin: None }, &mut staged).unwrap();
+        assert!(!old_market.exists());
+        assert!(new_market.exists());
+
+        // 2. 同目录覆盖升级：不得误删当前目录
+        let mut staged_same = StagedDirectory(Some(new_market.clone()));
+        commit_package(&rt, &source, &manifest_v2, Installed { manifest: manifest_v2.clone(), directory: new_market.clone(), enabled: true, last_loaded_at: None, origin: None }, &mut staged_same).unwrap();
+        assert!(new_market.exists());
+
+        // 3. 从本地构建目录切换到市场包：不得删除 local-plugin-builds 下的目录
+        let local_dir = local_builds_dir.join("example-local");
+        let next_market = packages_dir.join("example-2.0.1-next");
+        std::fs::create_dir_all(&local_dir).unwrap();
+        std::fs::create_dir_all(&next_market).unwrap();
+        rt.update(|items| { items.clear(); items.push(Installed { manifest: manifest_v1.clone(), directory: local_dir.clone(), enabled: true, last_loaded_at: None, origin: None }); }).unwrap();
+        let mut staged_next = StagedDirectory(Some(next_market.clone()));
+        commit_package(&rt, &source, &manifest_v2, Installed { manifest: manifest_v2.clone(), directory: next_market.clone(), enabled: true, last_loaded_at: None, origin: None }, &mut staged_next).unwrap();
+        assert!(local_dir.exists());
+        assert!(next_market.exists());
+
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
