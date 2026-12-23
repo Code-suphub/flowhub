@@ -12,7 +12,7 @@ use objc2_app_kit::{
     NSVisualEffectView, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification,
     NSWindowOrderingMode,
 };
-use objc2_foundation::{NSNotificationCenter, NSNumber, NSOperationQueue, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, NSSize};
 use std::cell::RefCell;
 use std::ptr::NonNull;
 
@@ -59,22 +59,6 @@ fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
         true
     }
 
-    fn call_int(view: &NSGlassEffectView, name: &'static str, value: i64) -> bool {
-        let name = std::ffi::CString::new(name).unwrap();
-        let selector = Sel::register(name.as_c_str());
-        if !view.respondsToSelector(selector) {
-            return false;
-        }
-        let method = match view.class().instance_method(selector) {
-            Some(method) => method,
-            None => return false,
-        };
-        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel, i64);
-        let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
-        unsafe { implementation(view as &AnyObject, selector, value) };
-        true
-    }
-
     fn call_bool(view: &NSGlassEffectView, name: &'static str, value: bool) -> bool {
         let name = std::ffi::CString::new(name).unwrap();
         let selector = Sel::register(name.as_c_str());
@@ -91,25 +75,7 @@ fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
         true
     }
 
-    fn call_object(view: &NSGlassEffectView, name: &'static str, value: &AnyObject) -> bool {
-        let name = std::ffi::CString::new(name).unwrap();
-        let selector = Sel::register(name.as_c_str());
-        if !view.respondsToSelector(selector) {
-            return false;
-        }
-        let method = match view.class().instance_method(selector) {
-            Some(method) => method,
-            None => return false,
-        };
-        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel, &AnyObject);
-        let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
-        unsafe { implementation(view as &AnyObject, selector, value) };
-        true
-    }
-
-    let _ = call_int(glass, "set_variant:", 3);
-    let subdued = NSNumber::numberWithInt(0);
-    let _ = call_object(glass, "set_subduedState:", subdued.as_ref());
+    // 使用 Apple 官方 Regular 液态玻璃风格，不再强制私有 variant 3（高透无保护模式）。
     let _ = call_bool(glass, "setEffectIsInteractive:", true);
     let _ = call_void(glass, "_windowChangedKeyState");
     true
@@ -306,7 +272,7 @@ pub(crate) fn sync(
                 .unwrap_or_else(|| {
                     let view: Retained<NSView> = if supports_liquid_glass() {
                         let glass = NSGlassEffectView::initWithFrame(mtm.alloc(), rect);
-                        glass.setStyle(NSGlassEffectViewStyle::Clear);
+                        glass.setStyle(NSGlassEffectViewStyle::Regular);
                         apply_clear_variant(&glass);
                         glass.setCornerRadius(pane.radius);
                         glass.setAutoresizingMask(if flipped {
