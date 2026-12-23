@@ -1,7 +1,7 @@
 export type Config = Record<string, unknown>;
 export type Card = { id: string; plugin: string; title?: string; config?: Config; view?: string; row?: unknown; metrics?: unknown; size?: 'small' | 'medium' | 'large'; width?: number; height?: number; x?: number; y?: number; break_before?: boolean };
 export type Board = { id: string; title: string; cards: Card[] };
-export type Layout = { boards: Board[]; active: string; pinned: boolean; viewOnly?: boolean; layoutLocked?: boolean; glass?: boolean; glassTransparency?: number };
+export type Layout = { boards: Board[]; active: string; pinned: boolean; viewOnly?: boolean; layoutLocked?: boolean; glass?: boolean; glassTransparency?: number; glassAppearance?: import('./glass').WidgetGlassAppearance };
 export type WidgetPresentation = {
   preview: 'host' | 'embedded';
   standardSize?: [number, number];
@@ -11,7 +11,7 @@ export type Source = { id: string; title: string; snapshot?: unknown; lastLoaded
 export type Point = { x: number; y: number };
 export type Position = Point & { id: string; w: number; h: number };
 export type FrameContext = { editorPreview?: boolean; overviewVisible?: boolean; config: Config; title: string; snapshot?: unknown; preview: boolean; canSaveConfig?: boolean; cardSize?: { width: number; height: number } };
-export type FrameHandle = { setActive(active: boolean): void; setGlass(enabled: boolean, transparency?: number): void; updateContext(context: FrameContext): void; editorChange(change: { title?: string; reset?: boolean }): void; save(): Promise<Config>; dispose(): void };
+export type FrameHandle = { setActive(active: boolean): void; setGlass(enabled: boolean, transparency?: number, appearance?: string): void; updateContext(context: FrameContext): void; editorChange(change: { title?: string; reset?: boolean }): void; save(): Promise<Config>; dispose(): void };
 export type Invoke = <T = unknown>(command: string, args: Record<string, unknown>) => Promise<T>;
 export type CanvasHost = Window & {
   __flowhubCanvasReturn?: { boardId: string; cardId: string; invalid?: boolean; plugin?: string; requestId?: string };

@@ -2,10 +2,10 @@ import { useEffect, useRef } from 'react';
 import { cardConfig, host, surfaceUrl, type Card, type Config, type FrameHandle, type Invoke, type Source } from './model';
 import type { useCanvasActivity } from './useCanvasActivity';
 
-export function WidgetSurface({ overviewVisible, source, card, kind, invoke, preview, inactive = false, glass = false, transparency, activity, onContextMenu, onNavigate, onEditor, onConfigure, onRequestClose, onDraft }: {
+export function WidgetSurface({ overviewVisible, source, card, kind, invoke, preview, inactive = false, glass = false, transparency, appearance = 'follow', activity, onContextMenu, onNavigate, onEditor, onConfigure, onRequestClose, onDraft }: {
   source: Source; card?: Card; kind: 'card' | 'editor'; invoke?: Invoke; preview: string | null;
   inactive?: boolean; overviewVisible?: boolean;
-  glass?: boolean; transparency?: number;
+  glass?: boolean; transparency?: number; appearance?: string;
   activity?: Pick<ReturnType<typeof useCanvasActivity>, 'isActive' | 'subscribe'>;
   onContextMenu?: (x: number, y: number) => void;
   onNavigate?: (action: string, selection?: Config) => void;
@@ -63,8 +63,8 @@ export function WidgetSurface({ overviewVisible, source, card, kind, invoke, pre
     };
   }, [source.id, path, revision, kind, invoke, preview, activity?.isActive, activity?.subscribe]);
   useEffect(() => {
-    bridge.current?.setGlass?.(glass, transparency);
-  }, [glass, transparency, source.id, path, revision, kind, invoke, preview, activity?.isActive, activity?.subscribe]);
+    bridge.current?.setGlass?.(glass, transparency, appearance);
+  }, [glass, transparency, appearance, source.id, path, revision, kind, invoke, preview, activity?.isActive, activity?.subscribe]);
   // An editor owns its in-progress draft. A resume cache refresh must not send
   // it another init that could replace form state; source/version changes remount.
   useEffect(() => { if (kind === 'card') bridge.current?.updateContext({ ...(paired ? { overviewVisible:true } : {}), config: cardConfig(card), title: card?.title || '', snapshot: source.snapshot, preview: !invoke, canSaveConfig }); }, [kind, card, source.snapshot, invoke, canSaveConfig, paired]);

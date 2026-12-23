@@ -10,17 +10,17 @@
     } catch { return false; }
   }
   window.FlowHubWidgetFrame={fitsConfig,mount(frame,{url,context,rpc,navigate,contextMenu,resize,closeDetail,active=true,persistent=false,detail=false,editor=false}){
-    let disposed=false,sequence=0,glass=false,transparency,ready=false;const pending=new Map();
+    let disposed=false,sequence=0,glass=false,transparency,appearance='follow',ready=false;const pending=new Map();
     const token=crypto.randomUUID(),target=new URL(url,location.href);target.hash=new URLSearchParams({flowhubWidgetToken:token,...(persistent?{flowhubWidgetLifecycle:'1',flowhubWidgetActive:active?'1':'0'}:detail?{flowhubWidgetDetail:'1'}:editor?{flowhubWidgetEditor:'1'}:{})});
     const send=data=>frame.contentWindow?.postMessage({...data,token},'*');
-    const material=()=>send({type:'flowhub:widget-glass',enabled:glass,...(transparency===undefined?{}:{transparency})});
+    const material=()=>send({type:'flowhub:widget-glass',enabled:glass,appearance,...(transparency===undefined?{}:{transparency})});
     const initialize=()=>{if(persistent)send({type:'flowhub:widget-lifecycle',active});if(active)send({type:'flowhub:widget-init',context});};
     const receive=async event=>{
       if(disposed||!frame.isConnected||event.source!==frame.contentWindow)return;
       const d=event.data;if(!d||typeof d!=='object'||d.token!==token)return;
       if(d.type==='flowhub:widget-ready'){
         ready=true;
-        if(glass)material();
+        if(glass||appearance!=='follow')material();
         initialize();
       }
       if (persistent && active && contextMenu && d.type === 'flowhub:widget-context') {
@@ -45,11 +45,13 @@
     };
     window.addEventListener('message',receive);frame.setAttribute('sandbox','allow-scripts');frame.src=target.href;
     return {
-      setGlass(enabled,percent){
+      setGlass(enabled,percent,nextAppearance){
         const next=enabled && Number.isInteger(percent) && percent>=0 && percent<=90 ? percent : undefined;
-        if(disposed||(!persistent&&!detail&&!editor)||(enabled===glass&&next===transparency))return;
+        const normalizedAppearance=['dark','light-silver','follow'].includes(nextAppearance)?nextAppearance:'follow';
+        if(disposed||(!persistent&&!detail&&!editor)||(enabled===glass&&next===transparency&&normalizedAppearance===appearance))return;
         glass=enabled;
         transparency=next;
+        appearance=normalizedAppearance;
         if(ready)material();
       },
       editorChange(change){if(!disposed && active && !persistent)send({type:'flowhub:widget-editor-change',change});},

@@ -115,8 +115,22 @@
     if (event.source !== parent || message?.token !== token) return;
     if (message.type === 'flowhub:widget-glass' && typeof message.enabled === 'boolean') {
       syncTransparency(message);
-      if (message.enabled) document.documentElement.dataset.fhGlassCard = 'true';
-      else delete document.documentElement.dataset.fhGlassCard;
+      const root = document.documentElement;
+      if (message.appearance === 'dark' || message.appearance === 'light-silver') {
+        if (root.dataset.fhHostTheme === undefined && root.dataset.theme) {
+          root.dataset.fhHostTheme = root.dataset.theme;
+        }
+        root.dataset.theme = message.appearance === 'dark' ? 'dark' : 'light';
+        root.dataset.fhWidgetAppearance = message.appearance;
+      } else {
+        if (root.dataset.fhHostTheme) {
+          root.dataset.theme = root.dataset.fhHostTheme;
+          delete root.dataset.fhHostTheme;
+        }
+        delete root.dataset.fhWidgetAppearance;
+      }
+      if (message.enabled) root.dataset.fhGlassCard = 'true';
+      else delete root.dataset.fhGlassCard;
       cardStyle(message.enabled);
       return;
     }

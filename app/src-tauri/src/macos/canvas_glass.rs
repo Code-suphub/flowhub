@@ -7,10 +7,10 @@ use objc2::{
     MainThreadMarker, MainThreadOnly,
 };
 use objc2_app_kit::{
-    NSAppKitVersionNumber, NSAutoresizingMaskOptions, NSGlassEffectView, NSGlassEffectViewStyle,
-    NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
-    NSVisualEffectView, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification,
-    NSWindowOrderingMode,
+    NSAppKitVersionNumber, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
+    NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSGlassEffectView, NSGlassEffectViewStyle, NSView,
+    NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
+    NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, NSSize};
 use std::cell::RefCell;
@@ -21,6 +21,7 @@ thread_local! {
     static PANES: RefCell<Vec<Tile>> = const { RefCell::new(Vec::new()) };
     static WINDOW_BACKDROPS: RefCell<Vec<(String, Weak<NSVisualEffectView>)>> = const { RefCell::new(Vec::new()) };
     static OBSERVERS: RefCell<Option<[Retained<objc2::runtime::ProtocolObject<dyn NSObjectProtocol>>; 2]>> = const { RefCell::new(None) };
+    static WIDGET_APPEARANCE: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 #[derive(Default)]
@@ -81,7 +82,31 @@ fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
     true
 }
 
-fn reapply_clear_variant() {
+fn apply_tile_appearance(glass: &NSGlassEffectView, resolved: &str) {
+    match resolved {
+        "dark" => {
+            glass.setStyle(NSGlassEffectViewStyle::Regular);
+            let appearance = unsafe { NSAppearance::appearanceNamed(NSAppearanceNameDarkAqua) };
+            glass.setAppearance(appearance.as_deref());
+        }
+        "light-silver" => {
+            // 浅色微透模式避免 Regular 的厚重乳白底，叠加 Web 层冷银磨砂。
+            glass.setStyle(NSGlassEffectViewStyle::Clear);
+            let appearance = unsafe { NSAppearance::appearanceNamed(NSAppearanceNameAqua) };
+            glass.setAppearance(appearance.as_deref());
+        }
+        _ => {
+            glass.setStyle(NSGlassEffectViewStyle::Regular);
+            glass.setAppearance(None);
+        }
+    }
+}
+
+pub(super) fn set_appearance(resolved: &str) {
+    WIDGET_APPEARANCE.with_borrow_mut(|current| {
+        current.clear();
+        current.push_str(resolved);
+    });
     PANES.with_borrow(|views| {
         for tile in views {
             if !tile.glass {
@@ -89,6 +114,34 @@ fn reapply_clear_variant() {
             }
             if let Some(view) = tile.view.load() {
                 if let Some(glass) = view.downcast_ref::<NSGlassEffectView>() {
+                    apply_tile_appearance(glass, resolved);
+                    apply_clear_variant(glass);
+                }
+            }
+        }
+    });
+}
+
+fn current_appearance() -> String {
+    WIDGET_APPEARANCE.with_borrow(|current| {
+        if current.is_empty() {
+            "follow".to_string()
+        } else {
+            current.clone()
+        }
+    })
+}
+
+fn reapply_clear_variant() {
+    let resolved = current_appearance();
+    PANES.with_borrow(|views| {
+        for tile in views {
+            if !tile.glass {
+                continue;
+            }
+            if let Some(view) = tile.view.load() {
+                if let Some(glass) = view.downcast_ref::<NSGlassEffectView>() {
+                    apply_tile_appearance(glass, &resolved);
                     apply_clear_variant(glass);
                 }
             }
@@ -272,7 +325,8 @@ pub(crate) fn sync(
                 .unwrap_or_else(|| {
                     let view: Retained<NSView> = if supports_liquid_glass() {
                         let glass = NSGlassEffectView::initWithFrame(mtm.alloc(), rect);
-                        glass.setStyle(NSGlassEffectViewStyle::Regular);
+                        let resolved = current_appearance();
+                        apply_tile_appearance(&glass, &resolved);
                         apply_clear_variant(&glass);
                         glass.setCornerRadius(pane.radius);
                         glass.setAutoresizingMask(if flipped {
@@ -304,6 +358,8 @@ pub(crate) fn sync(
                 });
             if tile.glass {
                 if let Some(glass) = view.downcast_ref::<NSGlassEffectView>() {
+                    let resolved = current_appearance();
+                    apply_tile_appearance(glass, &resolved);
                     apply_clear_variant(glass);
                 }
             }

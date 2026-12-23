@@ -6,7 +6,24 @@ use objc2_app_kit::{NSBezierPath, NSColor, NSImage, NSImageView, NSView, NSVisua
 use objc2_foundation::{NSRect, NSPoint, NSSize};
 #[path = "canvas_glass.rs"]
 mod backdrop;
+#[path = "wallpaper_luminance.rs"]
+mod wallpaper_luminance;
 pub(crate) use backdrop::{attach_window, sync as sync_regions, Pane};
+
+pub(crate) fn resolve_widget_appearance(mode: &str) -> &'static str {
+    match mode {
+        "dark" => "dark",
+        "light-silver" => "light-silver",
+        "auto-wallpaper" => wallpaper_luminance::detect_wallpaper_appearance(),
+        _ => "follow",
+    }
+}
+
+pub(crate) fn set_widget_appearance(mode: &str) -> &'static str {
+    let resolved = resolve_widget_appearance(mode);
+    backdrop::set_appearance(resolved);
+    resolved
+}
 
 pub(crate) fn set_transparency(value: u8) {
     backdrop::set_transparency(value);

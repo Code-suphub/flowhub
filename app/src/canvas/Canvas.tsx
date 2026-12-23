@@ -13,8 +13,9 @@ import { OverviewOptions } from './OverviewOptions';
 import { overviewOptions } from '../surfaces/overview-options';
 import { WidgetSurface } from './WidgetSurface';
 import { useCanvasGlass } from './useCanvasGlass';
-import { defaultTransparency, validTransparency } from './glass';
+import { defaultGlassAppearance, defaultTransparency, resolveWidgetAppearanceFallback, validGlassAppearance, validTransparency, type ResolvedWidgetAppearance, type WidgetGlassAppearance } from './glass';
 import { GlassTransparency } from './GlassTransparency';
+import { GlassAppearance } from './GlassAppearance';
 import { AppearancePicker } from '../shared/Appearance';
 import { LocalOverview } from '../surfaces/LocalOverview';
 import { useCanvasActivity, type CanvasLifecycle } from './useCanvasActivity';
@@ -175,12 +176,13 @@ export function Canvas() {
   const refreshCanvas = useRef<() => void>(() => {});
   const [previewFailure, setPreviewFailure] = useState(false);
   const [viewOnlyBusy, setViewOnlyBusy] = useState(false), [layoutLockBusy, setLayoutLockBusy] = useState(false);
-  const modeRevision = useRef({ viewOnly: 0, layoutLocked: 0, glass: 0, glassTransparency: 0 }), modePending = useRef(false);
+  const modeRevision = useRef({ viewOnly: 0, layoutLocked: 0, glass: 0, glassTransparency: 0, glassAppearance: 0 }), modePending = useRef(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [boardAction, setBoardAction] = useState<BoardAction | null>(null);
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState<Menu | null>(null);
   const [glassBusy, setGlassBusy] = useState(false);
+  const [resolvedAppearance, setResolvedAppearance] = useState<ResolvedWidgetAppearance>('follow');
   const [selected, setSelected] = useState<ReturnTarget | null>(null), [detailFailure, setDetailFailure] = useState<DetailFailure | null>(null), [openingDetail, setOpeningDetail] = useState(false);
   const detailSequence = useRef(0);
   const returnTarget = useRef<ReturnTarget | null>(null);
@@ -194,6 +196,10 @@ export function Canvas() {
   const board = layout.boards.find(board => board.id === layout.active)!;
   const glass = useCanvasGlass(invoke, loaded && layout.glass === true, presentation.collapsed);
   const transparency = validTransparency(layout.glassTransparency) ? layout.glassTransparency : defaultTransparency;
+  const glassAppearance: WidgetGlassAppearance = validGlassAppearance(layout.glassAppearance) ? layout.glassAppearance : defaultGlassAppearance;
+  const effectiveAppearance: ResolvedWidgetAppearance = glass
+    ? (resolvedAppearance !== 'follow' ? resolvedAppearance : resolveWidgetAppearanceFallback(glassAppearance))
+    : 'follow';
   // Only editor samples and browser previews use this variable. The live panes use AppKit.
   useLayoutEffect(() => {
     const root = document.documentElement.style;
@@ -465,10 +471,13 @@ export function Canvas() {
         if (previewError) throw Error(previewError);
         let nextSources = sourcesRef.current, nextLayout = layoutRef.current, nextReturnTarget: ReturnTarget | undefined, nextPresentation: unknown, nextGeometryRestored = false;
         if (invoke) {
-          const data = await invoke<{ layout: Layout; sources: Source[]; returnTarget?: ReturnTarget; presentation?: Presentation; windowGeometryRestored?: boolean; lifecycle?: CanvasLifecycle }>('plugin_canvas_api', { action: 'get', payload: {} });
+          const data = await invoke<{ layout: Layout; sources: Source[]; returnTarget?: ReturnTarget; presentation?: Presentation; windowGeometryRestored?: boolean; lifecycle?: CanvasLifecycle; material?: { appearance?: string; resolvedAppearance?: string } }>('plugin_canvas_api', { action: 'get', payload: {} });
           if (stopped) return;
           activity.accept(data.lifecycle);
           if (initial) nextLayout = data.layout; nextSources = data.sources;
+          if (data.material?.resolvedAppearance === 'dark' || data.material?.resolvedAppearance === 'light-silver' || data.material?.resolvedAppearance === 'follow') {
+            if (revision.glassAppearance === modeRevision.current.glassAppearance) setResolvedAppearance(data.material.resolvedAppearance);
+          }
           nextReturnTarget = data.returnTarget; nextPresentation = data.presentation;
           nextGeometryRestored = data.windowGeometryRestored === true;
         } else if (demo) {
@@ -494,6 +503,7 @@ export function Canvas() {
           layoutLocked: revision.layoutLocked === modeRevision.current.layoutLocked ? nextLayout.layoutLocked : layoutRef.current.layoutLocked,
           glass: revision.glass === modeRevision.current.glass ? nextLayout.glass : layoutRef.current.glass,
           glassTransparency: revision.glassTransparency === modeRevision.current.glassTransparency ? nextLayout.glassTransparency : layoutRef.current.glassTransparency,
+          glassAppearance: revision.glassAppearance === modeRevision.current.glassAppearance ? nextLayout.glassAppearance : layoutRef.current.glassAppearance,
         };
         if (!isLayout(nextLayout)) throw Error('组件布局无效');
         sourcesRef.current = nextSources; setSources(nextSources);
@@ -573,12 +583,26 @@ export function Canvas() {
       layoutRef.current = { ...layoutRef.current, glassTransparency };
       setLayout(layoutRef.current);
     };
+    const changeAppearance = (event: Event) => {
+      const detail = (event as CustomEvent<{ mode?: unknown; resolved?: unknown }>).detail;
+      if (!detail || !validGlassAppearance(detail.mode)) return;
+      modeRevision.current.glassAppearance++;
+      layoutRef.current = { ...layoutRef.current, glassAppearance: detail.mode };
+      setLayout(layoutRef.current);
+      if (detail.resolved === 'dark' || detail.resolved === 'light-silver' || detail.resolved === 'follow') {
+        setResolvedAppearance(detail.resolved);
+      } else {
+        setResolvedAppearance(resolveWidgetAppearanceFallback(detail.mode));
+      }
+    };
     window.addEventListener('flowhub:canvas-transparency', changeTransparency);
+    window.addEventListener('flowhub:canvas-appearance', changeAppearance);
     window.addEventListener('flowhub:canvas-glass', changeGlass);
     window.addEventListener('flowhub:canvas-view-only', change);
     window.addEventListener('flowhub:canvas-layout-locked', change);
     return () => {
       window.removeEventListener('flowhub:canvas-transparency', changeTransparency);
+      window.removeEventListener('flowhub:canvas-appearance', changeAppearance);
       window.removeEventListener('flowhub:canvas-glass', changeGlass);
       window.removeEventListener('flowhub:canvas-view-only', change);
       window.removeEventListener('flowhub:canvas-layout-locked', change);
@@ -710,7 +734,7 @@ export function Canvas() {
     const rect = moreButton()?.getBoundingClientRect();
     if (rect && loaded && !viewOnly) setMenu({ kind: 'toolbar', x: rect.left, y: rect.bottom + 4, pointer: false, lastItem });
   };
-  return <div className="fh-canvas-app" data-glass={glass} data-view-only={viewOnly} data-layout-locked={layoutLocked} data-compact={presentation.collapsed} data-presentation-active={activity.active}>
+  return <div className="fh-canvas-app" data-glass={glass} data-theme={effectiveAppearance === 'dark' ? 'dark' : effectiveAppearance === 'light-silver' ? 'light' : undefined} data-fh-widget-appearance={effectiveAppearance !== 'follow' ? effectiveAppearance : undefined} data-view-only={viewOnly} data-layout-locked={layoutLocked} data-compact={presentation.collapsed} data-presentation-active={activity.active}>
     {presentation.collapsed ? <><CompactBar layout={layout} sources={sources} presentation={presentation} busy={compactBusy} native={Boolean(invoke)} demo={demo}
       refreshError={refreshError} onRetry={() => refreshCanvas.current()}
       onFavorite={async target => {
@@ -770,7 +794,7 @@ export function Canvas() {
           }}>
           {demo ? <div className="canvas-demo-card"><strong>{compactStatus(card, source).label}</strong><span>{compactStatus(card, source).metric}</span><span>只读演示</span></div> : source?.builtin === 'local-overview'
             ? <LocalOverview active={activity.active && framesReady} readOnly={viewOnly || viewOnlyBusy} canvas={{ boardId: board.id, cardId: card.id, title, config: card.config, waitForSave: () => saveTail.current }} />
-            : source?.widget ? framesReady ? <WidgetSurface source={source} card={card} kind="card" overviewVisible={overviewVisible} invoke={invoke} preview={preview} inactive={viewOnly} activity={activity} glass={glass} transparency={transparency}
+            : source?.widget ? framesReady ? <WidgetSurface source={source} card={card} kind="card" overviewVisible={overviewVisible} invoke={invoke} preview={preview} inactive={viewOnly} activity={activity} glass={glass} transparency={transparency} appearance={effectiveAppearance}
             onContextMenu={(x, y) => {
               if (modalOpen() || layoutRef.current.active !== board.id) return;
               context(card, x, y);
@@ -805,6 +829,7 @@ export function Canvas() {
       <span className="canvas-appearance-label">全局外观</span>
       <AppearancePicker />
       {layout.glass && <GlassTransparency showLabel value={transparency} invoke={invoke} disabled={glassBusy || !invoke || demo} onError={setNotice} />}
+      {layout.glass && <GlassAppearance showLabel value={glassAppearance} invoke={invoke} disabled={glassBusy || !invoke || demo} onError={setNotice} />}
     </div> : menu ? <div id="canvasMenu" ref={menuNode} className={`canvas-menu fixed grid ${menu.kind === 'toolbar' ? 'canvas-toolbar-menu' : ''}`} role="menu" aria-label={menu.kind === 'toolbar' ? '布局与桌面组件操作' : '组件操作'} style={{ left: menu.x, top: menu.y }} onKeyDown={event => {
       if (isComposingKey(event.nativeEvent) || event.defaultPrevented) return;
       if (event.key === 'Tab') { closeMenu(true); return; }
