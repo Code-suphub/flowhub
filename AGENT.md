@@ -55,6 +55,13 @@ git diff --check
 ## 构建与更新通道
 
 - GitHub 正式版：修改 `app/package.json`、`app/src-tauri/Cargo.toml`、`app/src-tauri/tauri.conf.json` 的版本号，创建同名 `v*` 标签并推送；Actions 负责构建 Apple Silicon 和 Intel 包。
+- 本地构建并发布正式版（当 GitHub `macos-15` runner 排队超时/容量不足时的等价回退）：
+  - 前置条件：本机已具备 `FlowHub Local Development` 签名证书（指纹 `773FDFC34278DA4A11FB069DB50FCE57AABFEEBA`，`tauri-build.mjs` 会自动匹配钥匙串）以及 `~/.tauri/flowhub.key`、`~/.tauri/flowhub.key.password`。严禁读取或提交私钥内容，严禁在测试/CI 未通过时跳过验证强行发布。
+  - 在 `app/` 下依次执行：`node scripts/build/verify-release-tag.mjs v<ver>`、`node scripts/build/build-resource-monitor-helper.mjs`、`node scripts/build/tauri-build.mjs --target aarch64-apple-darwin --bundles app,dmg`。
+  - 校验签名：对 `src-tauri/target/aarch64-apple-darwin/release/bundle/macos/FlowHub.app` 执行 `codesign --verify --deep --strict`，对内置 `Contents/Resources/FlowHubResourceMonitorHelper/daemon` 执行 `codesign --verify --strict`，并确认两者 `Authority=FlowHub Local Development`。
+  - 生成更新清单：基于 `.app.tar.gz.sig` 生成 `latest.json`（包含 `version`、`notes`、`pub_date` 与 `platforms.darwin-aarch64` / `darwin-aarch64-app` 的 `signature` 与 `url`），再执行 `node scripts/build/fix-updater-metadata.mjs <latest.json> Code-suphub/flowhub v<ver>`。
+  - 发布到 GitHub Releases：使用 `gh release create v<ver> ... --title "FlowHub <ver>" --latest` 上传 DMG、`.app.tar.gz`、`.app.tar.gz.sig` 和 `latest.json`（如目标机器包含 Intel，需补齐 `x86_64-apple-darwin` 产物后再设为 `--latest`）。
+  - 注意：`AGENTS.md` 与 `CLAUDE.md` 均符号链接到本文件，只需编辑 `AGENT.md`。
 - 本地迭代版：运行 `cd app && npm run build:local`，生成带 `-local.YYYYMMDDHHmmss` 标记的 Release 包；需要替换并启动本机应用时使用 `npm run build:local:install`。
 - 本地版本必须使用与 GitHub 正式版相同的 Tauri updater 签名密钥，不能用未签名调试包冒充更新包。
 - 更新 Mac mini 时，默认在开发机完成测试和构建。两台机器均为 Apple Silicon 时，在 `app/` 执行 `npm run build:local -- --bundles app`，确认签名、版本及目标 macOS 兼容性后，只传输最终的 `FlowHub.app` 或签名更新归档。需要更新插件时单独传输对应的已构建插件包。Mac mini 负责安装和验收，源码、`node_modules`、Cargo `target/` 和构建缓存留在构建机。安装读回和原生验收见 [CLI 与原生验收](docs/architecture/testing/cli-verification.md)。
