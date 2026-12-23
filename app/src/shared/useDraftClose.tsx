@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Button, Dialog } from './ui';
 
 /** Preserve the editing surface while a potentially destructive transition is pending. */
-export function useDraftClose(dirty: boolean, busy: boolean) {
+export function useDraftClose(dirty: boolean | (() => boolean), busy: boolean) {
   const [pending, setPending] = useState<(() => void) | null>(null);
   const cancel = () => setPending(null);
   function request(leave: () => void) {
     if (busy || pending) return;
-    if (dirty) setPending(() => leave);
+    const isDirty = typeof dirty === 'function' ? dirty() : dirty;
+    if (isDirty) setPending(() => leave);
     else leave();
   }
   const confirmation = pending && <Dialog title="放弃这次修改？" busy={busy} onClose={cancel}>

@@ -69,17 +69,22 @@ function EditorDialog({ locked, glass, transparency, overviewVisible, editor, so
   const split = Boolean(source?.builtin || presentation?.preview === 'host');
   const studio = Boolean(source?.builtin || presentation);
   const initialDraft = useRef<string | undefined>(undefined);
+  const latestDraft = useRef<Config>(editor.card?.config ?? {});
   function receiveDraft(config: Config) {
     if (saving.current) return;
     // The editor supplies normalized defaults before the first user edit.
     initialDraft.current ??= draftKey(config);
+    latestDraft.current = config;
     setDraft(config);
   }
-  const changed = source?.builtin
-    ? draftKey(overviewOptions(draft)) !== draftKey(overviewOptions(existing?.config))
-    : initialDraft.current !== undefined && draftKey(draft) !== initialDraft.current;
+  const hasChanged = (current: Config) => source?.builtin
+    ? draftKey(overviewOptions(current)) !== draftKey(overviewOptions(existing?.config))
+    : initialDraft.current !== undefined && draftKey(current) !== initialDraft.current;
+  const changed = hasChanged(draft);
   const dirty = changed || title.trim() !== (editor.card?.title ?? '').trim() || Boolean(editor.card && !existing);
-  const { request, confirmation } = useDraftClose(dirty, busy);
+  // 关闭/切换来源时实时读取最新草稿，避免 postMessage 连续到达时命中旧渲染闭包
+  const isDirtyNow = () => hasChanged(latestDraft.current) || title.trim() !== (editor.card?.title ?? '').trim() || Boolean(editor.card && !existing);
+  const { request, confirmation } = useDraftClose(isDirtyNow, busy);
   // A mode change suspends a dirty editor. An untouched editor can safely close.
   useEffect(() => { if (locked && !dirty && !busy && !error) onClose(); }, [locked, dirty, busy, error, onClose]);
   function close() { if (!saving.current) request(onClose); }
@@ -90,7 +95,9 @@ function EditorDialog({ locked, glass, transparency, overviewVisible, editor, so
       handle.current = null;
       setReady(false);
       setError('');
-      setDraft(editor.card?.plugin === value ? editor.card.config ?? {} : {});
+      const nextDraft = editor.card?.plugin === value ? editor.card.config ?? {} : {};
+      latestDraft.current = nextDraft;
+      setDraft(nextDraft);
       setPlugin(value);
     });
   }
@@ -135,7 +142,7 @@ function EditorDialog({ locked, glass, transparency, overviewVisible, editor, so
       <div inert={busy || locked} className={split ? 'draft-studio' : 'contents'}>
         {split && source && <DraftPreview key={plugin} source={source} card={existing} config={draft} title={title.trim()}
           glass={glass} transparency={transparency} invoke={invoke} preview={preview} />}
-        {source?.builtin && <OverviewOptions config={draft} change={setDraft} />}
+        {source?.builtin && <OverviewOptions config={draft} change={next => { latestDraft.current = next; setDraft(next); }} />}
         {source?.widget && <WidgetSurface key={'editor-' + plugin} kind="editor" glass={glass} transparency={transparency} overviewVisible={overviewVisible}
           source={source} card={existing} invoke={invoke} preview={preview} onRequestClose={close} onDraft={studio ? receiveDraft : undefined}
           onEditor={(value, isReady) => { handle.current = value; setReady(isReady); }} />}
@@ -144,7 +151,7 @@ function EditorDialog({ locked, glass, transparency, overviewVisible, editor, so
     </form>
     {source ? <div className="canvas-editor-actions">
       {studio && <>
-        <Button variant="ghost" disabled={!canSave || busy} onClick={() => { setError(''); if (source.builtin) setDraft({}); else handle.current?.editorChange({ reset: true }); }}><RotateCcw />恢复默认</Button>
+        <Button variant="ghost" disabled={!canSave || busy} onClick={() => { setError(''); if (source.builtin) { latestDraft.current = {}; setDraft({}); } else handle.current?.editorChange({ reset: true }); }}><RotateCcw />恢复默认</Button>
         {error && <span role="alert">{error}</span>}
         <Button onClick={close} disabled={busy}>取消</Button>
       </>}
