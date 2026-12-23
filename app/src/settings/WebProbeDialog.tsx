@@ -367,14 +367,15 @@ export function WebProbeDialog({
                     {isFixed ? <Badge variant="outline">已修改</Badge> : <Badge variant={badgeVariant}>{item.reason}</Badge>}
                     {isMixed ? <span className="text-xs text-muted-foreground">仅清空 URL、保留目录</span> : null}
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="link"
+                    size="xs"
                     onClick={() => void openExternalUrl(node?.url || item.url)}
-                    className="block max-w-full cursor-pointer truncate border-0 bg-transparent p-0 text-left text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                    className="block h-auto max-w-full justify-start truncate p-0 text-left text-xs font-normal text-muted-foreground hover:text-foreground"
                     title={`在浏览器中打开：${node?.url || item.url}`}
                   >
                     {node?.url || item.url}
-                  </button>
+                  </Button>
                   <div className="text-xs text-muted-foreground">目录：{nodePath(all, item.id)}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
