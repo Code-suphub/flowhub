@@ -10,8 +10,8 @@
 html[data-native-glass="true"]:has(#settings-root),
 html[data-native-glass="true"] body:has(#settings-root) { background:transparent; }
 :root[data-native-glass="true"][data-fh-glass-window] .settings-stage {
-  /* 设置窗口目前使用 NSVisualEffectView（HUDWindow），叠加轻量主题雾面保持通透与文字对比度。 */
-  --fh-settings-base: color-mix(in srgb, var(--fh-glass-pane) 42%, transparent);
+  /* 设置窗口使用 NSVisualEffectView（HUDWindow），叠加适度主题雾面避免底层窗口文字透穿干扰。 */
+  --fh-settings-base: color-mix(in srgb, var(--fh-glass-pane) 72%, transparent);
   --fh-settings-chrome: transparent;
   --fh-settings-card: transparent;
   --fh-settings-control: var(--fh-glass-content);

@@ -29,7 +29,7 @@ html:has(#market-root .fh-market-embedded),body:has(#market-root .fh-market-embe
 .fh-market-compact .market-filter-toggle {margin-inline-end:auto;}
 .fh-market-compact #market-discovery-filters:not([hidden]) {margin:0 0 10px;}
 .market-meta {color:var(--fh-muted);font-size:var(--fh-size-caption);line-height:1.6;margin:0;overflow-wrap:anywhere;}
-.market-catalog-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}
+.market-catalog-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:16px;}
 .market-catalog-grid:empty {display:none;}
 .market-catalog-card {display:flex;flex-direction:column;gap:10px;min-width:0;padding:16px;border:1px solid var(--fh-border);border-radius:12px;background:var(--fh-native-pane,var(--fh-surface));transition:border-color .14s ease,box-shadow .14s ease;}
 .market-catalog-card:has(.market-name-button:hover),.market-catalog-card:focus-within {border-color:var(--fh-accent);box-shadow:0 2px 10px var(--fh-accent-soft);}
@@ -51,7 +51,7 @@ html:has(#market-root .fh-market-embedded),body:has(#market-root .fh-market-embe
 .market-card-footer {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:8px;border-top:1px solid var(--fh-border);}
 .market-card-actions {flex:none;}
 .market-source-name {margin:0 0 4px;color:var(--fh-muted);font-size:var(--fh-size-caption);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.fh-market-compact .market-catalog-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.fh-market-compact .market-catalog-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;}
 .market-catalog-card.market-catalog-card-compact {
   display:grid;
   align-items:start;
@@ -147,13 +147,14 @@ html:has(#market-root .fh-market-embedded),body:has(#market-root .fh-market-embe
 .fh-market-menu [role="menuitem"] {padding:7px 10px;border-radius:5px;outline:none;cursor:pointer;}
 .fh-market-menu [role="menuitem"][data-highlighted] {background:var(--fh-accent-soft);color:var(--fh-accent);}
 .fh-market-menu [data-disabled] {opacity:.45;cursor:default;}
+/* 内嵌在设置页时由 market-inline 容器宽度决定列数，避免视口宽但内容区窄时挤成 3 列溢出。 */
 @media(min-width:1000px) {
-  .market-catalog-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .fh-market:not(.fh-market-inline) .market-catalog-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
 }
 @media(max-width:620px) {
   .market-catalog-grid {grid-template-columns:minmax(0,1fr);}
 }
-@container market-inline (max-width:560px) {
+@container market-inline (max-width:620px) {
   .market-catalog-grid,.fh-market-compact .market-catalog-grid {grid-template-columns:minmax(0,1fr);}
 }
 @media(max-width:520px) {
