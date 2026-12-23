@@ -290,6 +290,7 @@ if (!window.weborg && window.__TAURI__?.core?.invoke) {
     exportConfig: (scope) => invoke("export_config", { scope }),
     pickConfigImport: () => invoke("pick_config_import"),
     pickWebImport: () => invoke("pick_web_import"),
+    probeWebLinks: (items, concurrency) => invoke("probe_web_links", { items, concurrency }),
     chooseConfigPath: () => invoke("choose_config_path"),
     openConfigPath: () => invoke("open_config_path"),
     getClipboardStorageInfo: () => invoke("get_storage_info"),

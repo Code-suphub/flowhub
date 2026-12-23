@@ -83,6 +83,38 @@ export function moveNodes(nodes: WebNode[], ids: string[], targetId: string, pos
   destination.splice(index, 0, ...roots.map(e => e.node)); return next;
 }
 export function removeNodes(nodes: WebNode[], ids: string[]): WebNode[] { return nodes.filter(n => !ids.includes(n.id)).map(n => ({ ...n, ...(n.children ? { children: removeNodes(n.children, ids) } : {}) })); }
+/** 剔除指定网页 URL：混合节点（有子节点）仅清空 url 保留目录，纯叶子节点直接移除。 */
+export function removeWebUrls(nodes: WebNode[], ids: string[]): { nodes: WebNode[]; cleared: string[]; removed: string[] } {
+  const idSet = new Set(ids);
+  const cleared: string[] = [];
+  const removed: string[] = [];
+  const visit = (list: WebNode[]): WebNode[] => {
+    const next: WebNode[] = [];
+    for (const node of list) {
+      const children = node.children ? visit(node.children) : undefined;
+      if (idSet.has(node.id)) {
+        if (children && children.length > 0) {
+          cleared.push(node.id);
+          next.push({ ...node, url: '', children });
+        } else {
+          removed.push(node.id);
+        }
+      } else {
+        next.push(children ? { ...node, children } : { ...node });
+      }
+    }
+    return next;
+  };
+  return { nodes: visit(nodes), cleared, removed };
+}
+/** 找出因本次剔除操作而新变为空的目录（无 url 且无子节点）。 */
+export function findNewlyEmptyDirectories(before: WebNode[], after: WebNode[]): WebNode[] {
+  const isEmptyDir = (node: WebNode) => !node.url?.trim() && (!node.children || node.children.length === 0);
+  const beforeEmpty = new Set(entries(before).filter(entry => isEmptyDir(entry.node)).map(entry => entry.node.id));
+  return entries(after)
+    .filter(entry => isEmptyDir(entry.node) && !beforeEmpty.has(entry.node.id))
+    .map(entry => entry.node);
+}
 export function merge(base: Bag, incoming: Bag): Bag {
   const result = clone(base);
   for (const [key, value] of Object.entries(incoming)) {

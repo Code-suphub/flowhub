@@ -10,6 +10,7 @@ mod config_save;
 mod config_transfer;
 mod settings_navigation;
 mod web_open;
+mod web_probe;
 mod launcher;
 mod shortcut;
 mod application_index;
@@ -1558,6 +1559,7 @@ pub fn run() {
             export_config,
             pick_config_import,
             pick_web_import,
+            web_probe::probe_web_links,
             search_applications,
             load_application_icons,
             activate_target,

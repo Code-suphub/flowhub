@@ -6,7 +6,9 @@ import { Button, Dialog, Input } from '../shared/ui';
 import { Field, FieldGroup, FieldLabel } from '../components/ui/field';
 import { ActionMenu } from '../shared/ActionMenu';
 import { CollectionField, CollectionHeading, CollectionEmpty, useCollectionPane } from './collection-ui';
-import { Help, Select } from '../shared/controls';
+import { Help } from '../shared/controls';
+import { CategoryPicker } from './CategoryPicker';
+import { WebProbeDialog } from './WebProbeDialog';
 import { Choice } from './fields';
 import { host, readonly, write } from './api';
 import { clone, entries, importWeb, moveNodes, moveMemo, removeNodes, webSelection, renameCategory, memoTree, type MemoBranch, type MemoMoveRef, type MemoDropPosition, type Bag, type Memo, type WebNode } from './model';
@@ -29,7 +31,29 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
   const node = byId.get(activeIds[0] || '')?.node;
   const [action, setAction] = useState<{kind:'delete'|'move';ids:string[];titles:string[];blocked:Set<string>;count:number;descendants:number;snapshot:string}|null>(null);
   const [moveTarget,setMoveTarget] = useState('root'), [actionError,setActionError] = useState('');
+  const [probeOpen, setProbeOpen] = useState(false);
   function path(id: string) { const parts:string[]=[]; let entry=byId.get(id); while(entry) { parts.unshift(entry.node.title || entry.node.id); entry=entry.parent ? byId.get(entry.parent.id) : undefined; } return parts.join(' / '); }
+  const currentParent = node && byId.get(node.id)?.parent ? `node:${byId.get(node.id)!.parent!.id}` : 'root';
+  const nodeBlocked = useMemo(
+    () => (node ? new Set(webSelection(nodes, [node.id]).blocked) : new Set<string>()),
+    [node, nodes],
+  );
+  function changeParent(nextParent: string) {
+    if (!node || store.editsLocked || nextParent === currentParent) return;
+    const target = nextParent === 'root' ? '' : nextParent.slice(5);
+    const next = moveNodes(nodes, [node.id], target);
+    if (next === nodes) return;
+    editNodes(next);
+    if (target) {
+      setExpanded(previous => new Set([
+        ...previous,
+        ...entries(next)
+          .filter(entry => entry.node.id === target || entries(entry.node.children || []).some(child => child.node.id === target))
+          .map(entry => entry.node.id),
+      ]));
+    }
+    setFilter('');
+  }
   function prepareAction(kind:'delete'|'move') {
     if(store.editsLocked || !selection.roots.length) return;
     setAction({kind,ids:selection.roots.map(node=>node.id),titles:selection.roots.map(node=>node.title || node.id),blocked:new Set(selection.blocked),count:selection.count,descendants:selection.descendants,snapshot:JSON.stringify(nodes)});
@@ -189,6 +213,7 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
         <div className="settings-catalog-actions flex items-center justify-between gap-2">
           <Button variant="default" size="default" disabled={store.editsLocked} onClick={() => add('root')}><PlusIcon data-icon="inline-start" aria-hidden="true" />新建节点</Button>
           <ActionMenu label="目录操作" icon={<MoreHorizontalIcon aria-hidden="true" />} popupClassName="settings-collection-menu" items={[
+            {id:'probe',label:'探测网页链接…',disabled:preview,onSelect:()=>setProbeOpen(true)},
             {id:'import',label:'导入目录…',disabled:store.editsLocked,onSelect:()=>void store.run(async()=>{const result=await write('pickWebImport');if(!result.canceled){if(!result.items?.length)throw new Error('导入文件里没有网页节点');setPending(result);}})},
             {id:'expand',label:'全部展开',disabled:Boolean(filter.trim()),onSelect:()=>setExpanded(new Set(all.map(e=>e.node.id)))},
             {id:'collapse',label:'全部收起',disabled:Boolean(filter.trim()),onSelect:()=>setExpanded(new Set())}
@@ -243,7 +268,12 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
             ]} />
           </CollectionHeading>
           <FieldGroup className="settings-collection-fields" key={node.id}>
-            {(['title','url','note'] as const).map((key,i)=><CollectionField key={key} label={['标题','页面链接','备注'][i]} value={node[key]} readOnly={store.editsLocked} multiline={key==='note'} onChange={value=>store.edit(c=>{const target=entries(c.plugins.web.settings.items).find(e=>e.node.id===node.id);if(target)target.node[key]=value;},`web:${node.id}:${key}`)} help={key==='url'?'留空作为目录，填写后可直接打开，也可保留子节点。':undefined} />)}
+            {(['title','url'] as const).map((key,i)=><CollectionField key={key} label={['标题','页面链接'][i]} value={node[key]} readOnly={store.editsLocked} onChange={value=>store.edit(c=>{const target=entries(c.plugins.web.settings.items).find(e=>e.node.id===node.id);if(target)target.node[key]=value;},`web:${node.id}:${key}`)} help={key==='url'?'留空作为目录，填写后可直接打开，也可保留子节点。':undefined} />)}
+            <Field>
+              <FieldLabel>所属分类</FieldLabel>
+              <CategoryPicker label="所属分类" nodes={nodes} blocked={nodeBlocked} disabled={store.editsLocked} value={currentParent} onChange={changeParent} />
+            </Field>
+            <CollectionField label="备注" value={node.note} readOnly={store.editsLocked} multiline onChange={value=>store.edit(c=>{const target=entries(c.plugins.web.settings.items).find(e=>e.node.id===node.id);if(target)target.node.note=value;},`web:${node.id}:note`)} />
             <ViewDetails memoryKey={`web:advanced:${node.id}`} className="settings-collection-advanced"><summary>图标与高级属性</summary><FieldGroup className="pt-4">
               {(['icon','accent'] as const).map((key,i)=><CollectionField key={key} label={['图标（Emoji / 图片 URL）','强调色'][i]} value={node[key]} readOnly={store.editsLocked} onChange={value=>store.edit(c=>{const target=entries(c.plugins.web.settings.items).find(e=>e.node.id===node.id);if(target)target.node[key]=value;},`web:${node.id}:${key}`)} />)}
               <div className="settings-catalog-metadata"><span>节点 ID</span><code>{node.id}</code></div>
@@ -255,9 +285,10 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
     {action ? <Dialog title={action.kind==='delete'?'删除节点':'移动节点'} busy={false} onClose={()=>setAction(null)} notice={actionError}>
       <p>{action.kind==='delete'?`将删除 ${action.titles.length} 个分支，共 ${action.count} 个节点（含 ${action.descendants} 个子节点）。保存前可撤销。`:`将移动 ${action.titles.length} 个分支，子节点保持原有层级。`}</p>
       <ul className="settings-confirm-list">{action.titles.map((title,i)=><li key={action.ids[i]}>{title}</li>)}</ul>
-      {action.kind==='move'?<FieldGroup><Field><FieldLabel>目标目录</FieldLabel><Select label="目标目录" disabled={store.editsLocked} value={moveTarget} onChange={setMoveTarget} options={[{value:'root',label:'根目录'},...all.filter(entry=>!action.blocked.has(entry.node.id)&&(!entry.node.url || entry.node.children?.length)).map(entry=>({value:`node:${entry.node.id}`,label:path(entry.node.id)}))]} /></Field></FieldGroup>:null}
+      {action.kind==='move'?<FieldGroup><Field><FieldLabel>目标目录</FieldLabel><CategoryPicker label="目标目录" nodes={nodes} blocked={action.blocked} disabled={store.editsLocked} value={moveTarget} onChange={setMoveTarget} /></Field></FieldGroup>:null}
       <div className="settings-dialog-actions"><Button data-fh-cancel onClick={()=>setAction(null)}>取消</Button><Button variant={action.kind==='delete'?'destructive':'default'} disabled={store.editsLocked || Boolean(actionError)} onClick={applyAction}>{action.kind==='delete'?'确认删除':'确认移动'}</Button></div>
     </Dialog> : null}
+    {probeOpen ? <WebProbeDialog nodes={nodes} locked={store.editsLocked} onClose={() => setProbeOpen(false)} onApplyNodes={editNodes} /> : null}
     {pending && plan ? <Dialog title="核对目录导入" busy={false} onClose={() => setPending(null)} fixedHeight
       footer={<div className="settings-dialog-actions"><Button disabled={store.editsLocked} onClick={() => { editNodes(plan.nodes); setPending(null); }}>应用为草稿</Button></div>}>
       <p>{pending.path}</p>

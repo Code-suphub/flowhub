@@ -44,8 +44,14 @@ test('multiple selections get a dedicated editor; deletion counts unique branche
 test('bulk move excludes self and descendants, preserves order and records one draft action',async()=>{
   const {store,writes}=await h.loaded(),view=await h.mount(WebCatalog,{store});await selectMany(view,['a','a1','b']);
   await h.click(h.button(view.container,'移动所选…'));await h.click(dialog().querySelector('[aria-label="目标目录"]'));
-  const options=[...document.querySelectorAll('[role=option]')];assert.deepEqual(options.map(node=>node.textContent),['根目录','C','C / C1','D']);
-  await h.click(options.find(node=>node.textContent==='C'));await h.click(h.button(dialog(),'确认移动'));
+  const topItems=[...document.querySelectorAll('[role=menuitem]')];
+  assert.deepEqual(topItems.map(node=>node.textContent.trim()),['根目录','C','D']);
+  const cTrigger=topItems.find(node=>node.textContent.trim()==='C');
+  await h.key(cTrigger,'ArrowRight');await flush();
+  const subItems=[...document.querySelectorAll('[role=menuitem]')];
+  assert.equal(subItems.some(node=>node.textContent.trim()==='选为「C」'),true);
+  assert.equal(subItems.some(node=>node.textContent.trim()==='C1'),true);
+  await h.click(subItems.find(node=>node.textContent.trim()==='选为「C」'));await h.click(h.button(dialog(),'确认移动'));
   assert.deepEqual(items(store).map(node=>node.id),['c','d','p']);assert.deepEqual(items(store)[0].children.map(node=>node.id),['c1','a','b']);
   assert.deepEqual(items(store)[0].children[1].children.map(node=>node.id),['a1','a2']);assert.equal(store.snapshot().undo.length,1);assert.equal(writes.length,0);
   await h.act(async()=>store.travel('undo'));assert.deepEqual(items(store).map(node=>node.id),['a','b','c','d','p']);
@@ -57,6 +63,72 @@ test('an open web confirmation rejects a changed catalog instead of acting on st
   const before=JSON.stringify(items(store));await h.click(h.button(dialog(),'确认删除'));
   assert.match(dialog().querySelector('[role=alert]').textContent,/目录已变化/);assert.equal(JSON.stringify(items(store)),before);assert.equal(h.button(dialog(),'确认删除').disabled,true);
   await h.click(h.button(dialog(),'取消'));await view.unmount();store.dispose();
+});
+test('single web node can switch category from the cascading detail menu',async()=>{
+  const {store,writes}=await h.loaded(),view=await h.mount(WebCatalog,{store});
+  await h.click(h.button(view.container,'新建节点'));await flush();
+  const added=h.model.entries(items(store)).find(entry=>entry.node.title==='新节点');
+  assert.equal(added.parent,null);
+  await h.click(view.container.querySelector('[aria-label="所属分类"]'));
+  const cTrigger=[...document.querySelectorAll('[role=menuitem]')].find(option=>option.textContent.trim()==='C');
+  assert.ok(cTrigger);
+  await h.key(cTrigger,'ArrowRight');await flush();
+  const c1Item=[...document.querySelectorAll('[role=menuitem]')].find(option=>option.textContent.trim()==='C1');
+  assert.ok(c1Item);
+  await h.click(c1Item);await flush();
+  assert.equal(h.model.entries(items(store)).find(entry=>entry.node.id===added.node.id).parent.id,'c1');
+  assert.equal(writes.length,0);
+  assert.equal(store.snapshot().undo.length,2);
+  await h.act(async()=>store.travel('undo'));
+  assert.equal(h.model.entries(items(store)).find(entry=>entry.node.id===added.node.id).parent,null);
+  await view.unmount();store.dispose();
+});
+test('probe url removal clears mixed nodes, removes leaves and detects newly empty directories',()=>{
+  const tree=[
+    {id:'keep-empty',title:'原本空目录',children:[]},
+    {id:'dir',title:'会变空的目录',children:[{id:'dead-leaf',title:'失效页',url:'https://dead.example'}]},
+    {id:'mixed',title:'混合节点',url:'https://mixed.example',children:[{id:'live-leaf',title:'有效页',url:'https://ok.example'}]},
+  ];
+  const {nodes:next,cleared,removed}=h.model.removeWebUrls(tree,['dead-leaf','mixed']);
+  assert.deepEqual(cleared,['mixed']);
+  assert.deepEqual(removed,['dead-leaf']);
+  assert.equal(next.find(node=>node.id==='mixed').url,'');
+  assert.equal(next.find(node=>node.id==='mixed').children.length,1);
+  const newlyEmpty=h.model.findNewlyEmptyDirectories(tree,next);
+  assert.deepEqual(newlyEmpty.map(node=>node.id),['dir']);
+});
+test('web probe dialog passes concurrency, defaults dead checked, preserves mixed nodes and prompts for empty directories',async()=>{
+  let receivedConcurrency=null;
+  const {store}=await h.loaded({
+    probeWebLinks:async(targets,concurrency)=>{
+      receivedConcurrency=concurrency;
+      return targets.map(target=>{
+        if(target.id==='p' || target.id==='tmp-dead')return {...target,status:'dead',httpStatus:404,reason:'HTTP 404 页面不存在'};
+        return {...target,status:'warning',httpStatus:403,reason:'HTTP 403 访问受限'};
+      });
+    },
+  });
+  await h.act(async()=>store.edit(c=>{
+    c.plugins.web.settings.items.push({id:'tmp-dir',title:'临时目录',children:[{id:'tmp-dead',title:'坏链接',url:'https://dead.test'}]});
+  }));
+  const view=await h.mount(WebCatalog,{store});
+  await menu(view,'目录操作','探测网页链接…');
+  await h.input(dialog().querySelector('[aria-label="探测并发数"]'),'12');
+  await h.click(h.button(dialog(),'开始探测'));await flush();
+  assert.equal(receivedConcurrency,12);
+  assert.match(dialog().textContent,/失效 2/);
+  const deadCheckbox=dialog().querySelector('#probe-item-p');
+  assert.ok(deadCheckbox);
+  assert.equal(deadCheckbox.checked ?? (deadCheckbox.getAttribute('aria-checked')==='true'),true);
+  const warningCheckbox=dialog().querySelector('#probe-item-a2');
+  if(warningCheckbox)assert.equal(warningCheckbox.checked ?? (warningCheckbox.getAttribute('aria-checked')==='true'),false);
+  await h.click(h.button(dialog(),'剔除所选（2）'));await flush();
+  assert.equal(items(store).some(node=>node.id==='p'),false);
+  assert.match(dialog().textContent,/发现空目录/);
+  assert.match(dialog().textContent,/临时目录/);
+  await h.click(h.button(dialog(),'删除所选空目录（1）'));await flush();
+  assert.equal(items(store).some(node=>node.id==='tmp-dir'),false);
+  await view.unmount();store.dispose();
 });
 test('new web nodes clear filters, reveal ancestors and focus an associated title field',async()=>{
   const {store,writes}=await h.loaded(),view=await h.mount(WebCatalog,{store});
