@@ -12,6 +12,7 @@ if (!window.weborg && window.__TAURI__?.core?.invoke) {
   const applicationListeners = new Set();
   const usageListeners = new Set();
   const updateListeners = new Set();
+  const webProbeListeners = new Set();
   let configCache = null;
   let webPageIndex = null;
   let pluginsPromise = null;
@@ -290,7 +291,7 @@ if (!window.weborg && window.__TAURI__?.core?.invoke) {
     exportConfig: (scope) => invoke("export_config", { scope }),
     pickConfigImport: () => invoke("pick_config_import"),
     pickWebImport: () => invoke("pick_web_import"),
-    probeWebLinks: (items, concurrency) => invoke("probe_web_links", { items, concurrency }),
+    probeWebLinks: (items, concurrency, runId) => invoke("probe_web_links", { items, concurrency, runId }),
     chooseConfigPath: () => invoke("choose_config_path"),
     openConfigPath: () => invoke("open_config_path"),
     getClipboardStorageInfo: () => invoke("get_storage_info"),
@@ -315,7 +316,8 @@ if (!window.weborg && window.__TAURI__?.core?.invoke) {
     onClipboardUpdated(listener) { clipboardListeners.add(listener); return () => clipboardListeners.delete(listener); },
     onApplicationsUpdated(listener) { applicationListeners.add(listener); return () => applicationListeners.delete(listener); },
     onUsageUpdated(listener) { usageListeners.add(listener); return () => usageListeners.delete(listener); },
-    onUpdateState(listener) { updateListeners.add(listener); return () => updateListeners.delete(listener); }
+    onUpdateState(listener) { updateListeners.add(listener); return () => updateListeners.delete(listener); },
+    onWebProbeProgress(listener) { webProbeListeners.add(listener); return () => webProbeListeners.delete(listener); }
   };
 
   void listen("flowhub:config", (event) => {
@@ -334,4 +336,5 @@ if (!window.weborg && window.__TAURI__?.core?.invoke) {
     applicationListeners.forEach((listener) => listener());
   });
   void listen("flowhub:update-state", (event) => updateListeners.forEach((listener) => listener(event.payload)));
+  void listen("flowhub:web-probe-progress", (event) => webProbeListeners.forEach((listener) => listener(event.payload)));
 }

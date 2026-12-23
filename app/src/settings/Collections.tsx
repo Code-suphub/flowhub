@@ -288,7 +288,25 @@ export function WebCatalog({ store }: { store: SettingsStore }) {
       {action.kind==='move'?<FieldGroup><Field><FieldLabel>目标目录</FieldLabel><CategoryPicker label="目标目录" nodes={nodes} blocked={action.blocked} disabled={store.editsLocked} value={moveTarget} onChange={setMoveTarget} /></Field></FieldGroup>:null}
       <div className="settings-dialog-actions"><Button data-fh-cancel onClick={()=>setAction(null)}>取消</Button><Button variant={action.kind==='delete'?'destructive':'default'} disabled={store.editsLocked || Boolean(actionError)} onClick={applyAction}>{action.kind==='delete'?'确认删除':'确认移动'}</Button></div>
     </Dialog> : null}
-    {probeOpen ? <WebProbeDialog nodes={nodes} locked={store.editsLocked} onClose={() => setProbeOpen(false)} onApplyNodes={editNodes} /> : null}
+    {probeOpen ? <WebProbeDialog nodes={nodes} locked={store.editsLocked} onClose={() => setProbeOpen(false)} onApplyNodes={editNodes} onUpdateNode={(id, patch) => {
+      if (preview) {
+        const next = clone(nodes);
+        const target = entries(next).find(entry => entry.node.id === id);
+        if (target) { target.node.title = patch.title; target.node.url = patch.url; }
+        setPreviewNodes(next);
+        return;
+      }
+      store.edit(c => {
+        const target = entries(c.plugins.web.settings.items).find(entry => entry.node.id === id);
+        if (target) { target.node.title = patch.title; target.node.url = patch.url; }
+      }, `web:probe-edit:${id}`);
+    }} onLocateNode={id => {
+      setFilter('');
+      setSelectionMode(false);
+      setSelected([id]);
+      setExpanded(prev => new Set([...prev, ...all.filter(entry => entries(entry.node.children || []).some(child => child.node.id === id)).map(entry => entry.node.id)]));
+      pane.openDetail();
+    }} /> : null}
     {pending && plan ? <Dialog title="核对目录导入" busy={false} onClose={() => setPending(null)} fixedHeight
       footer={<div className="settings-dialog-actions"><Button disabled={store.editsLocked} onClick={() => { editNodes(plan.nodes); setPending(null); }}>应用为草稿</Button></div>}>
       <p>{pending.path}</p>

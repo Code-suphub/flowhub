@@ -91,11 +91,12 @@ html:root:is([data-native-glass="true"][data-fh-glass-window], :has(.fh-canvas-a
 [data-slot="button"].bg-primary:focus-visible { box-shadow:inset 0 0 0 2px var(--fh-on-accent); }
 .fh-dialog [data-slot="button"] { transition:background-color .14s ease,border-color .14s ease,color .14s ease,box-shadow .14s ease; }
 .fh-root [data-slot="button"]:disabled { cursor:not-allowed; }
-/* 液态玻璃模式下，描边按钮使用半透明控件底色，避免在毛玻璃背景上出现实心色块。 */
-html:root[data-native-glass="true"] [data-slot="button"].bg-background {
+/* 液态玻璃模式下，描边按钮使用半透明控件底色，避免在毛玻璃背景上出现实心色块。
+   使用 :where() 保持零优先级：仍覆盖 Tailwind @layer utilities 中的 bg-background，但不抢占侧边栏等组件的透明/选中态样式。 */
+:where(html:root[data-native-glass="true"] [data-slot="button"].bg-background) {
   background-color: var(--fh-control-bg, var(--fh-surface));
 }
-html:root[data-native-glass="true"] [data-slot="button"].bg-background:hover:not(:disabled) {
+:where(html:root[data-native-glass="true"] [data-slot="button"].bg-background:hover:not(:disabled)) {
   background-color: var(--fh-card-hover);
 }
 :is([data-slot="checkbox"],[data-slot="radio-group-item"],[data-slot="switch"]):not([aria-invalid="true"]) {

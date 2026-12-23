@@ -3,9 +3,14 @@
 //! 在 Rust 后端通过 `reqwest` 并发探测 `http/https` 链接，避免 WebView 的 CORS 限制。
 
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tauri::Emitter;
 use tokio::sync::Semaphore;
+
+/// 实时探测进度事件名称。
+const PROBE_PROGRESS_EVENT: &str = "flowhub:web-probe-progress";
 
 /// 默认并发探测数。
 pub const DEFAULT_CONCURRENCY: usize = 8;
@@ -60,6 +65,28 @@ pub struct ProbeResult {
     pub reason: String,
 }
 
+/// 实时探测进度载荷。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbeProgress {
+    /// 本次探测任务标识。
+    pub run_id: Option<String>,
+    /// 已完成数量。
+    pub completed: usize,
+    /// 总任务数量。
+    pub total: usize,
+    /// 当前累计可访问数。
+    pub ok: usize,
+    /// 当前累计失效数。
+    pub dead: usize,
+    /// 当前累计需确认数。
+    pub warning: usize,
+    /// 当前累计跳过数。
+    pub skipped: usize,
+    /// 刚刚完成探测的 URL。
+    pub current_url: String,
+}
+
 /// URL 预处理结果。
 #[derive(Debug, PartialEq, Eq)]
 pub enum UrlCheck {
@@ -103,10 +130,11 @@ pub fn check_probe_url(raw: &str) -> UrlCheck {
 pub fn classify_http_status(code: u16) -> (ProbeStatus, String) {
     match code {
         200..=399 => (ProbeStatus::Ok, format!("HTTP {}", code)),
+        // 401/403 通常说明站点在线，只是需要登录或反爬拦截，不列为失效噪音。
+        401 => (ProbeStatus::Ok, "HTTP 401 在线（需登录）".to_string()),
+        403 => (ProbeStatus::Ok, "HTTP 403 在线（访问受限）".to_string()),
         404 => (ProbeStatus::Dead, "HTTP 404 页面不存在".to_string()),
         410 => (ProbeStatus::Dead, "HTTP 410 资源已移除".to_string()),
-        401 => (ProbeStatus::Warning, "HTTP 401 需要登录验证".to_string()),
-        403 => (ProbeStatus::Warning, "HTTP 403 访问受限".to_string()),
         429 => (ProbeStatus::Warning, "HTTP 429 请求过于频繁".to_string()),
         400..=499 => (ProbeStatus::Warning, format!("HTTP {}", code)),
         500..=599 => (ProbeStatus::Warning, format!("HTTP {} 服务端错误", code)),
@@ -217,25 +245,40 @@ async fn probe_single(client: &reqwest::Client, target: ProbeTarget, normalized_
     }
 }
 
-/// 并发探测一组网页链接，按输入顺序返回结果。
+/// 并发探测一组网页链接，过程中通过事件推送实时进度，最终按输入顺序返回结果。
 #[tauri::command]
 pub async fn probe_web_links(
+    app: tauri::AppHandle,
     items: Vec<ProbeTarget>,
     concurrency: Option<usize>,
+    run_id: Option<String>,
 ) -> Result<Vec<ProbeResult>, String> {
     if items.is_empty() {
         return Ok(Vec::new());
     }
     let client = build_probe_client()?;
+    let total = items.len();
     let limit = clamp_concurrency(concurrency);
     let semaphore = Arc::new(Semaphore::new(limit));
-    let mut handles = Vec::with_capacity(items.len());
+    let completed = Arc::new(AtomicUsize::new(0));
+    let ok_count = Arc::new(AtomicUsize::new(0));
+    let dead_count = Arc::new(AtomicUsize::new(0));
+    let warning_count = Arc::new(AtomicUsize::new(0));
+    let skipped_count = Arc::new(AtomicUsize::new(0));
+    let mut handles = Vec::with_capacity(total);
 
     for target in items {
+        let app = app.clone();
         let client = client.clone();
         let semaphore = semaphore.clone();
+        let run_id = run_id.clone();
+        let completed = completed.clone();
+        let ok_count = ok_count.clone();
+        let dead_count = dead_count.clone();
+        let warning_count = warning_count.clone();
+        let skipped_count = skipped_count.clone();
         handles.push(tokio::spawn(async move {
-            match check_probe_url(&target.url) {
+            let result = match check_probe_url(&target.url) {
                 UrlCheck::Skipped(reason) => ProbeResult {
                     id: target.id,
                     url: target.url,
@@ -262,7 +305,36 @@ pub async fn probe_web_links(
                     };
                     probe_single(&client, target, normalized_url).await
                 }
+            };
+            match result.status {
+                ProbeStatus::Ok => {
+                    ok_count.fetch_add(1, Ordering::Relaxed);
+                }
+                ProbeStatus::Dead => {
+                    dead_count.fetch_add(1, Ordering::Relaxed);
+                }
+                ProbeStatus::Warning => {
+                    warning_count.fetch_add(1, Ordering::Relaxed);
+                }
+                ProbeStatus::Skipped => {
+                    skipped_count.fetch_add(1, Ordering::Relaxed);
+                }
             }
+            let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
+            let _ = app.emit(
+                PROBE_PROGRESS_EVENT,
+                ProbeProgress {
+                    run_id,
+                    completed: done,
+                    total,
+                    ok: ok_count.load(Ordering::Relaxed),
+                    dead: dead_count.load(Ordering::Relaxed),
+                    warning: warning_count.load(Ordering::Relaxed),
+                    skipped: skipped_count.load(Ordering::Relaxed),
+                    current_url: result.url.clone(),
+                },
+            );
+            result
         }));
     }
 
@@ -311,8 +383,8 @@ mod tests {
         assert_eq!(classify_http_status(302).0, ProbeStatus::Ok);
         assert_eq!(classify_http_status(404).0, ProbeStatus::Dead);
         assert_eq!(classify_http_status(410).0, ProbeStatus::Dead);
-        assert_eq!(classify_http_status(401).0, ProbeStatus::Warning);
-        assert_eq!(classify_http_status(403).0, ProbeStatus::Warning);
+        assert_eq!(classify_http_status(401).0, ProbeStatus::Ok);
+        assert_eq!(classify_http_status(403).0, ProbeStatus::Ok);
         assert_eq!(classify_http_status(429).0, ProbeStatus::Warning);
         assert_eq!(classify_http_status(502).0, ProbeStatus::Warning);
     }

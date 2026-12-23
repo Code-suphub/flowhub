@@ -133,6 +133,7 @@ html:root[data-theme="light"] {
   --fh-panel-blur: blur(22px) saturate(125%);
   --fh-window-edge: var(--fh-glass-edge);
   --fh-window-highlight: var(--fh-glass-highlight);
+  --fh-border: color-mix(in srgb, var(--fh-text) 14%, transparent);
   --fh-surface-soft: var(--fh-card-rest);
   --fh-accent-soft: color-mix(in srgb, var(--fh-accent) 14%, transparent);
   --fh-selected-bg: color-mix(in srgb, var(--fh-accent) 16%, transparent);
@@ -217,6 +218,7 @@ html:root[data-theme] {
     --fh-panel-blur: none;
     --fh-window-edge: var(--fh-border);
     --fh-window-highlight: transparent;
+    --fh-border: #4b494f;
     --fh-surface-soft: #333238;
     --fh-accent-soft: #493d34;
     --fh-selected-bg: #463b32;
@@ -224,6 +226,7 @@ html:root[data-theme] {
     --fh-control-bg: var(--fh-surface);
   }
   html:root[data-theme="light"]:is([data-native-glass], [data-fh-glass-panel], [data-fh-glass-editor], [data-fh-glass-detail], [data-fh-glass-card]) {
+    --fh-border: #d5d9e1;
     --fh-surface-soft: #e9ecf1;
     --fh-accent-soft: #dfe4ec;
     --fh-selected-bg: #e0e4eb;

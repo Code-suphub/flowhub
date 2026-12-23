@@ -97,9 +97,14 @@ test('probe url removal clears mixed nodes, removes leaves and detects newly emp
   const newlyEmpty=h.model.findNewlyEmptyDirectories(tree,next);
   assert.deepEqual(newlyEmpty.map(node=>node.id),['dir']);
 });
-test('web probe dialog passes concurrency, defaults dead checked, preserves mixed nodes and prompts for empty directories',async()=>{
+test('web probe dialog passes concurrency, defaults dead checked, supports group toggle, open/locate and empty directories',async()=>{
   let receivedConcurrency=null;
+  const opened=[];
   const {store}=await h.loaded({
+    pluginAction:async(pluginId,action,payload)=>{
+      opened.push({pluginId,action,payload});
+      return {ok:true};
+    },
     probeWebLinks:async(targets,concurrency)=>{
       receivedConcurrency=concurrency;
       return targets.map(target=>{
@@ -122,8 +127,19 @@ test('web probe dialog passes concurrency, defaults dead checked, preserves mixe
   assert.equal(deadCheckbox.checked ?? (deadCheckbox.getAttribute('aria-checked')==='true'),true);
   const warningCheckbox=dialog().querySelector('#probe-item-a2');
   if(warningCheckbox)assert.equal(warningCheckbox.checked ?? (warningCheckbox.getAttribute('aria-checked')==='true'),false);
-  await h.click(h.button(dialog(),'剔除所选（2）'));await flush();
-  assert.equal(items(store).some(node=>node.id==='p'),false);
+  await h.click(h.button(dialog(),'取消全选失效链接'));await flush();
+  assert.equal(h.button(dialog(),'剔除所选（0）').disabled,true);
+  await h.click(h.button(dialog(),'全选失效链接'));await flush();
+  await h.click(dialog().querySelector('[aria-label="打开网页 坏链接"]'));await flush();
+  assert.equal(opened.some(entry=>entry.payload?.url==='https://dead.test'),true);
+  const pTitle=items(store).find(node=>node.id==='p').title;
+  await h.click(dialog().querySelector(`[aria-label="编辑节点 ${pTitle}"]`));await flush();
+  await h.input(dialog().querySelector('[aria-label="编辑网址"]'),'https://fixed.example');
+  await h.click(h.button(dialog(),'保存修改'));await flush();
+  assert.equal(items(store).find(node=>node.id==='p').url,'https://fixed.example');
+  assert.match(dialog().textContent,/已修改/);
+  await h.click(h.button(dialog(),'剔除所选（1）'));await flush();
+  assert.equal(items(store).some(node=>node.id==='p'),true);
   assert.match(dialog().textContent,/发现空目录/);
   assert.match(dialog().textContent,/临时目录/);
   await h.click(h.button(dialog(),'删除所选空目录（1）'));await flush();

@@ -10,7 +10,8 @@
 html[data-native-glass="true"]:has(#settings-root),
 html[data-native-glass="true"] body:has(#settings-root) { background:transparent; }
 :root[data-native-glass="true"][data-fh-glass-window] .settings-stage {
-  --fh-settings-base: transparent;
+  /* 原生玻璃为 Clear 风格，叠加适度主题雾面底色以保证浅/深色文字在任意桌面背景上清晰可读。 */
+  --fh-settings-base: color-mix(in srgb, var(--fh-glass-pane) 70%, transparent);
   --fh-settings-chrome: transparent;
   --fh-settings-card: transparent;
   --fh-settings-control: var(--fh-glass-content);
