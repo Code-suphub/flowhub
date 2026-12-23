@@ -69,7 +69,7 @@ html:root:is([data-native-glass="true"][data-fh-glass-window], :has(.fh-canvas-a
 .fh-root :is(input,select,[data-slot="input"]),.fh-dialog :is(input,select,[data-slot="input"]) { font-family:inherit; font-size:var(--fh-size-body); }
 .fh-root [data-slot="select-trigger"],.fh-dialog [data-slot="select-trigger"] { font-family:inherit; font-size:var(--fh-size-body); }
 .fh-root *, .fh-dialog * { box-sizing:border-box; }
-.fh-input { font:inherit; color:var(--fh-text); border:1px solid var(--fh-border); border-radius:var(--fh-radius-md); background:var(--fh-surface); padding:7px 11px; min-height:36px; }
+.fh-input { font:inherit; color:var(--fh-text); border:1px solid var(--fh-border); border-radius:var(--fh-radius-md); background:var(--fh-control-bg,var(--fh-surface)); padding:7px 11px; min-height:36px; }
 .fh-button { appearance:none; cursor:pointer; white-space:nowrap; }
 .fh-input { min-width:0; width:100%; }
 .fh-input:focus { outline:none; border-color:var(--fh-accent); box-shadow:var(--fh-focus-inset); }
@@ -77,7 +77,7 @@ html:root:is([data-native-glass="true"][data-fh-glass-window], :has(.fh-canvas-a
 .fh-dialog :is([data-slot="button"],[data-slot="select-trigger"]) { border-radius:var(--fh-control-radius); }
 .fh-root :is([data-slot="input"],[data-slot="textarea"]),
 .fh-dialog :is([data-slot="input"],[data-slot="textarea"]) { border-radius:var(--fh-control-radius); }
-:is([data-slot="input"],[data-slot="textarea"],[data-slot="select-trigger"]):not([aria-invalid="true"]) { border-color:var(--fh-border); background-color:var(--fh-surface); color:var(--fh-text); }
+:is([data-slot="input"],[data-slot="textarea"],[data-slot="select-trigger"]):not([aria-invalid="true"]) { border-color:var(--fh-border); background-color:var(--fh-control-bg,var(--fh-surface)); color:var(--fh-text); }
 :is([data-slot="input"],[data-slot="textarea"],[data-slot="select-trigger"]):hover:not(:disabled):not([aria-disabled="true"]):not([aria-invalid="true"]) { border-color:color-mix(in srgb,var(--fh-accent) 46%,var(--fh-border)); }
 :is([data-slot="input"],[data-slot="textarea"]):is(:focus-visible,[data-popup-open]):not([aria-invalid="true"]) { border-color:var(--fh-accent); outline:none; box-shadow:var(--fh-focus-inset); }
 :is([data-slot="input"],[data-slot="textarea"],[data-slot="select-trigger"]):disabled { background:var(--fh-surface-soft); color:var(--fh-muted); }
@@ -91,9 +91,16 @@ html:root:is([data-native-glass="true"][data-fh-glass-window], :has(.fh-canvas-a
 [data-slot="button"].bg-primary:focus-visible { box-shadow:inset 0 0 0 2px var(--fh-on-accent); }
 .fh-dialog [data-slot="button"] { transition:background-color .14s ease,border-color .14s ease,color .14s ease,box-shadow .14s ease; }
 .fh-root [data-slot="button"]:disabled { cursor:not-allowed; }
+/* 液态玻璃模式下，描边按钮使用半透明控件底色，避免在毛玻璃背景上出现实心色块。 */
+html:root[data-native-glass="true"] [data-slot="button"].bg-background {
+  background-color: var(--fh-control-bg, var(--fh-surface));
+}
+html:root[data-native-glass="true"] [data-slot="button"].bg-background:hover:not(:disabled) {
+  background-color: var(--fh-card-hover);
+}
 :is([data-slot="checkbox"],[data-slot="radio-group-item"],[data-slot="switch"]):not([aria-invalid="true"]) {
   border-color:var(--fh-control-border);
-  background-color:var(--fh-surface);
+  background-color:var(--fh-control-bg,var(--fh-surface));
 }
 :is([data-slot="checkbox"],[data-slot="radio-group-item"])[data-checked] {
   border-color:var(--fh-selected-border);
@@ -126,7 +133,7 @@ html:root:is([data-native-glass="true"][data-fh-glass-window], :has(.fh-canvas-a
 }
 [data-slot="select-trigger"][aria-invalid="true"]:focus-visible:not([data-popup-open]) { border-color: var(--fh-danger); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--fh-danger) 24%, transparent); }
 [data-slot="select-trigger"][data-popup-open] {
-  background: var(--fh-surface-raised);
+  background: var(--fh-control-bg, var(--fh-surface-raised));
   outline: none;
   box-shadow: none;
 }
