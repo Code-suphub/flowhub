@@ -306,10 +306,23 @@ fn organizer_window_id(pointer: &AtomicUsize) -> Option<u32> {
     u32::try_from(window.windowNumber()).ok()
 }
 
+/// 根据是否处于 macOS 系统溢出收纳模式，返回旧版自绘控制箭头不可用的提示文案。
+#[cfg(any(target_os = "macos", test))]
+fn organizer_unavailable_reason(system_overflow: bool) -> &'static str {
+    if system_overflow {
+        "当前 macOS 使用系统菜单栏收纳，不支持自绘控制箭头；请在「设置 → 菜单栏」中管理。"
+    } else {
+        "菜单栏控制箭头尚未就绪"
+    }
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn organizer_window_ids() -> Result<(u32, u32, u32), String> {
+    if system_overflow::supported() {
+        return Err(organizer_unavailable_reason(true).to_string());
+    }
     let control = organizer_window_id(&ORGANIZER_CONTROL_PTR)
-        .ok_or_else(|| "菜单栏控制箭头尚未就绪".to_string())?;
+        .ok_or_else(|| organizer_unavailable_reason(false).to_string())?;
     // Expanded: the arrow is the boundary, with no adjacent invisible item.
     // Collapsed: a separate temporary spacer keeps the arrow's view small.
     let boundary = organizer_window_id(&ORGANIZER_COLLAPSE_PTR).unwrap_or(control);
@@ -1312,6 +1325,12 @@ mod tests {
         fs::remove_dir(&path).unwrap();
         assert!(persist_organizer_enabled(&f.state).is_ok());
         assert!(crate::storage::database(&f.state).is_ok());
+    }
+
+    #[test]
+    fn organizer_unavailable_reason_distinguishes_system_overflow_mode() {
+        assert!(organizer_unavailable_reason(true).contains("系统菜单栏收纳"));
+        assert_eq!(organizer_unavailable_reason(false), "菜单栏控制箭头尚未就绪");
     }
 }
 

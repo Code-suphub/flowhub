@@ -310,6 +310,10 @@ fn populate(delegate: &ItemMenuView, menu: &NSMenu) {
     while menu.numberOfItems() > 1 {
         menu.removeItemAtIndex(menu.numberOfItems() - 1);
     }
+    if crate::menu_bar::system_overflow::supported() {
+        message(menu, "当前 macOS 使用系统菜单栏收纳，请在「设置 → 菜单栏」中管理", mtm);
+        return;
+    }
     if !crate::menu_bar::organizer_enabled() {
         message(menu, "请先启用菜单栏整理", mtm);
         return;
@@ -432,6 +436,9 @@ fn operation_result(result: Result<serde_json::Value, String>) -> Result<(), Str
 }
 
 fn complete(generation: u64, window_id: u32, result: Result<serde_json::Value, String>) {
+    if crate::menu_bar::system_overflow::supported() {
+        return;
+    }
     let row = REGISTRY.with(|registry| {
         let registry = registry.borrow();
         if registry.generation != generation || registry.delegate.load().is_none() {
