@@ -7,6 +7,7 @@ import { Button } from '../shared/ui';
 import { Select, Switch } from '../shared/controls';
 import { invoke, nativeHost } from '../shared/native';
 import { DockDisplayMap, type DockPosition, type OverviewDisplay } from './DockDisplayMap';
+import { AudioOverview, OverviewEvents, type AudioSnapshot } from './AudioOverview';
 import { overviewOptions } from './overview-options';
 
 const positions = [
@@ -93,6 +94,9 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
   const native = Boolean(request || nativeHost()?.core?.invoke);
   const [desktop, setDesktop] = useState<Desktop>();
   const [resources, setResources] = useState<Resources>();
+  const [audio, setAudio] = useState<AudioSnapshot>();
+  const [audioError, setAudioError] = useState('');
+  const [cardTab, setCardTab] = useState<'overview' | 'audio'>('overview');
   const [trends,setTrends] = useState<Trends>();
   useEffect(()=>{
     if(!native||!active||!resources?.history)return;
@@ -119,7 +123,20 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
   const alive = useRef(false);
   const desktopRead = useRef<Promise<void> | undefined>(undefined);
   const resourcesPending = useRef(false);
+  const audioPending = useRef(false);
   const dockWriting = useRef(false);
+  const readAudio = useCallback(async () => {
+    if (audioPending.current) return;
+    audioPending.current = true;
+    try {
+      const value = await overview<AudioSnapshot>('audio');
+      if (alive.current) { setAudio(value); setAudioError(''); }
+    } catch (error) {
+      if (alive.current) setAudioError(errorText(error));
+    } finally {
+      audioPending.current = false;
+    }
+  }, [overview]);
   const readDesktop = useCallback(() => {
     if (dockWriting.current || desktopRead.current) return desktopRead.current;
     const request = overview<Desktop>('desktop').then(
@@ -142,8 +159,8 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
     }
   }, [overview]);
   const refresh = useCallback(() => {
-    if (native && active && !document.hidden) { void readDesktop(); void readResources(); }
-  }, [native, active, readDesktop, readResources]);
+    if (native && active && !document.hidden) { void readDesktop(); void readResources(); void readAudio(); }
+  }, [native, active, readDesktop, readResources, readAudio]);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
@@ -181,6 +198,17 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
         if (alive.current) setDockAction(null);
       }
     }
+  }
+
+  async function runAudioAction(
+    action: 'setAudioDevice' | 'setAudioVolume' | 'setAudioMute' | 'clearAudioEvents',
+    params?: Record<string, unknown>,
+  ) {
+    if (!native || controlsDisabled) return;
+    await canvas?.waitForSave();
+    if (!alive.current) return;
+    const next = await overview<AudioSnapshot>(action, { ...params, ...canvasSource });
+    if (alive.current) { setAudio(next); setAudioError(''); }
   }
 
   async function openResource(action: 'history' | 'openMonitor', metric?: string) {
@@ -260,6 +288,12 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
         : <Button size="sm" disabled={!native} onClick={refresh}>刷新</Button>}
     </header>
     {canvas ? <>
+      {display.showAudio ? <ToggleGroup<'overview' | 'audio'> className="local-dock-segments fh-segments local-card-tabs" aria-label="本机概览视图"
+        value={[cardTab]} onValueChange={([next]) => { if (next) setCardTab(next); }}>
+        <Toggle value="overview" className="local-dock-segment">概览</Toggle>
+        <Toggle value="audio" className="local-dock-segment">音量</Toggle>
+      </ToggleGroup> : null}
+      {(!display.showAudio || cardTab === 'overview') ? <>
       {display.showDock && <section aria-label="桌面与 Dock" className="local-overview-card-dock">
         {displayMap ??
           <p className="local-display-placeholder fh-muted" role="status">
@@ -308,6 +342,9 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
         </div> : (resourcesError || resources?.error) && <p role="alert">{resourceStatus}</p>}
         {actionError ? <p role="alert">{actionError}</p> : null}
       </section>
+      </> : <AudioOverview audio={audio} error={audioError} compact disabled={!native || controlsDisabled}
+        onOpenEvents={() => void overview('open', canvasSource).catch(error => setActionError(errorText(error)))}
+        onAction={runAudioAction} />}
     </> : <>
     <div className="local-overview-desktop grid gap-3">
       <section aria-labelledby={id + "-displays"} className="local-overview-section">
@@ -358,6 +395,9 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
       <p className="fh-muted" role={resourcesError ? 'alert' : undefined}>{resourceStatus}</p>
       {actionError ? <p role="alert">{actionError}</p> : null}
     </section>
+    <AudioOverview audio={audio} error={audioError} disabled={!native || controlsDisabled} onAction={runAudioAction} />
+    <OverviewEvents events={audio?.events} disabled={!native || controlsDisabled}
+      onClear={() => runAudioAction('clearAudioEvents')} />
     </>}
   </Container>;
 }

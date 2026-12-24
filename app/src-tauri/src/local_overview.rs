@@ -5,6 +5,8 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder}
 #[cfg(target_os = "macos")]
 #[path = "local_overview/macos.rs"]
 mod macos;
+#[path = "local_overview/audio.rs"]
+mod audio;
 
 const WINDOW: &str = "local-overview";
 pub(crate) const CARD_ID: &str = "builtin:local-overview";
@@ -58,6 +60,10 @@ pub(crate) async fn local_overview_api(
     auto_hide: Option<bool>,
     display_id: Option<u32>,
     metric: Option<String>,
+    kind: Option<String>,
+    device_id: Option<u32>,
+    volume: Option<f32>,
+    muted: Option<bool>,
     board_id: Option<String>,
     card_id: Option<String>,
 ) -> Result<Value, String> {
@@ -67,7 +73,7 @@ pub(crate) async fn local_overview_api(
     }
     let canvas_source = match window.label() {
         WINDOW => None,
-        "plugin-canvas" if matches!(action.as_str(), "desktop" | "resources" | "trends") => None,
+        "plugin-canvas" if matches!(action.as_str(), "desktop" | "resources" | "trends" | "audio") => None,
         "plugin-canvas" => {
             let source = board_id.zip(card_id).ok_or("本机概览组件来源无效")?;
             crate::plugin::canvas::validate_overview_action(&app, &source.0, &source.1)?;
@@ -75,18 +81,66 @@ pub(crate) async fn local_overview_api(
         }
         _ => return Err("本机概览来源无效".into()),
     };
+    let storage_dir = || app.state::<crate::AppState>().storage_dir();
     match action.as_str() {
+        "audio" => {
+            let dir = storage_dir();
+            tauri::async_runtime::spawn_blocking(move || audio::snapshot(&dir))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        "setAudioDevice" => {
+            let dir = storage_dir();
+            let target_kind = audio::AudioKind::parse(kind.as_deref().unwrap_or_default())?;
+            let id = device_id.ok_or("请选择音频设备")?;
+            tauri::async_runtime::spawn_blocking(move || audio::set_device(&dir, target_kind, id))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        "setAudioVolume" => {
+            let dir = storage_dir();
+            let target_kind = audio::AudioKind::parse(kind.as_deref().unwrap_or_default())?;
+            let level = volume.ok_or("请提供目标音量")?;
+            tauri::async_runtime::spawn_blocking(move || audio::set_volume(&dir, target_kind, level))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        "setAudioMute" => {
+            let dir = storage_dir();
+            let target_kind = audio::AudioKind::parse(kind.as_deref().unwrap_or_default())?;
+            let target_muted = muted.ok_or("请提供静音状态")?;
+            tauri::async_runtime::spawn_blocking(move || audio::set_mute(&dir, target_kind, target_muted))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        "clearAudioEvents" => {
+            let dir = storage_dir();
+            tauri::async_runtime::spawn_blocking(move || audio::clear_events(&dir))
+                .await
+                .map_err(|e| e.to_string())?
+        }
         "open" if canvas_source.is_some() => {
             show(&app).await?;
             Ok(Value::Null)
         }
         #[cfg(target_os = "macos")]
-        "desktop" => on_main(&app, |_| macos::desktop()).await,
+        "desktop" => {
+            let value = on_main(&app, |_| macos::desktop()).await?;
+            let dir = storage_dir();
+            let snapshot = value.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || audio::record_dock_snapshot(&dir, &snapshot)).await;
+            Ok(value)
+        }
         #[cfg(target_os = "macos")]
         "setDock" => {
-            tauri::async_runtime::spawn_blocking(move || macos::set_dock(position.as_deref(), auto_hide))
+            let result = tauri::async_runtime::spawn_blocking(move || macos::set_dock(position.as_deref(), auto_hide))
                 .await
-                .map_err(|e| e.to_string())?
+                .map_err(|e| e.to_string())?;
+            if let Ok(value) = on_main(&app, |_| macos::desktop()).await {
+                let dir = storage_dir();
+                let _ = tauri::async_runtime::spawn_blocking(move || audio::record_dock_snapshot(&dir, &value)).await;
+            }
+            result
         }
         #[cfg(target_os = "macos")]
         "moveDock" => {

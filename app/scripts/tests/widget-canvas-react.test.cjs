@@ -310,7 +310,7 @@ test('built-in local overview saves as a desktop card and keeps actions availabl
   assert.equal(targetScreen().parentElement.style.getPropertyValue('--screen-ratio'), String(1512 / 982));
   assert.equal(currentScreen().querySelector('.local-display-status').textContent, '当前 Dock');
   assert.equal(currentScreen().dataset.dockEdge, 'bottom');
-  assert.ok(!overview().querySelector('[role="combobox"]'));
+  assert.ok(!overview().querySelector('.local-overview-card-dock [role="combobox"]'));
   dockTrigger().click();
   await wait(() => dockTrigger().getAttribute('aria-pressed') === 'true' && !dockTrigger().disabled);
   assert.equal(currentScreen().dataset.dockEdge, 'left');

@@ -23,7 +23,7 @@ test('feature pages use shared controls except slider and key/value table',()=>{
     if(!file.endsWith('.tsx')||/^(shared|components)\//.test(file))continue;
     const source=fs.readFileSync(path.join(root,file),'utf8');
     for(const [tag] of source.matchAll(/<(?:input|textarea|select|button|dialog|table)\b[^>]*>/g)){
-      if(file==='canvas/GlassTransparency.tsx'&&tag.startsWith('<input type="range"'))continue;
+      if((file==='canvas/GlassTransparency.tsx'||file==='surfaces/AudioOverview.tsx')&&tag.startsWith('<input type="range"'))continue;
       if(file==='search/Tools.tsx'&&tag==='<table className="search-properties">')continue;
       assert.fail(file+' should use a shared control: '+tag.slice(0,60));
     }

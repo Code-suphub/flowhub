@@ -27,7 +27,7 @@ export function OverviewOptions({ config, change }: { config: Config; change(nex
   return <div className="overview-options">
     <fieldset>
       <legend>显示区域</legend>
-      {([['showDock', '显示器与 Dock'], ['showStatus', '内存压力、交换与更新时间']] as const).map(([key, label]) =>
+      {([['showDock', '显示器与 Dock'], ['showStatus', '内存压力、交换与更新时间'], ['showAudio', '音量与音频设备']] as const).map(([key, label]) =>
         <label className="overview-option" key={key}>{label}
           <Switch label={label} checked={options[key]} onChange={value => change({ ...options, [key]: value })} />
         </label>)}

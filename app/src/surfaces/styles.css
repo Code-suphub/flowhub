@@ -411,3 +411,158 @@ body:has(#local-overview-root){min-height:100dvh}
 }
 .local-overview-card-footer > span:last-child { margin-inline-start: auto; }
 .local-overview-card-footer .local-swap-history { padding-inline: 4px; }
+
+/* 音量与音频设备概览 */
+.local-overview-card-audio {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--fh-border);
+}
+.local-audio-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.local-audio-grid.compact {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.local-audio-channel {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--fh-card-rest);
+  border: 1px solid var(--fh-card-line);
+}
+.local-audio-grid.compact .local-audio-channel {
+  padding: 6px 8px;
+  border-radius: 8px;
+  gap: 4px;
+}
+.local-audio-channel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fh-size-caption);
+}
+.local-audio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--fh-text);
+  min-width: 0;
+}
+.local-audio-tag {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--fh-surface-soft);
+  color: var(--fh-muted);
+  font-size: var(--fh-size-micro);
+  font-weight: 400;
+}
+.local-audio-value {
+  font-size: var(--fh-size-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fh-text);
+}
+.local-audio-device-row { min-width: 0; }
+.local-audio-device-row [data-slot="select-trigger"] {
+  width: 100%;
+  min-height: 28px;
+  height: 28px;
+  font-size: var(--fh-size-caption);
+}
+.local-audio-control-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.local-audio-slider {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.local-audio-slider:disabled { opacity: .45; cursor: default; }
+.local-audio-slider:focus-visible { outline: 2px solid var(--fh-focus-ring); outline-offset: -2px; border-radius: 6px; }
+.local-audio-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--fh-accent) var(--fh-fill, 0%), color-mix(in srgb, var(--fh-text) 18%, transparent) var(--fh-fill, 0%));
+}
+.local-audio-slider::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--fh-silver);
+  box-shadow: 0 1px 3px rgb(20 19 30 / .24), 0 0 0 .5px rgb(20 19 30 / .14);
+}
+.local-audio-hint { font-size: var(--fh-size-micro); }
+.local-audio-error { margin: 0; font-size: var(--fh-size-caption); color: var(--fh-danger); }
+.local-card-tabs { width: 100%; }
+.local-card-tabs .local-dock-segment { flex: 1; justify-content: center; }
+.local-audio-card-footer { display: flex; justify-content: flex-end; }
+.local-audio-event-main { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.local-audio-event-main .local-audio-tag { flex: none; }
+.local-audio-events {
+  display: grid;
+  gap: 4px;
+  font-size: var(--fh-size-caption);
+}
+.local-audio-events-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--fh-muted);
+  font-size: var(--fh-size-micro);
+}
+.local-audio-events-actions { display: inline-flex; align-items: center; gap: 2px; }
+.local-audio-event-list {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.local-audio-event-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: var(--fh-card-rest);
+  font-size: var(--fh-size-micro);
+}
+.local-audio-event-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fh-text);
+}
+.local-audio-event-list time {
+  flex: none;
+  color: var(--fh-muted);
+  font-variant-numeric: tabular-nums;
+}
+.local-audio-empty { margin: 0; font-size: var(--fh-size-micro); }
+@media (max-width: 610px) {
+  .local-audio-grid { grid-template-columns: minmax(0, 1fr); }
+}
