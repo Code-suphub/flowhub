@@ -7,7 +7,8 @@ use objc2_app_kit::{
     NSApplication, NSBezierPath, NSColor, NSImage, NSImageView, NSView, NSVisualEffectView,
     NSWindow,
 };
-use objc2_foundation::{NSRect, NSPoint, NSSize};
+use objc2_foundation::{NSProcessInfo, NSRect, NSPoint, NSSize};
+use std::sync::atomic::{AtomicU8, Ordering};
 #[path = "canvas_glass.rs"]
 mod backdrop;
 #[path = "wallpaper_luminance.rs"]
@@ -113,14 +114,29 @@ pub(crate) fn shared_radius(label: &str) -> Option<f64> {
     }
 }
 
-/// Mirror the web layer's light/dark choice onto AppKit.
-///
-/// macOS 27 refreshes an existing NSVisualEffectView when NSApp.appearance
-/// changes, but macOS 26 keeps painting it in the old (light) material. The
-/// settings page is transparent in glass mode, so a light material under the
-/// dark theme's light text leaves it unreadable. Setting the appearance before
-/// a view exists is honored on both systems, so rebuild the backdrops after
-/// every theme switch instead of relying on AppKit to repaint them.
+/// 0 = never set (follows the system), 1 = light, 2 = dark. Read when a window
+/// backdrop is created so windows opened later match the chosen appearance.
+static THEME_STATE: AtomicU8 = AtomicU8::new(0);
+
+fn theme_file() -> Option<std::path::PathBuf> {
+    dirs::data_dir().map(|dir| dir.join("FlowHub").join("appearance-theme"))
+}
+
+fn named_appearance(dark: bool) -> Option<Retained<NSAppearance>> {
+    unsafe {
+        NSAppearance::appearanceNamed(if dark { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua })
+    }
+}
+
+/// Appearance new backdrops should render with, so late windows match the theme.
+pub(super) fn theme_appearance() -> Option<Retained<NSAppearance>> {
+    match THEME_STATE.load(Ordering::Acquire) {
+        1 => named_appearance(false),
+        2 => named_appearance(true),
+        _ => None,
+    }
+}
+
 fn theme_is_dark(theme: Option<&str>) -> Option<bool> {
     match theme {
         Some("dark") => Some(true),
@@ -129,26 +145,74 @@ fn theme_is_dark(theme: Option<&str>) -> Option<bool> {
     }
 }
 
+/// macOS 26 only picks a window backdrop's light/dark material when the window
+/// is created; changing the appearance later (even recreating the effect view)
+/// keeps painting the old material. Set the saved theme before Tauri creates
+/// its configuration windows so a dark launch is born with dark glass.
+pub(crate) fn apply_startup_theme() {
+    let saved = theme_file()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .map(|text| text.trim().to_string());
+    let Some(dark) = theme_is_dark(saved.as_deref()) else {
+        THEME_STATE.store(0, Ordering::Release);
+        return;
+    };
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let application = NSApplication::sharedApplication(mtm);
+    THEME_STATE.store(if dark { 2 } else { 1 }, Ordering::Release);
+    let appearance = named_appearance(dark);
+    application.setAppearance(appearance.as_deref());
+}
+
+/// macOS 26 AppKit never repaints an existing window's glass for a new
+/// appearance. When the web layer asks for a theme different from the one the
+/// windows were born with, fall back to the theme's own solid surfaces for the
+/// rest of this session; the next launch picks the saved theme up in
+/// `apply_startup_theme` and gets real glass again.
+fn glass_cannot_refresh_in_place() -> bool {
+    NSProcessInfo::processInfo().operatingSystemVersion().majorVersion == 26
+}
+
 pub(crate) fn apply_native_theme(app: &tauri::AppHandle, theme: Option<&str>) {
-    let appearance = theme_is_dark(theme);
+    let Some(theme) = theme.filter(|theme| matches!(*theme, "dark" | "light")) else { return };
+    let dark = theme == "dark";
+    if let Some(path) = theme_file() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(&path, theme);
+    }
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let Some(mtm) = MainThreadMarker::new() else { return };
         let application = NSApplication::sharedApplication(mtm);
-        let named = appearance.and_then(|dark| unsafe {
-            NSAppearance::appearanceNamed(if dark { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua })
-        });
-        application.setAppearance(named.as_deref());
+        let current_dark = application.effectiveAppearance().name().to_string().contains("Dark");
+        let mismatch = current_dark != dark;
+        let named = named_appearance(dark);
+        THEME_STATE.store(if dark { 2 } else { 1 }, Ordering::Release);
+        if mismatch {
+            application.setAppearance(named.as_deref());
+        }
         let (_, transparency) = crate::plugin::canvas::glass_preference(&handle);
         for (label, window) in handle.webview_windows() {
             if shared_radius(&label).is_none() && !label.starts_with("widget-detail-") { continue; }
-            if let Ok(raw) = window.ns_window() {
-                // Borrow the live window only for this main-thread call.
-                let native = unsafe { &*raw.cast::<NSWindow>() };
-                native.setAppearance(named.as_deref());
+            if mismatch {
+                if let Ok(raw) = window.ns_window() {
+                    // Borrow the live window only for this main-thread call.
+                    let native = unsafe { &*raw.cast::<NSWindow>() };
+                    native.setAppearance(named.as_deref());
+                }
+                if let Err(error) = attach_window(&window, transparency) {
+                    eprintln!("[flowhub-tauri] 原生窗口材质刷新失败：{error}");
+                }
             }
-            if let Err(error) = attach_window(&window, transparency) {
-                eprintln!("[flowhub-tauri] 原生窗口材质刷新失败：{error}");
+        }
+        if !mismatch { return; }
+        backdrop::refresh_window_backdrops(named.as_deref());
+        if glass_cannot_refresh_in_place() {
+            for (label, window) in handle.webview_windows() {
+                if shared_radius(&label).is_none() && !label.starts_with("widget-detail-") { continue; }
+                let _ = window.eval("document.documentElement.dataset.nativeGlass='false';");
             }
         }
     });

@@ -1314,6 +1314,10 @@ pub fn run() {
         std::process::exit(if success { 0 } else { 1 });
     }
     crate::diagnostics::focus::initialize();
+    // macOS 26 decides a window's backdrop material when the window is born,
+    // so restore the saved appearance before Tauri creates its config windows.
+    #[cfg(target_os = "macos")]
+    crate::macos::material::apply_startup_theme();
     let builder = tauri::Builder::default()
         .manage(plugin_workspace::Workspace::default())
         .register_uri_scheme_protocol("flowhub-plugin", |context, request| {

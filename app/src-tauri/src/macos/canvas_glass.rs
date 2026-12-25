@@ -216,7 +216,28 @@ pub(super) fn backdrop(
     view.setAlphaValue(material_alpha(transparency));
     view.setState(NSVisualEffectState::Active);
     view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+    // Match the theme the process is running with, so a window opened after a
+    // theme switch doesn't inherit a stale system appearance.
+    if let Some(appearance) = super::theme_appearance() {
+        view.setAppearance(Some(&appearance));
+    }
     view
+}
+
+/// Ask existing behind-window backdrops to rebuild with the given appearance.
+/// macOS 26 ignores a bare appearance swap on an existing NSVisualEffectView,
+/// so toggle state and material to force AppKit to regenerate the layer.
+pub(super) fn refresh_window_backdrops(appearance: Option<&NSAppearance>) {
+    WINDOW_BACKDROPS.with_borrow(|views| {
+        for (_, weak) in views {
+            let Some(view) = weak.load() else { continue };
+            view.setAppearance(appearance);
+            view.setState(NSVisualEffectState::Inactive);
+            view.setMaterial(NSVisualEffectMaterial::HUDWindow);
+            view.setState(NSVisualEffectState::Active);
+            view.setNeedsDisplay(true);
+        }
+    });
 }
 
 // Each host window has its own content view. Match the tile's
