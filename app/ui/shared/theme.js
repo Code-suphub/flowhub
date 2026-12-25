@@ -18,6 +18,10 @@
       nativeWindow.setTheme(next === 'system' ? null : next)
         .then(() => { nativePreference = next; }).catch(() => {});
     }
+    // macOS 26 does not repaint an existing window backdrop when only
+    // NSApp.appearance changes, so let the host rebuild its native glass with
+    // the resolved theme. No-op on other platforms and in browser previews.
+    window.__TAURI__?.core?.invoke?.('set_native_theme', { theme: resolved() }).catch?.(() => {});
     document.querySelectorAll('[data-theme-select]').forEach(select => { select.value = preference; });
     document.querySelectorAll('iframe').forEach(frame => frame.contentWindow?.postMessage(message(), '*'));
     window.dispatchEvent(new Event('flowhub-theme-change'));

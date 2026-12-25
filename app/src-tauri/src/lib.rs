@@ -790,6 +790,15 @@ fn open_settings_window_target(app: tauri::AppHandle, initial_url: Option<String
 }
 
 #[tauri::command]
+fn set_native_theme(app: tauri::AppHandle, theme: Option<String>) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    crate::macos::material::apply_native_theme(&app, theme.as_deref());
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, theme);
+    Ok(())
+}
+
+#[tauri::command]
 fn open_accessibility_settings(app: tauri::AppHandle) -> Result<Value, String> {
     app.opener()
         .open_url(
@@ -1623,7 +1632,8 @@ pub fn run() {
             updater::quit_and_install_update,
             send_test_notification,
             crate::plugin::script_observer::script_alert_api,
-            menu_bar::toggle_menu_bar_items
+            menu_bar::toggle_menu_bar_items,
+            set_native_theme
         ])
         .build(tauri::generate_context!())
         .expect("FlowHub failed to build")

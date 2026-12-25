@@ -2,7 +2,11 @@
 //! NSVisualEffectView samples the desktop and honors Reduce transparency.
 use tauri::{Manager, WebviewWindow};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, rc::Retained};
-use objc2_app_kit::{NSBezierPath, NSColor, NSImage, NSImageView, NSView, NSVisualEffectView};
+use objc2_app_kit::{
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
+    NSApplication, NSBezierPath, NSColor, NSImage, NSImageView, NSView, NSVisualEffectView,
+    NSWindow,
+};
 use objc2_foundation::{NSRect, NSPoint, NSSize};
 #[path = "canvas_glass.rs"]
 mod backdrop;
@@ -109,6 +113,47 @@ pub(crate) fn shared_radius(label: &str) -> Option<f64> {
     }
 }
 
+/// Mirror the web layer's light/dark choice onto AppKit.
+///
+/// macOS 27 refreshes an existing NSVisualEffectView when NSApp.appearance
+/// changes, but macOS 26 keeps painting it in the old (light) material. The
+/// settings page is transparent in glass mode, so a light material under the
+/// dark theme's light text leaves it unreadable. Setting the appearance before
+/// a view exists is honored on both systems, so rebuild the backdrops after
+/// every theme switch instead of relying on AppKit to repaint them.
+fn theme_is_dark(theme: Option<&str>) -> Option<bool> {
+    match theme {
+        Some("dark") => Some(true),
+        Some("light") => Some(false),
+        _ => None,
+    }
+}
+
+pub(crate) fn apply_native_theme(app: &tauri::AppHandle, theme: Option<&str>) {
+    let appearance = theme_is_dark(theme);
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let application = NSApplication::sharedApplication(mtm);
+        let named = appearance.and_then(|dark| unsafe {
+            NSAppearance::appearanceNamed(if dark { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua })
+        });
+        application.setAppearance(named.as_deref());
+        let (_, transparency) = crate::plugin::canvas::glass_preference(&handle);
+        for (label, window) in handle.webview_windows() {
+            if shared_radius(&label).is_none() && !label.starts_with("widget-detail-") { continue; }
+            if let Ok(raw) = window.ns_window() {
+                // Borrow the live window only for this main-thread call.
+                let native = unsafe { &*raw.cast::<NSWindow>() };
+                native.setAppearance(named.as_deref());
+            }
+            if let Err(error) = attach_window(&window, transparency) {
+                eprintln!("[flowhub-tauri] 原生窗口材质刷新失败：{error}");
+            }
+        }
+    });
+}
+
 pub(crate) fn page_ready(window: &WebviewWindow) {
     let result = match window.label() {
         // The full canvas and the compact bar are both measured by the page.
@@ -166,5 +211,13 @@ mod tests {
         for label in ["plugin-canvas", "plugin-panel-copy", "plugin-status", "widget-detail-1"] {
             assert_eq!(shared_radius(label), None);
         }
+    }
+
+    #[test]
+    fn native_theme_maps_resolved_light_and_dark_only() {
+        assert_eq!(theme_is_dark(Some("dark")), Some(true));
+        assert_eq!(theme_is_dark(Some("light")), Some(false));
+        assert_eq!(theme_is_dark(Some("system")), None);
+        assert_eq!(theme_is_dark(None), None);
     }
 }
