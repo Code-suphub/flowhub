@@ -752,7 +752,13 @@ export function Canvas() {
       onDrag={() => { if (invoke) void api('drag').catch(error => setNotice(String(error))); }}
       onMore={() => { if (invoke) void api('compactMenu').catch(error => setNotice(`无法打开状态条菜单：${String(error)}`)); }} />
       {notice && invoke ? <p role="status" className="compact-notice">{notice}</p> : null}</> : <>
-    <header ref={toolbar} aria-label="桌面组件工具栏" className={`canvas-toolbar flex flex-wrap items-center ${inactive ? 'surface-inactive' : ''}`} inert={inactive || viewOnly}>
+    <header ref={toolbar} aria-label="桌面组件工具栏" className={`canvas-toolbar flex flex-wrap items-center ${inactive ? 'surface-inactive' : ''}`} inert={inactive || viewOnly}
+      onMouseDown={event => {
+        if (event.button !== 0 || !invoke) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest('button,input,select,textarea,a,[role="button"],[data-slot="select-trigger"]')) return;
+        void api('drag').catch(error => setNotice(String(error)));
+      }}>
       <Button id="dragSurface" className="brand" variant="ghost" size="icon" aria-label="拖动桌面组件区域" disabled={!invoke} onMouseDown={event => { if (event.button === 0 && invoke) void api('drag').catch(error => setNotice(String(error))); }}><GripVerticalIcon aria-hidden="true" /></Button>
       <Select id="boards" label="切换组件布局" popupClassName="canvas-board-select-popup" value={layout.active}
         valueLabel={<><LayoutGrid aria-hidden="true"/><span className="truncate">{board.title}</span></>}
@@ -858,6 +864,7 @@ export function Canvas() {
         {sources.some(source => source.id === menuCard.plugin && (source.widget?.detail || (source.builtin && invoke))) ? <Button variant="ghost" size="sm" role="menuitem" onClick={() => { setMenu(null); void openCard(menuCard); }}>打开详情</Button> : null}
         <Button variant="ghost" size="sm" role="menuitem" disabled={editingDisabled} onClick={() => add(menuCard)}>编辑组件</Button>
       </> : null}
+      <Button id={menu.kind === 'toolbar' ? 'recenterCanvas' : undefined} variant="ghost" size="sm" role="menuitem" disabled={!invoke || demo} onClick={() => { closeMenu(true); if (invoke) void api('recenter').catch(error => setNotice(String(error))); }}>回到屏幕内</Button>
       <Button id={menu.kind === 'toolbar' ? 'canvasSettings' : undefined} variant="ghost" size="sm" role="menuitem" disabled={menu.kind === 'toolbar' && !invoke} onClick={() => { closeMenu(); if (invoke) void api('settings').catch(error => setNotice(String(error))); }}>桌面组件设置</Button>
       {menuCard ? <Button variant="ghost" size="sm" role="menuitem" disabled={editingDisabled} onClick={() => commit(draft => { const board = draft.boards.find(board => board.id === draft.active)!; board.cards = board.cards.filter(card => card.id !== menuCard.id); })}>移除组件</Button> : null}
       {viewOnly ? <Button variant="ghost" size="sm" role="menuitem" disabled={!invoke || viewOnlyBusy} onClick={() => { setMenu(null); void changeViewOnly(false); }}>{viewOnlyBusy ? '正在退出…' : '退出仅查看状态'}</Button> : null}

@@ -431,6 +431,65 @@ pub(super) fn prepare_drag(app:&tauri::AppHandle,window:&tauri::WebviewWindow)->
     store.user_control();
     store.record(generation,&display,actual).map(|_|())
 }
+/// 将窗口几何夹紧到目标显示器可见区域内，保留当前宽高。
+/// 当窗口超出显示器宽或高时，优先对齐左上角以确保工具栏与拖动区可见。
+fn clamp_to_display(actual: &Geometry, display: &Display, compact: bool) -> Geometry {
+    let (_, _, minw, minh) = bounds(compact);
+    let scale = display.scale;
+    let width = ((actual.width as f64 / actual.scale).max(minw) * scale)
+        .round()
+        .clamp(1., display.width as f64) as u32;
+    let height = ((actual.height as f64 / actual.scale).max(minh) * scale)
+        .round()
+        .clamp(1., display.height as f64) as u32;
+    let max_x = display.x + display.width.saturating_sub(width) as i32;
+    let max_y = display.y + display.height.saturating_sub(height) as i32;
+    let x = actual.x.clamp(display.x, max_x.max(display.x));
+    let y = actual.y.clamp(display.y, max_y.max(display.y));
+    geometry(display, x, y, width, height, None)
+}
+
+/// 将桌面组件窗口拉回当前显示器可见区域内并保存位置。
+pub(super) fn recenter_window(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+) -> Result<(), String> {
+    if window.label() != "plugin-canvas" {
+        return Err("仅可调整桌面组件窗口".into());
+    }
+    let state = app.state::<super::State>();
+    let store = &state.compact;
+    let available = displays(app)?;
+    if store.reconfiguring(&available) {
+        return Err("显示器正在切换，请稍后重试".into());
+    }
+    let compact = store.inner.lock().unwrap().saved.presentation.compact();
+    let (mut next, generation) = store.begin()?;
+    let mut rollback = None;
+    let result = (|| -> Result<(), String> {
+        let (display, actual) = sampled(window, &available)?;
+        rollback = Some((display.clone(), actual.clone()));
+        let target = clamp_to_display(&actual, &display, compact);
+        store.user_control();
+        apply(window, &target, &display, compact)?;
+        let (display, applied) = sampled(window, &available)?;
+        ensure_applied(&target, &applied)?;
+        next.remember(&display, compact, applied);
+        store.finish(generation, Some(next))
+    })();
+    if let Err(error) = result {
+        let rollback_error = rollback
+            .and_then(|(display, actual)| apply(window, &actual, &display, compact).err());
+        let _ = store.finish(generation, None);
+        return Err(if let Some(rollback) = rollback_error {
+            format!("{error}；恢复窗口失败：{rollback}")
+        } else {
+            error
+        });
+    }
+    Ok(())
+}
+
 pub(super) fn fit_full(app:&tauri::AppHandle,window:&tauri::WebviewWindow,width:f64,height:f64)->Result<(),String> {
     if window.label()!="plugin-canvas" {return Err("仅可调整桌面组件窗口".into());}
     let state=app.state::<super::State>();let store=&state.compact;
@@ -1009,5 +1068,64 @@ mod tests {
         assert!(registry.get(id).is_none());assert!(!callback.current(end));assert!(weak.upgrade().is_some(),"in-flight callback owns a safe Arc after unregister");
         let new_id=registry.insert(std::sync::Arc::new(TopologyEpoch::new()));assert_ne!(id,new_id);assert!(registry.get(id).is_none());
         drop(callback);assert!(weak.upgrade().is_none(),"callback state is freed after its final in-flight operation ends");
+    }
+    #[test]
+    fn clamp_to_display_pulls_out_of_bounds_window_into_work_area() {
+        let above = Display {
+            key: "above".into(),
+            x: -202,
+            y: -1080,
+            width: 1920,
+            height: 1080,
+            scale: 1.,
+            built_in: false,
+        };
+        let left_clipped = Geometry {
+            x: -276,
+            y: -837,
+            width: 1142,
+            height: 1015,
+            scale: 1.,
+            nx: 0.,
+            ny: 1.,
+            edge: None,
+        };
+        let fixed = clamp_to_display(&left_clipped, &above, false);
+        assert_eq!(fixed.x, -202);
+        assert_eq!(fixed.y, -1015);
+        assert_eq!(fixed.width, 1142);
+        assert_eq!(fixed.height, 1015);
+
+        // 窗口超出屏幕右侧和底部时同样夹回可见区域
+        let right_clipped = Geometry {
+            x: 1200,
+            y: 100,
+            width: 1142,
+            height: 1015,
+            ..left_clipped.clone()
+        };
+        let fixed_right = clamp_to_display(&right_clipped, &above, false);
+        assert_eq!(fixed_right.x, -202 + 1920 - 1142);
+        assert_eq!(fixed_right.y, -1080 + 1080 - 1015);
+
+        // 窗口比屏幕还宽/高时，优先对齐左上角保证工具栏与拖动手柄可见
+        let small = Display {
+            key: "small".into(),
+            x: 10,
+            y: 20,
+            width: 800,
+            height: 600,
+            scale: 1.,
+            built_in: true,
+        };
+        let oversized = Geometry {
+            x: -100,
+            y: -100,
+            width: 1200,
+            height: 900,
+            ..left_clipped
+        };
+        let fixed_small = clamp_to_display(&oversized, &small, false);
+        assert_eq!((fixed_small.x, fixed_small.y, fixed_small.width, fixed_small.height), (10, 20, 800, 600));
     }
 }

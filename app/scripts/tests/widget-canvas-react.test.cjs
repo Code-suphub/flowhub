@@ -431,6 +431,8 @@ test('More keyboard navigation skips disabled actions, restores focus and stays 
   s.button('新建布局').dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'End' }));
   assert.equal(s.w.document.activeElement, s.button('桌面组件设置'));
   s.button('桌面组件设置').dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowUp' }));
+  assert.equal(s.w.document.activeElement, s.button('回到屏幕内'));
+  s.button('回到屏幕内').dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowUp' }));
   assert.equal(s.w.document.activeElement, s.button('紧凑状态条'));
   s.button('紧凑状态条').dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowUp' }));
   const glassItem = s.w.document.querySelector('[role=menuitem][aria-haspopup=dialog]');
@@ -708,6 +710,8 @@ test('view-only keyboard menus skip disabled edits and allow explicit detail nav
   node.dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'F10', shiftKey: true }));
   await wait(() => s.button('退出仅查看状态'));
   s.button('打开详情').dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown' }));
+  assert.equal(s.w.document.activeElement, s.button('回到屏幕内'));
+  s.button('回到屏幕内').dispatchEvent(new s.w.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown' }));
   assert.equal(s.w.document.activeElement, s.button('桌面组件设置'));
   s.button('打开详情').click(); await wait(() => s.calls.some(call => call.action === 'detail'));
   assert.equal(s.w.document.querySelector('.fh-canvas-app').dataset.viewOnly, 'true');
@@ -1092,6 +1096,31 @@ test('a new return received during startup wins over an older deferred get fallb
   resolveGet({layout:saved,sources:[source],returnTarget:{boardId:'default',cardId:'one',plugin:'test',requestId:'old-return'}});
   await ready(s);await wait(()=>s.w.document.querySelector('[data-id=two]')?.dataset.selected==='true');
   assert.equal(s.w.document.querySelector('[data-id=one]'),null);assert.equal(s.w.document.activeElement,s.w.document.querySelector('[data-id=two]'));
+});
+
+test('toolbar blank space drags the window and menus offer recenter recovery',async t=>{
+  const s=setup(t);
+  await ready(s);
+  const toolbar=s.w.document.querySelector('.canvas-toolbar');
+  const divider=toolbar.querySelector('.toolbar-divider');
+  toolbar.dispatchEvent(new s.w.MouseEvent('mousedown',{bubbles:true,button:0}));
+  await wait(()=>s.calls.filter(c=>c.action==='drag').length===1);
+  divider.dispatchEvent(new s.w.MouseEvent('mousedown',{bubbles:true,button:0}));
+  await wait(()=>s.calls.filter(c=>c.action==='drag').length===2);
+  s.w.document.getElementById('canvas-pinned').dispatchEvent(new s.w.MouseEvent('mousedown',{bubbles:true,button:0}));
+  s.w.document.getElementById('add').dispatchEvent(new s.w.MouseEvent('mousedown',{bubbles:true,button:0}));
+  await new Promise(resolve=>setTimeout(resolve,15));
+  assert.equal(s.calls.filter(c=>c.action==='drag').length,2);
+  await more(s);
+  const toolbarRecenter=s.w.document.getElementById('recenterCanvas');
+  assert.ok(toolbarRecenter);
+  assert.equal(toolbarRecenter.textContent,'回到屏幕内');
+  toolbarRecenter.click();
+  await wait(()=>s.calls.filter(c=>c.action==='recenter').length===1);
+  s.w.document.querySelector('.canvas-card').dispatchEvent(new s.w.MouseEvent('contextmenu',{bubbles:true,clientX:20,clientY:20}));
+  await wait(()=>s.button('回到屏幕内'));
+  s.button('回到屏幕内').click();
+  await wait(()=>s.calls.filter(c=>c.action==='recenter').length===2);
 });
 }
 module.exports = { setup, ready, wait };
