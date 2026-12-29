@@ -16,6 +16,8 @@ const EVENTS_FILE: &str = "audio-events.json";
 const LIMITS_FILE: &str = "audio-volume-limits.json";
 /// 拦截触发容差，避免浮点舍入误差导致重复拉回。
 const LIMIT_EPSILON: f32 = 0.005;
+/// 蓝牙 HFP 通话模式采样率阈值（Hz）：不高于该值视为通话模式。
+pub(crate) const HFP_SAMPLE_RATE_THRESHOLD: f64 = 24_000.0;
 
 /// 事件来源分类：播放输出、麦克风输入或 Dock。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -46,7 +48,7 @@ impl AudioKind {
 }
 
 /// 单个音频设备信息。
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AudioDevice {
     pub id: u32,
@@ -59,6 +61,15 @@ pub(crate) struct AudioDevice {
     /// 该设备单独设置的输出音量上限百分比（1–99）；未设置表示不限。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volume_limit: Option<u8>,
+    /// 该设备在蓝牙 HFP 通话模式（采样率 <= 24kHz）下的独立音量上限百分比（1–99）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hfp_volume_limit: Option<u8>,
+    /// 当前标称采样率（Hz）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_rate: Option<f64>,
+    /// 当前是否处于蓝牙 HFP 通话模式（采样率 <= 24kHz）。
+    #[serde(default)]
+    pub hfp_mode: bool,
 }
 
 /// 单方向（输出或输入）的实时状态。
@@ -99,7 +110,29 @@ pub(crate) struct AudioSnapshot {
     pub events: Vec<AudioEvent>,
     #[serde(default)]
     pub volume_limits: BTreeMap<String, u8>,
+    #[serde(default)]
+    pub hfp_volume_limits: BTreeMap<String, u8>,
     pub error: Option<String>,
+}
+
+/// 根据采样率判断当前是否处于蓝牙 HFP 通话模式。
+pub(crate) fn is_hfp_sample_rate(sample_rate: Option<f64>) -> bool {
+    sample_rate.is_some_and(|sr| sr.is_finite() && sr > 0.0 && sr <= HFP_SAMPLE_RATE_THRESHOLD)
+}
+
+/// 计算当前实际生效的输出音量上限与是否处于通话模式。
+/// 通话模式下若未单独设置 HFP 上限，则回退沿用媒体上限以避免意外放开。
+pub(crate) fn effective_limit(
+    media_limit: Option<u8>,
+    hfp_limit: Option<u8>,
+    sample_rate: Option<f64>,
+) -> (Option<u8>, bool) {
+    let hfp = is_hfp_sample_rate(sample_rate);
+    if hfp {
+        (hfp_limit.or(media_limit), true)
+    } else {
+        (media_limit, false)
+    }
 }
 
 /// 将音量标量安全裁剪到 `[0.0, 1.0]`。
@@ -313,7 +346,8 @@ impl AudioEventLog {
     }
 
     /// 记录一次输出音量上限拦截事件，同一设备在合并窗口内复用最新结果。
-    pub(crate) fn record_limit_hit(&mut self, at: i64, device_name: &str, from: u8, to: u8, limit: u8) {
+    pub(crate) fn record_limit_hit(&mut self, at: i64, device_name: &str, from: u8, to: u8, limit: u8, hfp: bool) {
+        let mode_label = if hfp { "通话上限" } else { "上限" };
         if let Some(last) = self.events.back_mut() {
             if last.kind == AudioKind::Output
                 && last.event_type == "volumeLimitHit"
@@ -323,7 +357,7 @@ impl AudioEventLog {
                 let origin = last.from.as_ref().and_then(Value::as_u64).unwrap_or(from as u64) as u8;
                 last.at = at;
                 last.to = Some(json!(to));
-                last.summary = format!("输出音量 {origin}% → {to}%（{device_name} 上限 {limit}%）");
+                last.summary = format!("输出音量 {origin}% → {to}%（{device_name} {mode_label} {limit}%）");
                 return;
             }
         }
@@ -332,17 +366,18 @@ impl AudioEventLog {
             AudioKind::Output,
             "volumeLimitHit",
             device_name,
-            format!("输出音量 {from}% → {to}%（{device_name} 上限 {limit}%）"),
+            format!("输出音量 {from}% → {to}%（{device_name} {mode_label} {limit}%）"),
             Some(json!(from)),
             Some(json!(to)),
         );
     }
 
     /// 记录设备输出音量上限的修改或取消。
-    pub(crate) fn record_limit_change(&mut self, at: i64, device_name: &str, limit: Option<u8>) {
+    pub(crate) fn record_limit_change(&mut self, at: i64, device_name: &str, limit: Option<u8>, hfp: bool) {
+        let mode_label = if hfp { "通话上限" } else { "输出上限" };
         let summary = match limit {
-            Some(value) => format!("已设输出上限 {value}%：{device_name}"),
-            None => format!("已取消输出上限：{device_name}"),
+            Some(value) => format!("已设{mode_label} {value}%：{device_name}"),
+            None => format!("已取消{mode_label}：{device_name}"),
         };
         self.push_event(
             at,
@@ -557,11 +592,14 @@ impl AudioEventLog {
     }
 }
 
-/// 按设备 UID 保存的输出音量上限映射。
+/// 按设备 UID 保存的输出音量上限映射（兼容媒体默认上限与蓝牙 HFP 通话上限）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct VolumeLimits {
     #[serde(default)]
     limits: BTreeMap<String, u8>,
+    #[serde(default)]
+    hfp_limits: BTreeMap<String, u8>,
 }
 
 impl VolumeLimits {
@@ -572,6 +610,7 @@ impl VolumeLimits {
         match serde_json::from_slice::<Self>(&bytes) {
             Ok(mut parsed) => {
                 parsed.limits.retain(|uid, limit| !uid.trim().is_empty() && (1..=99).contains(limit));
+                parsed.hfp_limits.retain(|uid, limit| !uid.trim().is_empty() && (1..=99).contains(limit));
                 parsed
             }
             Err(err) => {
@@ -586,19 +625,25 @@ impl VolumeLimits {
         crate::storage::write_json_atomic(path, &value)
     }
 
-    fn get(&self, uid: &str) -> Option<u8> {
-        self.limits.get(uid).copied()
+    fn get(&self, uid: &str, hfp: bool) -> Option<u8> {
+        let map = if hfp { &self.hfp_limits } else { &self.limits };
+        map.get(uid).copied()
     }
 
-    fn set(&mut self, uid: &str, limit: Option<u8>) {
+    fn set(&mut self, uid: &str, limit: Option<u8>, hfp: bool) {
+        let map = if hfp { &mut self.hfp_limits } else { &mut self.limits };
         match limit {
             Some(value) => {
-                self.limits.insert(uid.to_string(), value);
+                map.insert(uid.to_string(), value);
             }
             None => {
-                self.limits.remove(uid);
+                map.remove(uid);
             }
         }
+    }
+
+    fn effective(&self, uid: &str, sample_rate: Option<f64>) -> (Option<u8>, bool) {
+        effective_limit(self.get(uid, false), self.get(uid, true), sample_rate)
     }
 }
 
@@ -644,12 +689,18 @@ fn persist_limits_locked(guard: &AudioState) -> Result<(), String> {
     Ok(())
 }
 
-fn attach_limits(channel: &mut AudioChannelState, limits: &BTreeMap<String, u8>) {
+fn attach_limits(
+    channel: &mut AudioChannelState,
+    limits: &BTreeMap<String, u8>,
+    hfp_limits: &BTreeMap<String, u8>,
+) {
     if let Some(dev) = channel.device.as_mut() {
         dev.volume_limit = limits.get(&dev.uid).copied();
+        dev.hfp_volume_limit = hfp_limits.get(&dev.uid).copied();
     }
     for dev in &mut channel.devices {
         dev.volume_limit = limits.get(&dev.uid).copied();
+        dev.hfp_volume_limit = hfp_limits.get(&dev.uid).copied();
     }
 }
 
@@ -686,21 +737,26 @@ pub(crate) fn snapshot(data_dir: &Path) -> Result<Value, String> {
     ensure_store(data_dir);
     let (mut output, input, err) = platform::read_channels();
     let at = now_ms();
-    let (events, volume_limits) = {
+    let (events, volume_limits, hfp_volume_limits) = {
         let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
         let changed = guard.log.reconcile(at, &output, &input);
         if changed {
             persist_locked(&guard);
         }
-        (guard.log.recent(), guard.limits.limits.clone())
+        (
+            guard.log.recent(),
+            guard.limits.limits.clone(),
+            guard.limits.hfp_limits.clone(),
+        )
     };
-    attach_limits(&mut output, &volume_limits);
+    attach_limits(&mut output, &volume_limits, &hfp_volume_limits);
     serde_json::to_value(AudioSnapshot {
         at,
         output,
         input,
         events,
         volume_limits,
+        hfp_volume_limits,
         error: err,
     })
     .map_err(|e| format!("序列化音频快照失败: {e}"))
@@ -716,14 +772,13 @@ pub(crate) fn set_device(data_dir: &Path, kind: AudioKind, device_id: u32) -> Re
     snapshot(data_dir)
 }
 
-/// 设置当前默认输出或输入设备音量（输出方向受该设备上限约束），并返回更新后的快照。
+/// 设置当前默认输出或输入设备音量（输出方向受该设备当前模式上限约束），并返回更新后的快照。
 pub(crate) fn set_volume(data_dir: &Path, kind: AudioKind, volume: f32) -> Result<Value, String> {
     ensure_store(data_dir);
     let limit = if kind == AudioKind::Output {
-        let current_uid = platform::default_output_uid_and_volume().map(|(uid, _, _)| uid);
-        current_uid.and_then(|uid| {
+        platform::default_output_state().and_then(|(uid, _, _, sample_rate)| {
             let guard = state().lock().unwrap_or_else(|e| e.into_inner());
-            guard.limits.get(&uid)
+            guard.limits.effective(&uid, sample_rate).0
         })
     } else {
         None
@@ -733,31 +788,45 @@ pub(crate) fn set_volume(data_dir: &Path, kind: AudioKind, volume: f32) -> Resul
     snapshot(data_dir)
 }
 
-/// 按设备 UID 设置或取消输出音量上限（1–99 有效；100 或 None 表示取消），并立即执行一次拦截。
-pub(crate) fn set_volume_limit(data_dir: &Path, device_uid: &str, limit: Option<u8>) -> Result<Value, String> {
+/// 解析上限模式参数（`"media"` 或缺省为媒体上限，`"hfp"` 为蓝牙通话上限）。
+pub(crate) fn parse_limit_mode(mode: Option<&str>) -> Result<bool, String> {
+    match mode.unwrap_or("media") {
+        "media" => Ok(false),
+        "hfp" => Ok(true),
+        _ => Err("音量上限模式无效".into()),
+    }
+}
+
+/// 按设备 UID 设置或取消输出音量上限（支持媒体默认上限与蓝牙 HFP 通话上限），并立即执行一次拦截。
+pub(crate) fn set_volume_limit(
+    data_dir: &Path,
+    device_uid: &str,
+    limit: Option<u8>,
+    hfp: bool,
+) -> Result<Value, String> {
     ensure_store(data_dir);
     let uid = device_uid.trim();
     if uid.is_empty() || uid.len() > 256 {
         return Err("音频设备标识无效".into());
     }
     let normalized = normalize_volume_limit(limit)?;
-    let current = platform::default_output_uid_and_volume();
+    let current = platform::default_output_state();
     let device_name = current
         .as_ref()
-        .filter(|(active_uid, _, _)| active_uid == uid)
-        .map(|(_, name, _)| name.clone())
+        .filter(|(active_uid, _, _, _)| active_uid == uid)
+        .map(|(_, name, _, _)| name.clone())
         .or_else(|| platform::output_device_name_by_uid(uid))
         .unwrap_or_else(|| uid.to_string());
     {
         let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
-        let previous = guard.limits.get(uid);
+        let previous = guard.limits.get(uid, hfp);
         if previous != normalized {
-            guard.limits.set(uid, normalized);
+            guard.limits.set(uid, normalized, hfp);
             if let Err(err) = persist_limits_locked(&guard) {
-                guard.limits.set(uid, previous);
+                guard.limits.set(uid, previous, hfp);
                 return Err(err);
             }
-            guard.log.record_limit_change(now_ms(), &device_name, normalized);
+            guard.log.record_limit_change(now_ms(), &device_name, normalized, hfp);
             persist_locked(&guard);
         }
     }
@@ -766,14 +835,14 @@ pub(crate) fn set_volume_limit(data_dir: &Path, device_uid: &str, limit: Option<
     snapshot(data_dir)
 }
 
-/// 检查当前默认输出设备是否超出已配置上限，若超出则立即拉回并记录拦截事件。
+/// 检查当前默认输出设备是否超出当前模式（媒体 / HFP 通话）的已配置上限，若超出则立即拉回并记录拦截事件。
 fn enforce_output_limit() {
-    let Some((uid, name, Some(volume))) = platform::default_output_uid_and_volume() else {
+    let Some((uid, name, Some(volume), sample_rate)) = platform::default_output_state() else {
         return;
     };
-    let limit = {
+    let (limit, hfp) = {
         let guard = state().lock().unwrap_or_else(|e| e.into_inner());
-        guard.limits.get(&uid)
+        guard.limits.effective(&uid, sample_rate)
     };
     let Some(limit_percent) = limit else {
         return;
@@ -788,7 +857,9 @@ fn enforce_output_limit() {
     }
     let from = volume_percent(volume);
     let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
-    guard.log.record_limit_hit(now_ms(), &name, from, limit_percent, limit_percent);
+    guard
+        .log
+        .record_limit_hit(now_ms(), &name, from, limit_percent, limit_percent, hfp);
     persist_locked(&guard);
 }
 
@@ -855,6 +926,7 @@ mod platform {
     const K_PROP_NAME: AudioObjectPropertySelector = fourcc(b"lnam");
     const K_PROP_UID: AudioObjectPropertySelector = fourcc(b"uid ");
     const K_PROP_TRANSPORT: AudioObjectPropertySelector = fourcc(b"tran");
+    const K_PROP_NOMINAL_SAMPLE_RATE: AudioObjectPropertySelector = fourcc(b"nsrt");
     const K_PROP_VIRTUAL_MAIN_VOLUME: AudioObjectPropertySelector = fourcc(b"vmvc");
     const K_PROP_VOLUME_SCALAR: AudioObjectPropertySelector = fourcc(b"volm");
     const K_PROP_MUTE: AudioObjectPropertySelector = fourcc(b"mute");
@@ -930,12 +1002,13 @@ mod platform {
         0
     }
 
-    fn device_volume_addresses() -> [AudioObjectPropertyAddress; 4] {
+    fn device_volume_addresses() -> [AudioObjectPropertyAddress; 5] {
         [
             addr(K_PROP_VIRTUAL_MAIN_VOLUME, K_SCOPE_OUTPUT, K_ELEMENT_MAIN),
             addr(K_PROP_VOLUME_SCALAR, K_SCOPE_OUTPUT, K_ELEMENT_MAIN),
             addr(K_PROP_VOLUME_SCALAR, K_SCOPE_OUTPUT, 1),
             addr(K_PROP_VOLUME_SCALAR, K_SCOPE_OUTPUT, 2),
+            addr(K_PROP_NOMINAL_SAMPLE_RATE, K_SCOPE_GLOBAL, K_ELEMENT_MAIN),
         ]
     }
 
@@ -1028,14 +1101,35 @@ mod platform {
         }
     }
 
-    pub(super) fn default_output_uid_and_volume() -> Option<(String, String, Option<f32>)> {
+    fn read_sample_rate(id: AudioObjectID) -> Option<f64> {
+        let address = addr(K_PROP_NOMINAL_SAMPLE_RATE, K_SCOPE_GLOBAL, K_ELEMENT_MAIN);
+        if !has_property(id, &address) {
+            return None;
+        }
+        let mut value: f64 = 0.0;
+        let mut size = size_of::<f64>() as u32;
+        let status = unsafe {
+            AudioObjectGetPropertyData(
+                id,
+                &address,
+                0,
+                null(),
+                &mut size,
+                (&mut value as *mut f64).cast(),
+            )
+        };
+        (status == 0 && value.is_finite() && value > 0.0).then_some(value)
+    }
+
+    pub(super) fn default_output_state() -> Option<(String, String, Option<f32>, Option<f64>)> {
         let id = default_device_id(AudioKind::Output)?;
         let uid = get_string(id, &addr(K_PROP_UID, K_SCOPE_GLOBAL, K_ELEMENT_MAIN))
             .unwrap_or_else(|| format!("id:{id}"));
         let name = get_string(id, &addr(K_PROP_NAME, K_SCOPE_GLOBAL, K_ELEMENT_MAIN))
             .unwrap_or_else(|| format!("音频设备 {id}"));
         let (vol, _) = read_volume(id, AudioKind::Output);
-        Some((uid, name, vol))
+        let sample_rate = read_sample_rate(id);
+        Some((uid, name, vol, sample_rate))
     }
 
     pub(super) fn output_device_name_by_uid(target_uid: &str) -> Option<String> {
@@ -1241,6 +1335,8 @@ mod platform {
                 .to_string();
             let (vol, vol_settable) = read_volume(id, kind);
             let (muted, mute_settable) = read_mute(id, kind);
+            let sample_rate = if kind == AudioKind::Output { read_sample_rate(id) } else { None };
+            let hfp_mode = kind == AudioKind::Output && super::is_hfp_sample_rate(sample_rate);
             let is_default = Some(id) == default_id;
             let dev = AudioDevice {
                 id,
@@ -1251,6 +1347,9 @@ mod platform {
                 volume_supported: vol.is_some() && vol_settable,
                 mute_supported: muted.is_some() && mute_settable,
                 volume_limit: None,
+                hfp_volume_limit: None,
+                sample_rate,
+                hfp_mode,
             };
             if is_default {
                 current_device = Some(dev.clone());
@@ -1393,7 +1492,7 @@ mod platform {
         Err("当前系统暂不支持静音控制".into())
     }
 
-    pub(super) fn default_output_uid_and_volume() -> Option<(String, String, Option<f32>)> {
+    pub(super) fn default_output_state() -> Option<(String, String, Option<f32>, Option<f64>)> {
         None
     }
 
@@ -1420,6 +1519,9 @@ mod tests {
             volume_supported: true,
             mute_supported: true,
             volume_limit: None,
+            hfp_volume_limit: None,
+            sample_rate: None,
+            hfp_mode: false,
         }
     }
 
@@ -1541,22 +1643,39 @@ mod tests {
         ));
         let file = dir.join(LIMITS_FILE);
         let mut limits = VolumeLimits::default();
-        limits.set("bt-m169", Some(35));
+        limits.set("bt-m169", Some(15), false);
+        limits.set("bt-m169", Some(30), true);
         limits.save_to(&file).unwrap();
-        assert_eq!(VolumeLimits::load_from(&file).get("bt-m169"), Some(35));
-        limits.set("bt-m169", None);
+        let reloaded = VolumeLimits::load_from(&file);
+        assert_eq!(reloaded.get("bt-m169", false), Some(15));
+        assert_eq!(reloaded.get("bt-m169", true), Some(30));
+        assert_eq!(reloaded.effective("bt-m169", Some(48_000.0)), (Some(15), false));
+        assert_eq!(reloaded.effective("bt-m169", Some(16_000.0)), (Some(30), true));
+        // 未单独设置通话上限时，通话模式仍回退沿用媒体上限以避免放开爆音。
+        limits.set("bt-m169", None, true);
+        assert_eq!(limits.effective("bt-m169", Some(16_000.0)), (Some(15), true));
+        limits.set("bt-m169", None, false);
         limits.save_to(&file).unwrap();
-        assert_eq!(VolumeLimits::load_from(&file).get("bt-m169"), None);
+        assert_eq!(VolumeLimits::load_from(&file).get("bt-m169", false), None);
+        // 兼容仅包含 limits 字段的旧格式文件。
+        std::fs::write(&file, r#"{"limits":{"bt-old":20}}"#).unwrap();
+        assert_eq!(VolumeLimits::load_from(&file).get("bt-old", false), Some(20));
         std::fs::write(&file, "{broken").unwrap();
-        assert_eq!(VolumeLimits::load_from(&file).get("bt-m169"), None);
+        assert_eq!(VolumeLimits::load_from(&file).get("bt-m169", false), None);
         std::fs::remove_dir_all(dir).unwrap();
 
         let mut log = AudioEventLog::default();
-        log.record_limit_hit(1000, "M169", 50, 35, 35);
-        log.record_limit_hit(1200, "M169", 62, 35, 35);
+        log.record_limit_hit(1000, "M169", 50, 15, 15, false);
+        log.record_limit_hit(1200, "M169", 62, 15, 15, false);
         assert_eq!(log.recent().len(), 1);
-        assert_eq!(log.recent()[0].summary, "输出音量 50% → 35%（M169 上限 35%）");
-        log.record_limit_change(2000, "M169", None);
-        assert_eq!(log.recent()[0].summary, "已取消输出上限：M169");
+        assert_eq!(log.recent()[0].summary, "输出音量 50% → 15%（M169 上限 15%）");
+        log.record_limit_hit(3000, "M169", 45, 30, 30, true);
+        assert_eq!(log.recent()[0].summary, "输出音量 45% → 30%（M169 通话上限 30%）");
+        log.record_limit_change(4000, "M169", None, true);
+        assert_eq!(log.recent()[0].summary, "已取消通话上限：M169");
+        assert_eq!(parse_limit_mode(None).unwrap(), false);
+        assert_eq!(parse_limit_mode(Some("media")).unwrap(), false);
+        assert_eq!(parse_limit_mode(Some("hfp")).unwrap(), true);
+        assert!(parse_limit_mode(Some("bad")).is_err());
     }
 }

@@ -71,6 +71,7 @@ pub(crate) async fn local_overview_api(
     device_uid: Option<String>,
     volume: Option<f32>,
     volume_limit: Option<u8>,
+    mode: Option<String>,
     muted: Option<bool>,
     board_id: Option<String>,
     card_id: Option<String>,
@@ -116,7 +117,8 @@ pub(crate) async fn local_overview_api(
         "setAudioVolumeLimit" => {
             let dir = storage_dir();
             let uid = device_uid.ok_or("请提供音频设备标识")?;
-            tauri::async_runtime::spawn_blocking(move || audio::set_volume_limit(&dir, &uid, volume_limit))
+            let hfp = audio::parse_limit_mode(mode.as_deref())?;
+            tauri::async_runtime::spawn_blocking(move || audio::set_volume_limit(&dir, &uid, volume_limit, hfp))
                 .await
                 .map_err(|e| e.to_string())?
         }
