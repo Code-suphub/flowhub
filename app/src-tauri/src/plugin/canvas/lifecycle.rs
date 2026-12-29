@@ -28,7 +28,7 @@ impl Store {
         inner.last_observation=None;inner.snapshot=Snapshot{active:true,revision:inner.snapshot.revision+1};epoch
     }
     fn epoch(&self)->Option<u64> {self.0.lock().unwrap().current}
-    fn snapshot(&self)->Snapshot {self.0.lock().unwrap().snapshot}
+    pub(super) fn snapshot(&self)->Snapshot {self.0.lock().unwrap().snapshot}
     fn changed_observation(&self,epoch:u64,observation:Observation)->Option<bool> {
         let mut inner=self.0.lock().unwrap();
         if inner.current!=Some(epoch)||inner.last_observation==Some(observation){return None;}
@@ -92,7 +92,7 @@ pub(super) fn sample_epoch(app:&tauri::AppHandle,window:&tauri::WebviewWindow,ep
             if shown_changed {publish_visibility(app,observation.shown());}
         }
     }
-    if let Some(snapshot)=state.lifecycle.observe(epoch,observation.map(Observation::active)) {publish(app,snapshot);}
+    if let Some(snapshot)=state.lifecycle.observe(epoch,observation.map(Observation::active)) {publish(app,snapshot);super::passthrough::wake(app);}
     state.lifecycle.snapshot()
 }
 pub(super) fn sample(app:&tauri::AppHandle,window:&tauri::WebviewWindow)->Snapshot {

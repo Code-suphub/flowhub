@@ -13,6 +13,7 @@ import { OverviewOptions } from './OverviewOptions';
 import { overviewOptions } from '../surfaces/overview-options';
 import { WidgetSurface } from './WidgetSurface';
 import { useCanvasGlass } from './useCanvasGlass';
+import { useCanvasPassThrough } from './useCanvasPassThrough';
 import { defaultGlassAppearance, defaultTransparency, resolveWidgetAppearanceFallback, validGlassAppearance, validTransparency, type ResolvedWidgetAppearance, type WidgetGlassAppearance } from './glass';
 import { GlassTransparency } from './GlassTransparency';
 import { GlassAppearance } from './GlassAppearance';
@@ -204,6 +205,8 @@ export function Canvas() {
   const activity = useCanvasActivity(invoke, () => { cancelGesture(); setMenu(null); }, message => { setRefreshError(message); setNotice(message); });
   const board = layout.boards.find(board => board.id === layout.active)!;
   const glass = useCanvasGlass(invoke, loaded && layout.glass === true, presentation.collapsed);
+  const passThroughBlocked = !loaded || Boolean(menu || editor || boardAction || compactSettings);
+  const { setGestureActive } = useCanvasPassThrough(invoke, passThroughBlocked, presentation.collapsed);
   const transparency = validTransparency(layout.glassTransparency) ? layout.glassTransparency : defaultTransparency;
   const glassAppearance: WidgetGlassAppearance = validGlassAppearance(layout.glassAppearance) ? layout.glassAppearance : defaultGlassAppearance;
   const effectiveAppearance: ResolvedWidgetAppearance = glass
@@ -248,6 +251,7 @@ export function Canvas() {
     const g = gesture.current;
     if (!g) return;
     gesture.current = null;
+    setGestureActive(false);
     Object.assign(g.node.style, { left: `${g.left}px`, top: `${g.top}px`, width: `${g.width}px`, height: `${g.height}px` });
     g.node.classList.remove('moving');
     canvas.current?.querySelectorAll('.swap-target').forEach(node => node.classList.remove('swap-target'));
@@ -701,6 +705,7 @@ export function Canvas() {
     if (!resize && event.currentTarget.dataset.builtin && !target.closest('.widget-hit')) return;
     const node = event.currentTarget;
     gesture.current = { id: card.id, pointer: event.pointerId, node, resize, origin: { x: event.clientX, y: event.clientY }, left: card.x || 0, top: card.y || 0, width: card.width!, height: card.height!, moved: false, target: null, grown: 0 };
+    setGestureActive(true);
     node.setPointerCapture(event.pointerId); event.preventDefault();
   }
   function move(event: ReactPointerEvent<HTMLElement>) {
@@ -728,6 +733,7 @@ export function Canvas() {
   function finish(event: ReactPointerEvent<HTMLElement>, cancel = false) {
     const g = gesture.current; if (!g || g.pointer !== event.pointerId) return;
     gesture.current = null;
+    setGestureActive(false);
     const resized = { width: parseInt(g.node.style.width), height: parseInt(g.node.style.height) };
     // Restore transient styles before React's committed geometry takes ownership.
     Object.assign(g.node.style, { left: `${g.left}px`, top: `${g.top}px`, width: `${g.width}px`, height: `${g.height}px` });

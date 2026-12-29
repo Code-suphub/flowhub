@@ -496,7 +496,7 @@ test('More closes on trigger toggle, outside input, iframe focus, layout switch 
   await more(s); s.w.document.getElementById('boards').click();
   await wait(() => s.w.document.querySelector('[role=option]'));
   s.w.document.querySelector('[role=option]').click();
-  await wait(() => !s.w.document.getElementById('canvasMenu'));
+  await wait(() => !s.w.document.getElementById('canvasMenu') && s.w.document.activeElement?.id === 'boards');
   await more(s); s.setCursor({ x: -1, y: -1 });
   await wait(() => !s.w.document.getElementById('canvasMenu'));
 });
@@ -1157,6 +1157,33 @@ test('clicking inputs or labels inside local overview card does not open detail 
   slider.click();
   await wait(()=>true);
   assert.equal(opened.length,0);
+});
+test('interactiveRegions reports toolbar and card rects and blocks pass-through during menu or drag',async t=>{
+  const s=setup(t);
+  await ready(s);
+  const toolbar=s.w.document.querySelector('.canvas-toolbar');
+  const cardEl=s.w.document.querySelector('.canvas-card');
+  toolbar.getBoundingClientRect=()=>({x:16,y:16,width:380,height:44,left:16,top:16,right:396,bottom:60});
+  cardEl.getBoundingClientRect=()=>({x:16,y:72,width:220,height:160,left:16,top:72,right:236,bottom:232});
+  s.w.dispatchEvent(new s.w.Event('resize'));
+  const last=()=>s.calls.filter(c=>c.action==='interactiveRegions').at(-1)?.payload;
+  await wait(()=>last()?.blocked===false&&last()?.rects?.length===2);
+  assert.deepEqual(last(),{
+    blocked:false,
+    rects:[
+      {x:16,y:16,width:380,height:44},
+      {x:16,y:72,width:220,height:160},
+    ],
+  });
+  await more(s);
+  await wait(()=>last()?.blocked===true);
+  assert.deepEqual(last(),{blocked:true,rects:[]});
+  s.w.document.dispatchEvent(new s.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  await wait(()=>last()?.blocked===false&&last()?.rects?.length===2);
+  cardEl.dispatchEvent(new s.w.PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:1,clientX:40,clientY:100}));
+  await wait(()=>last()?.blocked===true);
+  cardEl.dispatchEvent(new s.w.PointerEvent('pointerup',{bubbles:true,button:0,pointerId:1,clientX:40,clientY:100}));
+  await wait(()=>last()?.blocked===false&&last()?.rects?.length===2);
 });
 }
 module.exports = { setup, ready, wait };

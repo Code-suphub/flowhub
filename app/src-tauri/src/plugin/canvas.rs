@@ -25,6 +25,8 @@ mod compact;
 pub(crate) use compact::screen_smoke;
 #[path = "canvas/lifecycle.rs"]
 mod lifecycle;
+#[path = "canvas/passthrough.rs"]
+mod passthrough;
 #[path = "canvas/startup.rs"]
 mod startup;
 
@@ -135,9 +137,9 @@ impl Layout {
         } Ok(())
     }
 }
-pub struct State { path:PathBuf, layout:Mutex<Layout>, details:Mutex<detail::Registry>, return_target:Mutex<Option<detail::ReturnTarget>>, compact:compact::Store, lifecycle:lifecycle::Store, startup:startup::Recovery }
+pub struct State { path:PathBuf, layout:Mutex<Layout>, details:Mutex<detail::Registry>, return_target:Mutex<Option<detail::ReturnTarget>>, compact:compact::Store, lifecycle:lifecycle::Store, passthrough:passthrough::Store, startup:startup::Recovery }
 impl State {
-    pub fn new(root:&std::path::Path)->Result<Self,String>{let path=root.join("plugin-canvas.json");let layout=match std::fs::read(&path){Ok(b)=>serde_json::from_slice::<Layout>(&b).map_err(|e|e.to_string())?,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Layout::default(),Err(e)=>return Err(e.to_string())};layout.validate()?;Ok(Self{path,layout:Mutex::new(layout),details:Mutex::new(detail::Registry::default()),return_target:Mutex::new(None),compact:compact::Store::new(root)?,lifecycle:lifecycle::Store::default(),startup:startup::Recovery::default()})}
+    pub fn new(root:&std::path::Path)->Result<Self,String>{let path=root.join("plugin-canvas.json");let layout=match std::fs::read(&path){Ok(b)=>serde_json::from_slice::<Layout>(&b).map_err(|e|e.to_string())?,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Layout::default(),Err(e)=>return Err(e.to_string())};layout.validate()?;Ok(Self{path,layout:Mutex::new(layout),details:Mutex::new(detail::Registry::default()),return_target:Mutex::new(None),compact:compact::Store::new(root)?,lifecycle:lifecycle::Store::default(),passthrough:passthrough::Store::default(),startup:startup::Recovery::default()})}
     fn try_update(&self, change:impl FnOnce(&mut Layout)->Result<(),String>)->Result<(),String>{let mut layout=self.layout.lock().unwrap();let mut next=layout.clone();change(&mut next)?;next.validate()?;crate::storage::write_json_atomic(&self.path,&json!(next))?;*layout=next;Ok(())}
     fn update(&self, change:impl FnOnce(&mut Layout))->Result<(),String>{self.try_update(|layout|{change(layout);Ok(())})}
     #[cfg(test)]
@@ -289,7 +291,7 @@ fn apply_canvas_space_behavior(window:&tauri::WebviewWindow)->Result<(),String>{
 fn present(window:&tauri::WebviewWindow,focus:bool)->Result<(),String>{
     #[cfg(target_os="macos")]
     apply_canvas_space_behavior(window)?;
-    if focus {window.show().map_err(|e|e.to_string())?;return window.set_focus().map_err(|e|e.to_string());}
+    if focus {passthrough::reset(window.app_handle(),window);window.show().map_err(|e|e.to_string())?;return window.set_focus().map_err(|e|e.to_string());}
     #[cfg(target_os="macos")]
     {
         // Tao's show() makes the window key. Startup recovery must not take
@@ -329,6 +331,7 @@ fn open_on_main(app:&tauri::AppHandle,plugin:&str,source:Option<detail::ReturnTa
     if let Err(error)=compact::restore_window(app,&w,Some(layout)) {compact::window_destroyed(app);let _=w.destroy();return Err(error);}
     compact::install_menu(&w);
     let lifecycle_epoch=match lifecycle::install(app,&w) {Ok(epoch)=>epoch,Err(error)=>{compact::window_destroyed(app);let _=w.destroy();return Err(error);}};
+    passthrough::install(app,lifecycle_epoch);
     let handle=app.clone();let sampled_window=w.clone();w.on_window_event(move|event|{
         let state=handle.state::<State>();
         match event {
@@ -341,12 +344,12 @@ fn open_on_main(app:&tauri::AppHandle,plugin:&str,source:Option<detail::ReturnTa
                 if *focused {state.compact.user_control();}
                 lifecycle::sample_epoch(&handle,&sampled_window,lifecycle_epoch);}
             tauri::WindowEvent::CloseRequested{..}=>{state.startup.cancel();crate::diagnostics::record_event(&handle,"canvas_close_requested",json!({}));let _=state.update(|layout|layout.desktop=false);}
-            tauri::WindowEvent::Destroyed=>{crate::diagnostics::record_event(&handle,"canvas_window_destroyed",json!({}));if lifecycle::destroy(&handle,lifecycle_epoch){compact::window_destroyed(&handle);}}
+            tauri::WindowEvent::Destroyed=>{crate::diagnostics::record_event(&handle,"canvas_window_destroyed",json!({}));passthrough::destroy(&handle,lifecycle_epoch);if lifecycle::destroy(&handle,lifecycle_epoch){compact::window_destroyed(&handle);}}
             _=>{}
         }
     });
-    if let Err(error)=compact::watch_displays(app) {lifecycle::destroy(app,lifecycle_epoch);compact::window_destroyed(app);let _=w.destroy();return Err(error);}
-    if let Err(error)=present(&w,focus){lifecycle::destroy(app,lifecycle_epoch);compact::window_destroyed(app);let _=w.destroy();return Err(error);}
+    if let Err(error)=compact::watch_displays(app) {passthrough::destroy(app,lifecycle_epoch);lifecycle::destroy(app,lifecycle_epoch);compact::window_destroyed(app);let _=w.destroy();return Err(error);}
+    if let Err(error)=present(&w,focus){passthrough::destroy(app,lifecycle_epoch);lifecycle::destroy(app,lifecycle_epoch);compact::window_destroyed(app);let _=w.destroy();return Err(error);}
     lifecycle::sample_epoch(app,&w,lifecycle_epoch);
     Ok(())
 }
@@ -442,6 +445,12 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         return compact::on_main(&app,move|app|set_visible_on_main(app,enabled));
     }
     if action=="lifecycle" {return Ok(json!({"lifecycle":lifecycle::read(&app,&window)?}));}
+    if action=="interactiveRegions" {
+        if window.label()!="plugin-canvas" {return Err("仅桌面组件可更新交互区域".into());}
+        let next:passthrough::InteractiveState=serde_json::from_value(payload).map_err(|e|e.to_string())?;
+        passthrough::update(&app,&window,next)?;
+        return Ok(Value::Null);
+    }
     #[cfg(target_os="macos")]
     if action=="glassRegions" {
         if window.label()!="plugin-canvas" {return Err("仅桌面组件可更新材质区域".into());}
