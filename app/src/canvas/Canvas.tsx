@@ -162,6 +162,8 @@ function EditorDialog({ locked, glass, transparency, overviewVisible, editor, so
   </Dialog>;
 }
 
+const CARD_CONTROL_SELECTOR = 'button, input, select, textarea, label, a, [role="switch"], [role="slider"], [role="combobox"], [role="listbox"], [role="option"], [role="tab"], [contenteditable="true"]';
+
 export function Canvas() {
   const invoke = nativeHost()?.core?.invoke, previewParam = new URLSearchParams(location.search).get('preview');
   const demo = !invoke && previewParam === 'demo';
@@ -695,7 +697,7 @@ export function Canvas() {
   function start(event: ReactPointerEvent<HTMLElement>, card: Card) {
     if (modePending.current || layoutRef.current.viewOnly || layoutRef.current.layoutLocked || event.button !== 0) return;
     const target = event.target as Element, resize = !!target.closest('[data-resize]');
-    if (!resize && target.closest('button,input,select')) return;
+    if (!resize && target.closest(CARD_CONTROL_SELECTOR)) return;
     if (!resize && event.currentTarget.dataset.builtin && !target.closest('.widget-hit')) return;
     const node = event.currentTarget;
     gesture.current = { id: card.id, pointer: event.pointerId, node, resize, origin: { x: event.clientX, y: event.clientY }, left: card.x || 0, top: card.y || 0, width: card.width!, height: card.height!, moved: false, target: null, grown: 0 };
@@ -800,7 +802,7 @@ export function Canvas() {
           data-foldable={foldable || undefined} data-folded={collapsed ? ((card.height || 0) <= 180 || (card.width || 0) <= 221 ? 'small' : 'regular') : undefined}
           style={{ left: card.x, top: card.y, width: card.width, height: card.height }}
           onPointerDown={event => start(event, card)} onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)}
-          onClick={event => { if (viewOnly || Date.now() < suppressClick.current || (event.target as Element).closest('button')) return; openCard(card); }}
+          onClick={event => { if (viewOnly || Date.now() < suppressClick.current || (event.target as Element).closest(CARD_CONTROL_SELECTOR)) return; openCard(card); }}
           onContextMenu={event => { event.preventDefault(); context(card, event.clientX, event.clientY); }}
           onKeyDown={event => {
             if (event.target !== event.currentTarget) return;

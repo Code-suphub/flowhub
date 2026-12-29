@@ -1138,6 +1138,26 @@ test('local overview stacks overview and audio when tall or without dock, and ke
   assert.ok(compact.w.document.querySelector('.local-overview-card-dock'));
   assert.equal(compact.w.document.querySelector('.local-overview-card-audio'),null);
 });
+test('clicking inputs or labels inside local overview card does not open detail window',async t=>{
+  const layout={active:'default',pinned:false,boards:[{id:'default',title:'默认布局',cards:[{id:'ov',plugin:'builtin:local-overview',title:'本机概览',view:'widget',size:'medium',width:320,height:644,x:0,y:0}]}]};
+  const builtinSource={id:'builtin:local-overview',title:'本机概览',builtin:'local-overview'};
+  const audio={at:Date.now(),output:{device:{id:1,uid:'m169',name:'M169',transport:'bluetooth',isDefault:true,volumeSupported:true,muteSupported:true,volumeLimit:15,hfpVolumeLimit:30},volume:0.06,muted:false,devices:[],error:null},input:{device:null,volume:null,muted:null,devices:[],error:null},events:[],error:null};
+  const opened=[];
+  const ctx=setup(t,{layout,sources:[builtinSource],invoke:(cmd,args)=>{
+    if(cmd!=='local_overview_api')return;
+    if(args.action==='open'){opened.push(args);return null;}
+    if(args.action==='audio')return audio;
+  }});
+  await wait(()=>ctx.w.document.querySelector('.local-audio-limit-input'));
+  const input=ctx.w.document.querySelector('.local-audio-limit-input');
+  const label=ctx.w.document.querySelector('label[for="'+input.id+'"]');
+  const slider=ctx.w.document.querySelector('.local-audio-slider');
+  input.click();
+  label.click();
+  slider.click();
+  await wait(()=>true);
+  assert.equal(opened.length,0);
+});
 }
 module.exports = { setup, ready, wait };
 if (require.main === module) require('./canvas-settings.test.cjs');
