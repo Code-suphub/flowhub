@@ -68,8 +68,11 @@ html:has(#market-root .fh-market-embedded),body:has(#market-root .fh-market-embe
 .market-catalog-card-compact .market-plugin-icon > svg {width:19px;height:19px;stroke-width:1.7;}
 .market-catalog-card-compact .market-name-button {font-size:var(--fh-size-label);}
 .market-catalog-card-compact .market-name-button svg {color:var(--fh-accent);}
-.market-catalog-card-compact .market-catalog-version {row-gap:2px;}
+.market-catalog-card-compact .market-catalog-version {row-gap:2px;min-width:0;}
 .market-catalog-card-compact .market-catalog-version .market-meta {font-size:var(--fh-size-caption);line-height:1.4;}
+.market-installed-meta {display:inline-flex;align-items:baseline;min-width:0;max-width:100%;}
+.market-installed-version {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.market-installed-state {flex:none;white-space:nowrap;}
 .market-catalog-card-compact > .market-card-actions {grid-area:actions;}
 .market-catalog-card-compact .market-card-actions .fh-button {height:29px;min-height:29px;padding-inline:9px;font-size:var(--fh-size-caption);}
 .market-catalog-card-compact>.market-description {grid-area:description;font-size:var(--fh-size-body);line-height:1.55;}

@@ -116,7 +116,7 @@ html:root:is([data-native-glass="true"][data-fh-glass-window], :has(.fh-canvas-a
 [data-slot="switch"][data-checked][data-size] { background:var(--fh-switch-checked-bg); }
 [data-slot="switch"] [data-slot="switch-thumb"] {
   width:var(--fh-switch-knob);height:var(--fh-switch-knob);background:var(--fh-switch-thumb);
-  translate:0;transform:none;
+  transform:none;
 }
 [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
   background:var(--fh-checked-mark);transform:translateX(calc(var(--fh-switch-width) - var(--fh-switch-height)));

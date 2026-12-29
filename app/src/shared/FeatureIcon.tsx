@@ -1,4 +1,4 @@
-import { ActivityIcon, ContainerIcon, KeyRoundIcon, MessagesSquareIcon, PuzzleIcon, ServerIcon, UsbIcon, type LucideIcon } from 'lucide-react';
+import { ActivityIcon, ContainerIcon, KeyRoundIcon, MessagesSquareIcon, PuzzleIcon, ServerIcon, SmartphoneIcon, UsbIcon, type LucideIcon } from 'lucide-react';
 import './feature-icons.css';
 
 export type IconTone = 'blue' | 'sky' | 'orange' | 'amber' | 'violet' | 'green' | 'teal' | 'pink' | 'slate';
@@ -15,6 +15,7 @@ export function FeatureIcon({ icon: Icon, tone = 'blue', size = 'medium', classN
 
 const pluginArtwork: Record<string, { icon: LucideIcon; tone: IconTone }> = {
   'device-center': { icon: UsbIcon, tone: 'blue' },
+  'android-bridge': { icon: SmartphoneIcon, tone: 'teal' },
   'resource-monitor': { icon: ActivityIcon, tone: 'green' },
   twofa: { icon: KeyRoundIcon, tone: 'violet' },
   docker: { icon: ContainerIcon, tone: 'sky' },

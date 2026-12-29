@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react';
-import { ActivityIcon, BoxIcon, ChevronRightIcon, KeyRoundIcon, LayoutDashboardIcon, MessagesSquareIcon, MoreHorizontalIcon, PuzzleIcon, SearchIcon, ServerIcon, UsbIcon } from 'lucide-react';
+import { ActivityIcon, BoxIcon, ChevronRightIcon, KeyRoundIcon, LayoutDashboardIcon, MessagesSquareIcon, MoreHorizontalIcon, PuzzleIcon, SearchIcon, ServerIcon, SmartphoneIcon, UsbIcon } from 'lucide-react';
 import { FeatureIcon, type IconTone } from '../shared/FeatureIcon';
 import { Button } from '../shared/ui';
 import { ActionMenu } from '../shared/ActionMenu';
@@ -9,7 +9,7 @@ import type { Candidate, Installed, Manifest } from './api';
 import { installLabel } from './versions';
 import type { MarketItemNavigation } from './useMarketNavigation';
 
-const icons:Record<string,typeof PuzzleIcon> = {'device-center':UsbIcon,'resource-monitor':ActivityIcon,machines:ServerIcon,docker:BoxIcon,twofa:KeyRoundIcon,'social-hub':MessagesSquareIcon};
+const icons:Record<string,typeof PuzzleIcon> = {'device-center':UsbIcon,'android-bridge':SmartphoneIcon,'resource-monitor':ActivityIcon,machines:ServerIcon,docker:BoxIcon,twofa:KeyRoundIcon,'social-hub':MessagesSquareIcon};
 function openCardDetails(event:MouseEvent<HTMLElement>,open:()=>void) {
   if (!(event.target instanceof Element) || event.target.closest('button, a, input, summary, details, [role="switch"], [role="menuitem"]')) return;
   if (window.getSelection()?.isCollapsed === false) return;
@@ -43,7 +43,7 @@ function PluginCard({manifest, metadata, actions, source, compact, navigation, o
 }
 export function PluginIcon({id,manifest}: {id?:string;manifest?:Manifest}) {
   const Icon=icons[id || manifest?.id || ''] || (manifest?.widget?LayoutDashboardIcon:manifest?.statusSurface?ActivityIcon:manifest?.searchable?SearchIcon:PuzzleIcon);
-  const tones:Record<string,IconTone>={'device-center':'blue','resource-monitor':'green',machines:'green',docker:'sky',twofa:'violet','social-hub':'pink'};
+  const tones:Record<string,IconTone>={'device-center':'blue','android-bridge':'teal','resource-monitor':'green',machines:'green',docker:'sky',twofa:'violet','social-hub':'pink'};
   return <FeatureIcon icon={Icon} tone={tones[id || manifest?.id || ''] || 'violet'} size="large" className="market-plugin-icon"/>;
 }
 export function Features({manifest}: {manifest: Manifest}) {
@@ -96,7 +96,10 @@ export function InstalledCard({item,update,canUpdate,disabled,onToggle,onChooseD
     ]}/>
   </div>;
   return <PluginCard manifest={manifest} compact navigation={navigation} onDetails={onDetails} actions={actions} metadata={<>
-    <span className="market-meta">v{manifest.version} · {enabled?'已启用':'已停用'}</span>
+    <span className="market-meta market-installed-meta" title={`v${manifest.version} · ${enabled?'已启用':'已停用'}`}>
+      <span className="market-installed-version">v{manifest.version}</span>
+      <span className="market-installed-state"> · {enabled?'已启用':'已停用'}</span>
+    </span>
     {update?<span className="market-meta market-update-label">可更新至 v{update.manifest.version}</span>:null}
   </>}/>;
 }
