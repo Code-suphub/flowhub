@@ -15,7 +15,7 @@ if (installRequested && !buildArguments.some(argument => argument === '--bundles
 }
 const baseVersion = String(packageJson.version || "0.1.0").replace(/[^0-9.].*$/, "");
 const stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
-const localVersion = `${baseVersion}-local.${stamp}`;
+const localVersion = `${baseVersion}+local.${stamp}`;
 const configDirectory = mkdtempSync(join(tmpdir(), "flowhub-local-build-"));
 const configPath = join(configDirectory, "tauri.local.json");
 const installedExecutablePattern = "^/Applications/FlowHub\\.app/Contents/MacOS/flowhub-tauri( |$)";
@@ -41,9 +41,9 @@ function stopInstalledFlowHub() {
   }
 }
 
-// Tauri merges this small override with tauri.conf.json. The prerelease marker
-// keeps local iterations distinct, so the stable GitHub updater can later offer
-// the official release even when its version is numerically lower.
+// Tauri merges this small override with tauri.conf.json. Build metadata keeps
+// local iterations distinct without making them lower than the same official
+// release version in SemVer, so the updater only notifies for newer releases.
 writeFileSync(configPath, `${JSON.stringify({ version: localVersion }, null, 2)}\n`);
 
 try {
