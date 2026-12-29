@@ -502,6 +502,45 @@ body:has(#local-overview-root){min-height:100dvh}
   border-radius: 4px;
   background: linear-gradient(to right, var(--fh-accent) var(--fh-fill, 0%), color-mix(in srgb, var(--fh-text) 18%, transparent) var(--fh-fill, 0%));
 }
+.local-audio-slider[data-has-limit="true"]::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(to right,
+      transparent calc(var(--fh-limit, 100%) - 1px),
+      var(--fh-warning, var(--fh-accent)) calc(var(--fh-limit, 100%) - 1px),
+      var(--fh-warning, var(--fh-accent)) calc(var(--fh-limit, 100%) + 1px),
+      transparent calc(var(--fh-limit, 100%) + 1px)),
+    linear-gradient(to right,
+      var(--fh-accent) var(--fh-fill, 0%),
+      color-mix(in srgb, var(--fh-text) 18%, transparent) var(--fh-fill, 0%));
+}
+.local-audio-limit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fh-size-micro);
+}
+.local-audio-limit-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.local-audio-limit-input {
+  width: 52px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--fh-card-line, var(--fh-border));
+  border-radius: 6px;
+  background: var(--fh-card-rest, transparent);
+  color: var(--fh-text);
+  font-size: var(--fh-size-micro);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.local-audio-limit-input:focus-visible {
+  outline: 2px solid var(--fh-focus-ring);
+  outline-offset: 0;
+}
 .local-audio-slider::-webkit-slider-thumb {
   appearance: none;
   -webkit-appearance: none;

@@ -51,6 +51,12 @@ pub(crate) async fn show(app: &AppHandle) -> Result<(), String> {
     on_main(app, open).await
 }
 
+/// 在应用启动时注册后台输出音量上限监听，无需打开本机概览窗口即可实时拦截。
+pub(crate) fn start_audio_guard(app: &AppHandle) {
+    let dir = app.state::<crate::AppState>().storage_dir();
+    audio::start_guard(&dir);
+}
+
 #[tauri::command]
 pub(crate) async fn local_overview_api(
     window: WebviewWindow,
@@ -62,7 +68,9 @@ pub(crate) async fn local_overview_api(
     metric: Option<String>,
     kind: Option<String>,
     device_id: Option<u32>,
+    device_uid: Option<String>,
     volume: Option<f32>,
+    volume_limit: Option<u8>,
     muted: Option<bool>,
     board_id: Option<String>,
     card_id: Option<String>,
@@ -102,6 +110,13 @@ pub(crate) async fn local_overview_api(
             let target_kind = audio::AudioKind::parse(kind.as_deref().unwrap_or_default())?;
             let level = volume.ok_or("请提供目标音量")?;
             tauri::async_runtime::spawn_blocking(move || audio::set_volume(&dir, target_kind, level))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        "setAudioVolumeLimit" => {
+            let dir = storage_dir();
+            let uid = device_uid.ok_or("请提供音频设备标识")?;
+            tauri::async_runtime::spawn_blocking(move || audio::set_volume_limit(&dir, &uid, volume_limit))
                 .await
                 .map_err(|e| e.to_string())?
         }

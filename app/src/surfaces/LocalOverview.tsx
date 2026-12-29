@@ -7,7 +7,7 @@ import { Button } from '../shared/ui';
 import { Select, Switch } from '../shared/controls';
 import { invoke, nativeHost } from '../shared/native';
 import { DockDisplayMap, type DockPosition, type OverviewDisplay } from './DockDisplayMap';
-import { AudioOverview, OverviewEvents, type AudioSnapshot } from './AudioOverview';
+import { AudioOverview, OverviewEvents, type AudioAction, type AudioSnapshot } from './AudioOverview';
 import { overviewOptions } from './overview-options';
 
 const positions = [
@@ -203,7 +203,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
   }
 
   async function runAudioAction(
-    action: 'setAudioDevice' | 'setAudioVolume' | 'setAudioMute' | 'clearAudioEvents',
+    action: AudioAction,
     params?: Record<string, unknown>,
   ) {
     if (!native || controlsDisabled) return;

@@ -1558,6 +1558,7 @@ pub fn run() {
                 });
             }
             updater::schedule_update_checks(app.handle());
+            local_overview::start_audio_guard(app.handle());
             if std::env::args().any(|arg| arg == "--menu-bar-panel") {
                 menu_bar::toggle_menu_bar_panel(app.handle().clone()).map_err(std::io::Error::other)?;
             }

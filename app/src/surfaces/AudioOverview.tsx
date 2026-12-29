@@ -18,6 +18,8 @@ export interface AudioDevice {
   isDefault: boolean;
   volumeSupported: boolean;
   muteSupported: boolean;
+  /** 该设备单独设置的输出音量上限百分比（1–99）；缺省表示不限。 */
+  volumeLimit?: number;
 }
 
 export interface AudioChannelState {
@@ -32,7 +34,7 @@ export interface AudioEvent {
   id: number;
   at: number;
   kind: EventKind;
-  type: 'volume' | 'mute' | 'device' | 'deviceAdded' | 'deviceRemoved' | 'dockPosition' | 'dockAutoHide' | 'dockDisplay';
+  type: 'volume' | 'volumeLimit' | 'volumeLimitHit' | 'mute' | 'device' | 'deviceAdded' | 'deviceRemoved' | 'dockPosition' | 'dockAutoHide' | 'dockDisplay';
   deviceName: string;
   summary: string;
 }
@@ -42,6 +44,7 @@ export interface AudioSnapshot {
   output: AudioChannelState;
   input: AudioChannelState;
   events: AudioEvent[];
+  volumeLimits?: Record<string, number>;
   error: string | null;
 }
 
@@ -77,7 +80,9 @@ function percentLabel(volume: number | null, muted: boolean | null) {
   return `${Math.round(Math.min(1, Math.max(0, volume)) * 100)}%`;
 }
 
-/** 音量与音频设备控制区：支持输出/输入设备快捷切换、静音与音量滑块调节。 */
+export type AudioAction = 'setAudioDevice' | 'setAudioVolume' | 'setAudioVolumeLimit' | 'setAudioMute' | 'clearAudioEvents';
+
+/** 音量与音频设备控制区：支持输出/输入设备快捷切换、静音、音量滑块及按输出设备设置上限。 */
 export function AudioOverview({
   audio,
   error,
@@ -91,13 +96,19 @@ export function AudioOverview({
   compact?: boolean;
   disabled?: boolean;
   onOpenEvents?: () => void;
-  onAction: (action: 'setAudioDevice' | 'setAudioVolume' | 'setAudioMute' | 'clearAudioEvents', params?: Record<string, unknown>) => Promise<void>;
+  onAction: (action: AudioAction, params?: Record<string, unknown>) => Promise<void>;
 }) {
   const id = useId();
   const [busyKind, setBusyKind] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [draftVolume, setDraftVolume] = useState<Partial<Record<AudioKind, number>>>({});
+  const [draftLimit, setDraftLimit] = useState<string | null>(null);
   const volumeTimers = useRef<Partial<Record<AudioKind, number>>>({});
+
+  const outputDevice = audio?.output?.device ?? null;
+  useEffect(() => {
+    setDraftLimit(null);
+  }, [outputDevice?.uid, outputDevice?.volumeLimit]);
 
   useEffect(() => () => {
     for (const timer of Object.values(volumeTimers.current)) {
@@ -107,7 +118,7 @@ export function AudioOverview({
 
   async function runAction(
     key: string,
-    action: 'setAudioDevice' | 'setAudioVolume' | 'setAudioMute' | 'clearAudioEvents',
+    action: AudioAction,
     params?: Record<string, unknown>,
   ) {
     if (disabled) return;
@@ -122,21 +133,47 @@ export function AudioOverview({
     }
   }
 
-  function scheduleVolume(kind: AudioKind, value: number) {
-    setDraftVolume(prev => ({ ...prev, [kind]: value }));
+  function scheduleVolume(kind: AudioKind, value: number, limitPercent?: number) {
+    const bounded = kind === 'output' && limitPercent != null
+      ? Math.min(value, limitPercent / 100)
+      : value;
+    setDraftVolume(prev => ({ ...prev, [kind]: bounded }));
     const oldTimer = volumeTimers.current[kind];
     if (oldTimer != null) window.clearTimeout(oldTimer);
     volumeTimers.current[kind] = window.setTimeout(() => {
       delete volumeTimers.current[kind];
-      void runAction(`${kind}-volume`, 'setAudioVolume', { kind, volume: value }).finally(() => {
+      void runAction(`${kind}-volume`, 'setAudioVolume', { kind, volume: bounded }).finally(() => {
         setDraftVolume(prev => {
-          if (prev[kind] !== value) return prev;
+          if (prev[kind] !== bounded) return prev;
           const next = { ...prev };
           delete next[kind];
           return next;
         });
       });
     }, 80);
+  }
+
+  function commitLimit(device: AudioDevice, raw: string) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setDraftLimit(null);
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) {
+      setActionError('音量上限须为 1–100 的整数');
+      return;
+    }
+    if (parsed === 100 && device.volumeLimit == null) {
+      setDraftLimit(null);
+      return;
+    }
+    if (parsed === device.volumeLimit) {
+      setDraftLimit(null);
+      return;
+    }
+    setDraftLimit(null);
+    void runAction('output-limit', 'setAudioVolumeLimit', { deviceUid: device.uid, volumeLimit: parsed });
   }
 
   function renderChannel(kind: AudioKind, label: string, state: AudioChannelState | undefined) {
@@ -199,10 +236,54 @@ export function AudioOverview({
           step={1}
           value={volume == null ? 0 : fill}
           disabled={sliderDisabled}
-          style={{ ['--fh-fill' as string]: `${fill}%` }}
-          onChange={event => scheduleVolume(kind, Number(event.target.value) / 100)}
+          data-has-limit={kind === 'output' && device?.volumeLimit != null ? 'true' : undefined}
+          style={{
+            ['--fh-fill' as string]: `${fill}%`,
+            ...(kind === 'output' && device?.volumeLimit != null ? { ['--fh-limit' as string]: `${device.volumeLimit}%` } : {}),
+          }}
+          onChange={event => scheduleVolume(kind, Number(event.target.value) / 100, device?.volumeLimit)}
         />
       </div>
+      {kind === 'output' && device && volumeSupported ? <div className="local-audio-limit-row">
+        <label htmlFor={`${id}-output-limit`} className="fh-muted">设备上限</label>
+        <div className="local-audio-limit-controls">
+          <input
+            id={`${id}-output-limit`}
+            type="number"
+            min={1}
+            max={100}
+            step={1}
+            inputMode="numeric"
+            className="local-audio-limit-input"
+            aria-label={`${device.name}音量上限百分比`}
+            placeholder="100"
+            disabled={disabled || busyKind === 'output-limit'}
+            value={draftLimit ?? (device.volumeLimit != null ? String(device.volumeLimit) : '')}
+            onChange={event => setDraftLimit(event.target.value)}
+            onBlur={() => { if (draftLimit != null) commitLimit(device, draftLimit); }}
+            onKeyDown={event => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commitLimit(device, event.currentTarget.value);
+                event.currentTarget.blur();
+              } else if (event.key === 'Escape') {
+                setDraftLimit(null);
+                event.currentTarget.blur();
+              }
+            }}
+          />
+          <span className="fh-muted">%</span>
+          {device.volumeLimit != null ? <Button
+            size="xs"
+            variant="ghost"
+            disabled={disabled || busyKind === 'output-limit'}
+            aria-label={`取消${device.name}音量上限`}
+            onClick={() => void runAction('output-limit', 'setAudioVolumeLimit', { deviceUid: device.uid, volumeLimit: 100 })}
+          >
+            取消
+          </Button> : <small className="fh-muted">不限</small>}
+        </div>
+      </div> : null}
       {device && !volumeSupported ? <small className="local-audio-hint fh-muted">该设备不支持系统音量调节</small> : null}
     </div>;
   }
