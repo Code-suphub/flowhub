@@ -269,7 +269,26 @@ fn open_with_source(app:&tauri::AppHandle,plugin:&str,source:Option<detail::Retu
     let plugin=plugin.to_string();
     compact::on_main(app,move|app|open_on_main(app,&plugin,source,true))
 }
+/// 桌面组件仅停留在普通桌面 Space：禁止进入全屏，也不作为全屏辅助窗口跟随切入全屏页。
+#[cfg(target_os="macos")]
+fn canvas_space_behavior()->objc2_app_kit::NSWindowCollectionBehavior{
+    use objc2_app_kit::NSWindowCollectionBehavior as Behavior;
+    Behavior::Managed | Behavior::Stationary | Behavior::FullScreenNone
+}
+
+#[cfg(target_os="macos")]
+fn apply_canvas_space_behavior(window:&tauri::WebviewWindow)->Result<(),String>{
+    let native=native_window(window)?;
+    let behavior=canvas_space_behavior();
+    if native.collectionBehavior()!=behavior{
+        native.setCollectionBehavior(behavior);
+    }
+    Ok(())
+}
+
 fn present(window:&tauri::WebviewWindow,focus:bool)->Result<(),String>{
+    #[cfg(target_os="macos")]
+    apply_canvas_space_behavior(window)?;
     if focus {window.show().map_err(|e|e.to_string())?;return window.set_focus().map_err(|e|e.to_string());}
     #[cfg(target_os="macos")]
     {
@@ -305,6 +324,8 @@ fn open_on_main(app:&tauri::AppHandle,plugin:&str,source:Option<detail::ReturnTa
         present(&w,focus)?;lifecycle::sample(app,&w);return Ok(());
     }
     let w=WebviewWindowBuilder::new(app,"plugin-canvas",WebviewUrl::App(source_url.unwrap_or_else(||"plugin-canvas.html".into()).into())).title("FlowHub · 桌面组件").transparent(true).decorations(false).shadow(false).visible(false).inner_size(1040.,720.).min_inner_size(360.,200.).always_on_top(layout.pinned).build().map_err(|e|e.to_string())?;
+    #[cfg(target_os="macos")]
+    if let Err(error)=apply_canvas_space_behavior(&w){compact::window_destroyed(app);let _=w.destroy();return Err(error);}
     if let Err(error)=compact::restore_window(app,&w,Some(layout)) {compact::window_destroyed(app);let _=w.destroy();return Err(error);}
     compact::install_menu(&w);
     let lifecycle_epoch=match lifecycle::install(app,&w) {Ok(epoch)=>epoch,Err(error)=>{compact::window_destroyed(app);let _=w.destroy();return Err(error);}};
@@ -877,4 +898,17 @@ pub(crate) async fn open_system_history(
         board_id,card_id,
         config:json!({"selection":{"groupId":group}}),title:title.into(),
     }).await
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn canvas_space_behavior_stays_on_normal_desktop_space() {
+    use objc2_app_kit::NSWindowCollectionBehavior as Behavior;
+    let behavior = canvas_space_behavior();
+    assert!(behavior.contains(Behavior::Managed));
+    assert!(behavior.contains(Behavior::Stationary));
+    assert!(behavior.contains(Behavior::FullScreenNone));
+    assert!(!behavior.contains(Behavior::FullScreenAuxiliary));
+    assert!(!behavior.contains(Behavior::CanJoinAllSpaces));
+    assert!(!behavior.contains(Behavior::MoveToActiveSpace));
 }
