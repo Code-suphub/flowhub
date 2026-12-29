@@ -54,7 +54,9 @@ function diskSummary(disk: NonNullable<Resources['system']>['startupDisk']) {
   };
 }
 
-type CanvasCard = { boardId: string; cardId: string; title: string; config?: Record<string, unknown>; waitForSave: () => Promise<void> };
+const STACKED_CARD_HEIGHT = 540;
+
+type CanvasCard = { boardId: string; cardId: string; title: string; config?: Record<string, unknown>; height?: number; waitForSave: () => Promise<void> };
 
 type Point = {at:number;cpu?:number;memoryUsed?:number;diskUsed?:number;swapUsed?:number};
 type Trends = {system:Point[];disk:Point[]};
@@ -256,6 +258,10 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
     { id: 'disk', name: '启动盘', value: disk.percent, caption: disk.capacity === '—' ? undefined : disk.capacity },
   ];
   const display = overviewOptions(canvas?.config);
+  const stacked = Boolean(canvas && display.showAudio && (!display.showDock || (canvas.height ?? 0) >= STACKED_CARD_HEIGHT));
+  const showCardTabs = Boolean(canvas && display.showAudio && !stacked);
+  const showOverviewContent = !canvas || !showCardTabs || cardTab === 'overview';
+  const showAudioContent = Boolean(canvas && display.showAudio && (stacked || cardTab === 'audio'));
   const visibleMetrics = display.metricOrder.filter(id => !display.hiddenMetrics.includes(id))
     .map(id => cardMetrics.find(metric => metric.id === id)!);
   const overviewMetrics = [
@@ -280,7 +286,7 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
       onChange={autoHide=>void changeDock('setDock',{autoHide})}/></div>;
   const displayMap = desktop?.displays.length ? <DockDisplayMap displays={desktop.displays} current={dockScreen}
     position={dock?.position} destinations={destinations} disabled={switchDisabled} onMove={moveDock} /> : null;
-  return <Container className={canvas ? 'fh-local-overview local-overview-card fh-widget-card' : 'fh-root fh-local-overview'}>
+  return <Container className={canvas ? 'fh-local-overview local-overview-card fh-widget-card' : 'fh-root fh-local-overview'} data-stacked={stacked || undefined}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <Heading>{canvas?.title || '本机概览'}</Heading>
       {canvas ? <Button size="sm" variant="ghost" disabled={!native || controlsDisabled || !resources || !!resourcesError}
@@ -288,12 +294,12 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
         : <Button size="sm" disabled={!native} onClick={refresh}>刷新</Button>}
     </header>
     {canvas ? <>
-      {display.showAudio ? <ToggleGroup<'overview' | 'audio'> className="local-dock-segments fh-segments local-card-tabs" aria-label="本机概览视图"
+      {showCardTabs ? <ToggleGroup<'overview' | 'audio'> className="local-dock-segments fh-segments local-card-tabs" aria-label="本机概览视图"
         value={[cardTab]} onValueChange={([next]) => { if (next) setCardTab(next); }}>
         <Toggle value="overview" className="local-dock-segment">概览</Toggle>
         <Toggle value="audio" className="local-dock-segment">音量</Toggle>
       </ToggleGroup> : null}
-      {(!display.showAudio || cardTab === 'overview') ? <>
+      {showOverviewContent ? <>
       {display.showDock && <section aria-label="桌面与 Dock" className="local-overview-card-dock">
         {displayMap ??
           <p className="local-display-placeholder fh-muted" role="status">
@@ -342,9 +348,10 @@ export function LocalOverview({ canvas, active = true, readOnly = false, request
         </div> : (resourcesError || resources?.error) && <p role="alert">{resourceStatus}</p>}
         {actionError ? <p role="alert">{actionError}</p> : null}
       </section>
-      </> : <AudioOverview audio={audio} error={audioError} compact disabled={!native || controlsDisabled}
+      </> : null}
+      {showAudioContent ? <AudioOverview audio={audio} error={audioError} compact disabled={!native || controlsDisabled}
         onOpenEvents={() => void overview('open', canvasSource).catch(error => setActionError(errorText(error)))}
-        onAction={runAudioAction} />}
+        onAction={runAudioAction} /> : null}
     </> : <>
     <div className="local-overview-desktop grid gap-3">
       <section aria-labelledby={id + "-displays"} className="local-overview-section">

@@ -1122,6 +1122,22 @@ test('toolbar blank space drags the window and menus offer recenter recovery',as
   s.button('回到屏幕内').click();
   await wait(()=>s.calls.filter(c=>c.action==='recenter').length===2);
 });
+
+test('local overview stacks overview and audio when tall or without dock, and keeps tabs when compact',async t=>{
+  const makeLayout=height=>({active:'default',pinned:false,boards:[{id:'default',title:'默认布局',cards:[{id:'ov',plugin:'builtin:local-overview',title:'本机概览',view:'widget',size:'medium',width:320,height,x:0,y:0}]}]});
+  const builtinSource={id:'builtin:local-overview',title:'本机概览',builtin:'local-overview'};
+  const tall=setup(t,{layout:makeLayout(644),sources:[builtinSource]});
+  await wait(()=>tall.w.document.querySelector('.local-overview-card'));
+  assert.equal(tall.w.document.querySelector('.local-card-tabs'),null);
+  assert.ok(tall.w.document.querySelector('.local-overview-card-dock'));
+  assert.ok(tall.w.document.querySelector('.local-overview-card-resources'));
+  assert.ok(tall.w.document.querySelector('.local-overview-card-audio'));
+  const compact=setup(t,{layout:makeLayout(320),sources:[builtinSource]});
+  await wait(()=>compact.w.document.querySelector('.local-overview-card'));
+  assert.ok(compact.w.document.querySelector('.local-card-tabs'));
+  assert.ok(compact.w.document.querySelector('.local-overview-card-dock'));
+  assert.equal(compact.w.document.querySelector('.local-overview-card-audio'),null);
+});
 }
 module.exports = { setup, ready, wait };
 if (require.main === module) require('./canvas-settings.test.cjs');

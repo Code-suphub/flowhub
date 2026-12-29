@@ -806,7 +806,7 @@ export function Canvas() {
             if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); context(card, rect.left + 20, rect.top + 20, false); }
           }}>
           {demo ? <div className="canvas-demo-card"><strong>{compactStatus(card, source).label}</strong><span>{compactStatus(card, source).metric}</span><span>只读演示</span></div> : source?.builtin === 'local-overview'
-            ? <LocalOverview active={activity.active && framesReady} readOnly={viewOnly || viewOnlyBusy} canvas={{ boardId: board.id, cardId: card.id, title, config: card.config, waitForSave: () => saveTail.current }} />
+            ? <LocalOverview active={activity.active && framesReady} readOnly={viewOnly || viewOnlyBusy} canvas={{ boardId: board.id, cardId: card.id, title, config: card.config, height: card.height, waitForSave: () => saveTail.current }} />
             : source?.widget ? framesReady ? <WidgetSurface source={source} card={card} kind="card" overviewVisible={overviewVisible} invoke={invoke} preview={preview} inactive={viewOnly} activity={activity} glass={glass} transparency={transparency} appearance={effectiveAppearance}
             onContextMenu={(x, y) => {
               if (modalOpen() || layoutRef.current.active !== board.id) return;
