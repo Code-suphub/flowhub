@@ -34,6 +34,15 @@ enum Request {
         #[serde(default)]
         dry_run: bool,
     },
+    Enable {
+        id: String,
+    },
+    Disable {
+        id: String,
+    },
+    Open {
+        id: String,
+    },
 }
 
 fn parse(args: &[String]) -> Result<Request, String> {
@@ -45,6 +54,9 @@ fn parse(args: &[String]) -> Result<Request, String> {
     {
         ["list"] => Ok(Request::List {}),
         ["verify", id] if safe_id(id) => Ok(Request::Verify { id: (*id).into() }),
+        ["enable", id] if safe_id(id) => Ok(Request::Enable { id: (*id).into() }),
+        ["disable", id] if safe_id(id) => Ok(Request::Disable { id: (*id).into() }),
+        ["open", id] if safe_id(id) => Ok(Request::Open { id: (*id).into() }),
         ["reload", id] if safe_id(id) => Ok(Request::Reload {
             id: (*id).into(),
             dry_run: false,
@@ -62,7 +74,7 @@ fn parse(args: &[String]) -> Result<Request, String> {
             dry_run: true,
         }),
         _ => Err(
-            "用法：plugin list | verify <id> | migrate <id> [--dry-run] | reload <id> [--dry-run]"
+            "用法：plugin list | verify <id> | enable <id> | disable <id> | open <id> | migrate <id> [--dry-run] | reload <id> [--dry-run]"
                 .into(),
         ),
     }
@@ -191,7 +203,21 @@ pub(crate) fn start(app: tauri::AppHandle) -> Result<(), String> {
                         .map_err(|_| "不支持的插件 CLI 操作".into())
                 });
             let result = result.and_then(|request| {
-                let refresh = matches!(&request, Request::Reload { dry_run: false, .. });
+                if let Request::Open { id } = request {
+                    let installed = app.state::<Runtime>().get(&id)?;
+                    tauri::async_runtime::block_on(crate::plugin::canvas::open_plugin_detail(
+                        app.clone(),
+                        id.clone(),
+                        installed.manifest.name,
+                    ))?;
+                    return Ok(json!({"id": id, "opened": true}));
+                }
+                let refresh = matches!(
+                    &request,
+                    Request::Reload { dry_run: false, .. }
+                        | Request::Enable { .. }
+                        | Request::Disable { .. }
+                );
                 let result = tauri::async_runtime::block_on(async {
                     app.state::<Runtime>().cli_execute(request).await
                 });
@@ -398,6 +424,25 @@ impl Runtime {
         )
     }
 
+    async fn cli_set_enabled(&self, id: &str, enabled: bool) -> Result<Value, String> {
+        if !safe_id(id) {
+            return Err("插件 ID 无效".into());
+        }
+        let _ = self.registered(id)?;
+        if !enabled {
+            self.stop(id).await;
+        }
+        self.update(|items| {
+            if let Some(plugin) = items.iter_mut().find(|plugin| plugin.manifest.id == id) {
+                plugin.enabled = enabled;
+            }
+        })?;
+        if id == "twofa" {
+            self.sync_mail_monitor_locked().await;
+        }
+        self.cli_verify(id).await
+    }
+
     async fn cli_execute(&self, request: Request) -> Result<Value, String> {
         let _mutation = self
             .package_lock
@@ -406,6 +451,9 @@ impl Runtime {
         match request {
             Request::List {} => Ok(self.list()),
             Request::Verify { id } => self.cli_verify(&id).await,
+            Request::Enable { id } => self.cli_set_enabled(&id, true).await,
+            Request::Disable { id } => self.cli_set_enabled(&id, false).await,
+            Request::Open { .. } => Err("请在宿主进程中执行打开详情命令".into()),
             Request::Reload { id, dry_run } => self.cli_reload(&id, dry_run).await,
             Request::Migrate { id, dry_run } => {
                 if !safe_id(&id) {
@@ -536,15 +584,54 @@ mod tests {
             parse(&args(&["reload", "device-center", "--dry-run"])),
             Ok(Request::Reload { dry_run: true, .. })
         ));
+        assert!(matches!(
+            parse(&args(&["enable", "android-bridge"])),
+            Ok(Request::Enable { .. })
+        ));
+        assert!(matches!(
+            parse(&args(&["disable", "android-bridge"])),
+            Ok(Request::Disable { .. })
+        ));
+        assert!(matches!(
+            parse(&args(&["open", "android-bridge"])),
+            Ok(Request::Open { .. })
+        ));
         for a in [
             vec!["install", "x"],
             vec!["migrate", "../escape"],
             vec!["verify", "x", "--force"],
+            vec!["enable", "../escape"],
+            vec!["disable", "x", "--force"],
+            vec!["open", "../escape"],
             vec!["reload", "../escape"],
             vec!["reload", "x", "--confirmedPermissions"],
         ] {
             assert!(parse(&args(&a)).is_err());
         }
+    }
+    #[tokio::test]
+    async fn enable_and_disable_toggle_plugin_and_preserve_data() {
+        let (root, rt, _) = fixture(false, false);
+        let enabled = rt
+            .cli_execute(Request::Enable {
+                id: "fixture".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(enabled["enabled"], true);
+        assert_eq!(enabled["health"]["protocol"], 2);
+        let disabled = rt
+            .cli_execute(Request::Disable {
+                id: "fixture".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(disabled["enabled"], false);
+        assert!(disabled["pid"].is_null());
+        assert_eq!(
+            fs::read(root.0.join("fixture/settings.json")).unwrap(),
+            b"retained configuration"
+        );
     }
     #[test]
     fn private_socket_recovers_stale_socket_but_never_overwrites_files() {

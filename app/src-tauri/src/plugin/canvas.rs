@@ -751,6 +751,26 @@ fn detail_sources_validate_and_return_without_editing_locked_layouts(){
     std::fs::remove_dir_all(root).unwrap();
 }
 
+/// 供插件管理 CLI 按插件 ID 打开或前置其详情窗口。
+pub(crate) async fn open_plugin_detail(
+    app: tauri::AppHandle,
+    id: String,
+    title: String,
+) -> Result<(), String> {
+    open_detail(
+        app,
+        detail::Request {
+            plugin: id,
+            native_source: None,
+            board_id: String::new(),
+            card_id: String::new(),
+            config: json!({}),
+            title,
+        },
+    )
+    .await
+}
+
 async fn open_detail(app:tauri::AppHandle,request:detail::Request)->Result<(),String>{
     let state=app.state::<State>();
         let definition=app.state::<crate::plugin::runtime::Runtime>().widget(&request.plugin)?;

@@ -720,9 +720,17 @@ pub(crate) async fn plugin_rpc(window:tauri::WebviewWindow,app:tauri::AppHandle,
     }
     let rt=app.state::<Runtime>();rt.session(&id).await?.call(method,params).await
 }
+/// 插件列表或版本变化后，同步刷新设置页、面板、Dock、已打开的详情窗口及桌面组件画布。
 fn refresh_plugin_views(app:&tauri::AppHandle) {
-    for target in app.webview_windows().values().filter(|w|matches!(w.label(),"settings"|"plugin-panel"|"plugin-dock")) {
-        let _=target.eval("window.FlowHubPluginIntegration?.refresh().catch(console.error)");
+    for target in app.webview_windows().values() {
+        let label=target.label();
+        if matches!(label,"settings"|"plugin-panel"|"plugin-dock") {
+            let _=target.eval("window.FlowHubPluginIntegration?.refresh().catch(console.error)");
+        } else if label.starts_with("widget-detail-") {
+            let _=target.eval("window.dispatchEvent(new CustomEvent('flowhub:detail-context-changed'))");
+        } else if label=="plugin-canvas" {
+            let _=target.eval("window.dispatchEvent(new CustomEvent('flowhub:plugins-reloaded'))");
+        }
     }
 }
 #[tauri::command]

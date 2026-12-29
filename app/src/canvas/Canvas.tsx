@@ -535,10 +535,12 @@ export function Canvas() {
     const receive = (event: Event) => acceptPresentation((event as CustomEvent<unknown>).detail);
     const pin = (event: Event) => { const pinned = (event as CustomEvent<unknown>).detail; if (typeof pinned !== 'boolean') return; if (persisted.current) persisted.current = { ...persisted.current, pinned }; const next = { ...layoutRef.current, pinned }; layoutRef.current = next; setLayout(next); };
     const error = (event: Event) => { const message = (event as CustomEvent<unknown>).detail; if (typeof message === 'string') setNotice(message); };
+    const reloaded = () => { refreshCanvas.current(); };
     window.addEventListener('flowhub:canvas-presentation', receive);
     window.addEventListener('flowhub:canvas-pinned', pin);
     window.addEventListener('flowhub:canvas-error', error);
-    return () => { window.removeEventListener('flowhub:canvas-presentation', receive); window.removeEventListener('flowhub:canvas-pinned', pin); window.removeEventListener('flowhub:canvas-error', error); };
+    window.addEventListener('flowhub:plugins-reloaded', reloaded);
+    return () => { window.removeEventListener('flowhub:canvas-presentation', receive); window.removeEventListener('flowhub:canvas-pinned', pin); window.removeEventListener('flowhub:canvas-error', error); window.removeEventListener('flowhub:plugins-reloaded', reloaded); };
   }, []);
   useEffect(() => {
     document.body.classList.toggle('canvas-compact-mode', presentation.collapsed);
