@@ -751,13 +751,13 @@ fn detail_sources_validate_and_return_without_editing_locked_layouts(){
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// 供插件管理 CLI 按插件 ID 打开或前置其详情窗口。
+/// 供插件管理 CLI 按插件 ID 在后台打开或更新其详情窗口（默认不抢焦点）。
 pub(crate) async fn open_plugin_detail(
     app: tauri::AppHandle,
     id: String,
     title: String,
 ) -> Result<(), String> {
-    open_detail(
+    open_detail_with_focus(
         app,
         detail::Request {
             plugin: id,
@@ -767,11 +767,16 @@ pub(crate) async fn open_plugin_detail(
             config: json!({}),
             title,
         },
+        false,
     )
     .await
 }
 
 async fn open_detail(app:tauri::AppHandle,request:detail::Request)->Result<(),String>{
+    open_detail_with_focus(app, request, true).await
+}
+
+async fn open_detail_with_focus(app:tauri::AppHandle,request:detail::Request,focus:bool)->Result<(),String>{
     let state=app.state::<State>();
         let definition=app.state::<crate::plugin::runtime::Runtime>().widget(&request.plugin)?;
         if definition.detail.trim().is_empty(){return Err("插件不支持详情".into());}
@@ -786,7 +791,12 @@ async fn open_detail(app:tauri::AppHandle,request:detail::Request)->Result<(),St
         };
         if create {
             let title=state.details.lock().unwrap().get(&label)?.request.title.clone();
-            let builder=WebviewWindowBuilder::new(&app,&label,WebviewUrl::App("plugin-detail.html".into())).title(format!("{title} · 详情")).inner_size(860.,650.).min_inner_size(520.,400.);
+            let builder=WebviewWindowBuilder::new(&app,&label,WebviewUrl::App("plugin-detail.html".into()))
+                .title(format!("{title} · 详情"))
+                .inner_size(860.,650.)
+                .min_inner_size(520.,400.)
+                .visible(focus)
+                .focused(focus);
             #[cfg(target_os="macos")]
             let builder=builder.transparent(true);
             let result=builder.build();
@@ -812,9 +822,23 @@ async fn open_detail(app:tauri::AppHandle,request:detail::Request)->Result<(),St
                 })?;
                 w.set_title(&format!("{} · 详情",entry.request.title)).map_err(|e|e.to_string())?;
                 w.eval("window.dispatchEvent(new CustomEvent('flowhub:detail-context-changed'))").map_err(|e|e.to_string())?;
-                w.show().map_err(|e|e.to_string())?;
-                if w.is_minimized().unwrap_or(false) {w.unminimize().map_err(|e|e.to_string())?;}
-                w.set_focus().map_err(|e|e.to_string())?;
+                if focus {
+                    w.show().map_err(|e|e.to_string())?;
+                    if w.is_minimized().unwrap_or(false) {w.unminimize().map_err(|e|e.to_string())?;}
+                    w.set_focus().map_err(|e|e.to_string())?;
+                } else {
+                    #[cfg(target_os="macos")]
+                    {
+                        let raw = w.ns_window().map_err(|e| e.to_string())?;
+                        let window = unsafe { raw.cast::<objc2_app_kit::NSWindow>().as_ref() }
+                            .ok_or("无法读取详情窗口")?;
+                        window.orderFront(None);
+                    }
+                    #[cfg(not(target_os="macos"))]
+                    {
+                        w.show().map_err(|e|e.to_string())?;
+                    }
+                }
                 Ok(())
             })();
             let _=tx.send(result);
