@@ -1,16 +1,16 @@
 //! The canvas has transparent gaps. Each visible tile needs its own backdrop
 //! below the webview, never a single material spanning the window.
 use objc2::{
-    msg_send,
+    ffi, msg_send,
     rc::{Retained, Weak},
-    runtime::{AnyObject, NSObjectProtocol, Sel},
+    runtime::{AnyClass, AnyObject, Bool, Imp, NSObjectProtocol, Sel},
     MainThreadMarker, MainThreadOnly,
 };
 use objc2_app_kit::{
     NSAppKitVersionNumber, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
     NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSGlassEffectView, NSGlassEffectViewStyle,
     NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
-    NSVisualEffectView, NSWindowOrderingMode,
+    NSVisualEffectView, NSWindow, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use std::cell::RefCell;
@@ -64,8 +64,93 @@ fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
         true
     }
 
-    // 保留交互式玻璃反馈，但不再强制触发 _windowChangedKeyState，避免干扰桌面组件原生高光态。
     let _ = call_bool(glass, "setEffectIsInteractive:", true);
+    true
+}
+
+fn call_void(obj: &AnyObject, name: &'static str) -> bool {
+    let name = std::ffi::CString::new(name).unwrap();
+    let selector = Sel::register(name.as_c_str());
+    let class = obj.class();
+    let Some(method) = class.instance_method(selector) else {
+        return false;
+    };
+    type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel);
+    let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
+    unsafe { implementation(obj, selector) };
+    true
+}
+
+unsafe extern "C-unwind" fn always_true_bool(_this: *mut AnyObject, _cmd: Sel) -> Bool {
+    Bool::YES
+}
+
+/// 仅对桌面组件 `plugin-canvas` 这一个窗口派生轻量子类，覆盖只读外观查询为激活态，
+/// 让 `NSGlassEffectView` 在失焦（99% 后台时间）时仍保留完整 3D 折射与方向性高光边，
+/// 同时不篡改真实的 `isKeyWindow`，避免抢焦点或破坏键盘输入语义。
+fn keep_active_glass_appearance(window: &tauri::WebviewWindow) -> bool {
+    if window.label() != "plugin-canvas" {
+        return false;
+    }
+    let Ok(raw) = window.ns_window() else {
+        return false;
+    };
+    let native_ptr = raw.cast::<AnyObject>();
+    let current_class = unsafe { ffi::object_getClass(native_ptr) };
+    if current_class.is_null() {
+        return false;
+    }
+    let current_name = unsafe { std::ffi::CStr::from_ptr(ffi::class_getName(current_class)) }
+        .to_string_lossy();
+    // 已切换过则直接返回；遇到 KVO 派生类时保守跳过，避免破坏观察者。
+    if current_name.starts_with("FlowHubCanvasGlassWindow_") {
+        return false;
+    }
+    if current_name.starts_with("NSKVONotifying_") {
+        return false;
+    }
+    let subclass_name = format!("FlowHubCanvasGlassWindow_{current_name}");
+    let Ok(c_name) = std::ffi::CString::new(subclass_name) else {
+        return false;
+    };
+    let existing = unsafe { ffi::objc_getClass(c_name.as_ptr()) } as *mut AnyClass;
+    let subclass = if !existing.is_null() {
+        existing
+    } else {
+        let allocated = unsafe {
+            ffi::objc_allocateClassPair(current_class as *const AnyClass, c_name.as_ptr(), 0)
+        };
+        if allocated.is_null() {
+            return false;
+        }
+        let native_ref = unsafe { &*raw.cast::<NSWindow>() };
+        let encoding = std::ffi::CString::new("B@:").unwrap();
+        let imp: Imp = unsafe {
+            std::mem::transmute::<
+                unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool,
+                Imp,
+            >(always_true_bool)
+        };
+        for name in [
+            "hasKeyAppearance",
+            "_hasKeyAppearance",
+            "_hasActiveAppearance",
+            "_hasActiveAppearanceIgnoringKeyFocus",
+        ] {
+            let sel_name = std::ffi::CString::new(name).unwrap();
+            let sel = Sel::register(sel_name.as_c_str());
+            if native_ref.respondsToSelector(sel) {
+                unsafe {
+                    ffi::class_addMethod(allocated, sel, imp, encoding.as_ptr());
+                }
+            }
+        }
+        unsafe { ffi::objc_registerClassPair(allocated) };
+        allocated
+    };
+    unsafe {
+        ffi::object_setClass(native_ptr, subclass as *const AnyClass);
+    }
     true
 }
 
@@ -351,6 +436,7 @@ pub(crate) fn sync(
     }
     GLASS_TRANSPARENCY.store(transparency.min(90), Ordering::Release);
     let liquid = supports_liquid_glass();
+    let switched_window_class = liquid && keep_active_glass_appearance(window);
     // The caller owns the live canvas window for this entire main-thread call.
     let raw = window.ns_view().map_err(|e| e.to_string())?;
     let parent = unsafe { &*raw.cast::<NSView>() };
@@ -425,6 +511,9 @@ pub(crate) fn sync(
                     apply_clear_variant(glass);
                     if (glass.cornerRadius() - r).abs() > 0.01 {
                         glass.setCornerRadius(r);
+                    }
+                    if switched_window_class {
+                        let _ = call_void(glass as &AnyObject, "_windowChangedKeyState");
                     }
                 }
             }
