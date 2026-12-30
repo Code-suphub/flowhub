@@ -1,9 +1,10 @@
 import { formatTimestamp } from '../shared/time';
 import { useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Clipboard, Copy, FilePenLine, Pin, PinOff, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Clipboard, Copy, FilePenLine, Maximize2, Pin, PinOff, Trash2 } from 'lucide-react';
 import { CommandDialog } from '../shared/CommandDialog';
 import { CommandSearch } from '../shared/CommandSearch';
 import { resultActions, resultKind } from './Results';
+import { isClipboardImage } from './preview-layout';
 import { mailReceivedAt } from './VerificationPreview';
 import { host, type SearchItem } from './types';
 import './action-panel.css';
@@ -13,6 +14,7 @@ export const actionIdentity=(item:SearchItem)=>JSON.stringify([item.type,item.id
 
 export function availableActions(item:SearchItem,readonly:boolean):ResultAction[] {
   if(item.type==='clipboard')return [
+    ...(isClipboardImage(item) && host.weborg?.openClipboardImagePreview?[{id:'clipboard:zoom',label:'大图预览',action:'zoom',kind:'result' as const,shortcut:'⌘Y',keywords:'zoom preview lightbox fullscreen quicklook 大图 放大 预览 全屏'}]:[]),
     {id:'clipboard:open',label:'粘贴',action:'open',kind:'result',shortcut:'↵',keywords:'paste 粘贴 原格式',disabled:readonly},
     ...(host.FlowHubUrl?.clipboardLink(item)?[{id:'result:open-link',label:'打开链接',action:'open-link',kind:'result' as const,keywords:'open link url browser 网页 网址 浏览器',disabled:readonly}]:[]),
     ...(item.kind!=='image'?[{id:'result:copy',label:item.kind==='file'?'复制文件名':'复制全文',action:'copy',kind:'result' as const,keywords:'copy text filename 复制 文本 文件名',disabled:readonly}]:[]),
@@ -37,7 +39,7 @@ export function ActionPanel({item,onClose,onChoose}: {item:SearchItem;onClose():
       <div className="search-action-target flex min-w-0 items-center gap-2"><span>{resultKind(item)}</span><strong>{title}</strong></div>
       {receivedAt ? <p className="verification-time text-xs">收取时间 <time dateTime={receivedAt.toISOString()}>{formatTimestamp(receivedAt)}</time></p> : null}
       <CommandSearch label="搜索结果操作" placeholder="搜索操作，如复制、置顶…" listLabel="可用结果操作" clearLabel="清除操作搜索" inputRef={input} value={query} onValueChange={setQuery} items={matches} groupLabel={query.trim()?`${matches.length} 个匹配操作`:'当前结果的操作'} isItemDisabled={action=>Boolean(action.disabled)} onChoose={onChoose} renderItem={action=>{
-        const Icon=action.action==='pin'?(item.pinnedAt?PinOff:Pin):action.action==='delete'?Trash2:action.action==='edit'?FilePenLine:['open','open-link'].includes(action.action)?ArrowUpRight:action.action==='plain'?Clipboard:Copy;
+        const Icon=action.action==='zoom'?Maximize2:action.action==='pin'?(item.pinnedAt?PinOff:Pin):action.action==='delete'?Trash2:action.action==='edit'?FilePenLine:['open','open-link'].includes(action.action)?ArrowUpRight:action.action==='plain'?Clipboard:Copy;
         return <><Icon aria-hidden="true"/><span className="min-w-0 flex-1">{action.label}</span>{action.shortcut?<kbd aria-label={`搜索框快捷键 ${action.shortcut}`}>{action.shortcut}</kbd>:null}</>;
       }} empty={<p className="search-action-empty" role="status">没有匹配的操作，试试“复制”或清空搜索。</p>}/>
       <div className="search-action-help flex flex-wrap items-center justify-between gap-2"><span><kbd>↑↓</kbd> 选择 <kbd>↵</kbd> 执行 <kbd>Esc</kbd> 返回</span>{readonly?<span>只读预览，操作不可执行</span>:<span>右侧快捷键在搜索框使用</span>}</div>

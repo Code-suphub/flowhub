@@ -1469,6 +1469,7 @@ pub fn run() {
                     .map_err(std::io::Error::other)?,
             );
             app.manage(clipboard::ClipboardRuntime::new());
+            app.manage(clipboard::image_preview::ImagePreviewState::default());
             app.manage(updater::UpdateRuntime::new(
                 app.package_info().version.to_string().as_str(),
             ));
@@ -1622,6 +1623,10 @@ pub fn run() {
             clipboard::organization::clipboard_sources,
             clipboard::organization::set_clipboard_note,
             clipboard::load_clipboard_assets,
+            clipboard::image_preview::open_clipboard_image_preview,
+            clipboard::image_preview::warm_clipboard_image_preview,
+            clipboard::image_preview::get_clipboard_image_preview,
+            clipboard::image_preview::close_clipboard_image_preview,
             clipboard::activate_clipboard,
             clipboard::copy_text,
             clipboard::delete_clipboard,

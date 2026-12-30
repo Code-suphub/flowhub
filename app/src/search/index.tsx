@@ -21,6 +21,7 @@ function KeyboardHint({selected,usageNavigation,textPreviewNavigation}: {selecte
   const hints:string[]=[];
   hints.push('Tab 切换范围','F6 / ⇧F6 切换操作按钮，末尾 F6 进入操作面板',`${shortcutKeys.format('CommandOrControl+Shift+P')} 查找命令`,`${shortcutKeys.format('CommandOrControl+Shift+H')} 搜索历史与补全`,'⌘K 返回搜索框');
   if(selected?.type==='clipboard') {
+    if(isClipboardImage(selected))hints.push('⌘Y 大图预览');
     if(selected.kind!=='image')hints.push('⇧⏎ 纯文本粘贴');
     hints.push('⌘D 置顶');
     if(selected.kind==='text')hints.push('⌘E 编辑副本');
@@ -238,8 +239,40 @@ function Search() {
     if(!selected)return;
     cancelActionWork();cancelPreviewFocus();setActionKey(actionIdentity(selected));
   };
+  const openImagePreview=useCallback((target?:SearchItem)=>{
+    const current=target || selected;
+    if(!current || !isClipboardImage(current) || !host.weborg?.openClipboardImagePreview)return;
+    const allItems=snapshot?.items || [];
+    const images=allItems.filter(entry=>isClipboardImage(entry) && Number.isSafeInteger(Number(entry.id)) && Number(entry.id)>0);
+    const list=images.length?images:[current];
+    const startIndex=Math.max(0,list.findIndex(entry=>Number(entry.id)===Number(current.id)));
+    const payload=list.slice(0,200).map(entry=>({
+      id:Number(entry.id),
+      title:entry.kind==='file'?(entry.fileNames || []).join('、') || `${entry.fileCount || 1} 个文件`:'剪贴板图片',
+      kind:String(entry.kind || 'image'),
+      fileType:entry.fileType || null,
+      sourceName:entry.sourceName || null,
+      lastSeenAt:entry.lastSeenAt || null,
+    }));
+    const clampedIndex=Math.min(startIndex,payload.length-1);
+    void host.weborg.openClipboardImagePreview(payload,clampedIndex).catch((error:unknown)=>{
+      console.error('打开图片大屏预览失败:',error);
+    });
+  },[selected,snapshot?.items]);
+  useEffect(()=>{
+    const node=root.current;
+    const open=()=>openImagePreview();
+    node?.addEventListener('flowhub:image-preview',open);
+    return()=>node?.removeEventListener('flowhub:image-preview',open);
+  },[openImagePreview]);
   const chooseAction=(action:ResultAction)=>{
     if(!actionKey || action.disabled || actionFrame.current!==undefined)return;
+    if(action.action==='zoom') {
+      const target=snapshot?.items.find(item=>actionIdentity(item)===actionKey);
+      setActionKey(null);
+      openImagePreview(target);
+      return;
+    }
     // The controller resolves the same identity against its latest results.
     // A refresh or reorder must never redirect an action to another record.
     const key=actionKey;
@@ -299,7 +332,7 @@ function Search() {
       <div id="results" className="search-result-pane min-h-0 overflow-y-auto" onScroll={dispatch('results:scroll')} onWheel={dispatch('results:wheel')} onClick={dispatch('results:click')} onDoubleClick={dispatch('results:dblclick')} onMouseMove={dispatch('results:mousemove')} onMouseDown={dispatch('results:mousedown')} onContextMenu={contextMenu}>
         {snapshot?<Results snapshot={snapshot} onPreview={openPreview} onClear={clearSearch} onSearchAll={()=>controller.current?.setScope('all')} onRetryStartup={()=>void controller.current?.retryStartup()}/>:<p className="search-empty" role="status">配置加载中…</p>}
       </div>
-      {previewVisible && selected && snapshot?<Preview item={selected} clipboardUrl={clipboardUrl} splitLayout={splitPreview} index={activeIndex} snapshot={snapshot} onAction={dispatch('results:click')} onBack={closePreview} onNavigate={direction=>{const next=previewNeighbor(snapshot.items,activeIndex,direction);if(next>=0)openPreview(next,true);}}/>:null}
+      {previewVisible && selected && snapshot?<Preview item={selected} clipboardUrl={clipboardUrl} splitLayout={splitPreview} index={activeIndex} snapshot={snapshot} onAction={dispatch('results:click')} onBack={closePreview} onOpenImagePreview={host.weborg?.openClipboardImagePreview && isClipboardImage(selected)?()=>openImagePreview(selected):undefined} onNavigate={direction=>{const next=previewNeighbor(snapshot.items,activeIndex,direction);if(next>=0)openPreview(next,true);}}/>:null}
     </div>
     {actionItem?<ActionPanel key={actionKey} item={actionItem} onClose={closeActions} onChoose={chooseAction}/>:null}
     {commandsOpen && snapshot?<CommandPalette snapshot={snapshot} previewable={Boolean(previewable)} previewOpen={previewVisible} onClose={closeActions} onExecute={executeCommand}/>:null}

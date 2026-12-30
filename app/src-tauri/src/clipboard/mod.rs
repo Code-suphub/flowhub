@@ -1,6 +1,7 @@
 
 pub(crate) mod privacy;
 pub(crate) mod organization;
+pub(crate) mod image_preview;
 
 use crate::storage::database;
 use crate::{application_icon_data_urls, AppState};

@@ -258,6 +258,10 @@ if (!window.weborg && window.__TAURI__?.core?.invoke) {
     loadAppIcons,
     loadClipboardAssets: (ids = [], { includeFilePreview = false } = {}) =>
       invoke("load_clipboard_assets", { ids, includeFilePreview }),
+    openClipboardImagePreview: (items = [], index = 0) =>
+      invoke("open_clipboard_image_preview", { items, index }),
+    warmClipboardImagePreview: () =>
+      invoke("warm_clipboard_image_preview"),
     copyText: (text) => invoke("copy_text", { text: String(text) }),
     lookupDns,
     runNetworkDiagnostic: (kind, target, head) => invoke("run_network_diagnostic", { kind, target, head }),

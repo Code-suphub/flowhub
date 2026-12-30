@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "FlowHub desktop windows",
-  "windows": ["main", "settings", "menu-bar-panel"],
+  "windows": ["main", "settings", "menu-bar-panel", "clipboard-image-preview"],
   "permissions": ["core:default", "notification:default"]
 }

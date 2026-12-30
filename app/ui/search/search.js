@@ -1604,6 +1604,14 @@ bind(document, "keydown", (e) => {
     if(['app','page','web','web-add','clipboard','memo','twofa'].includes(matches()[state.index]?.type)) {e.preventDefault();if(!e.repeat)previewEvent('toggle');}
     return;
   }
+  if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && (e.code === 'KeyY' || e.key.toLowerCase() === 'y')) {
+    const current = matches()[state.index];
+    if (current?.type === 'clipboard' && (current.kind === 'image' || (current.kind === 'file' && current.fileType === 'image'))) {
+      e.preventDefault();
+      if (!e.repeat) root.dispatchEvent(new CustomEvent('flowhub:image-preview'));
+    }
+    return;
+  }
   // 清除按钮使用原生 Enter/Space 激活；Tab 和 Escape 返回搜索框。
   if (e.target.closest?.('.search-clear') && ["Tab", "Escape"].includes(e.key)) {
     e.preventDefault(); returnToSearch(); return;

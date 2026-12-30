@@ -1,7 +1,7 @@
 import { formatTimestamp } from '../shared/time';
 import { isComposingKey } from '../shared/shortcuts';
 import { Fragment, useEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react';
-import { ArrowLeft, ArrowUpRight, Clipboard, FileText, Image, Pin } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Clipboard, FileText, Image, Maximize2, Pin } from 'lucide-react';
 import { Button } from '../shared/ui';
 import { ResultIcon, waitingForMail } from './Results';
 import { actionIdentity } from './ActionPanel';
@@ -47,7 +47,7 @@ function UrlProperties({rows}: {rows:[string,string][]}) {
   </>;
 }
 
-export function Preview({item, clipboardUrl, splitLayout, index, snapshot, onBack, onAction, onNavigate}: {item: SearchItem; clipboardUrl?: string; splitLayout: boolean; index: number; snapshot: SearchSnapshot; onBack: () => void; onAction: MouseEventHandler<HTMLElement>; onNavigate:(direction:-1|1)=>void}) {
+export function Preview({item, clipboardUrl, splitLayout, index, snapshot, onBack, onAction, onNavigate, onOpenImagePreview}: {item: SearchItem; clipboardUrl?: string; splitLayout: boolean; index: number; snapshot: SearchSnapshot; onBack: () => void; onAction: MouseEventHandler<HTMLElement>; onNavigate:(direction:-1|1)=>void; onOpenImagePreview?: () => void}) {
   const body = useRef<HTMLDivElement>(null);
   const identity = `${item.type}:${item.id ?? item.path ?? item.url ?? ''}`;
   useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [identity]);
@@ -69,6 +69,14 @@ export function Preview({item, clipboardUrl, splitLayout, index, snapshot, onBac
     }, 120);
     return () => { active = false; clearTimeout(timer); };
   }, [imageId, imageUrl, filePreview]);
+  // 首次选中剪贴板图片时延迟静默预热大屏预览窗口，避免第一下点击冷启动卡顿。
+  useEffect(() => {
+    if (!clipboardImage || !host.weborg.warmClipboardImagePreview) return;
+    const timer = setTimeout(() => {
+      void host.weborg.warmClipboardImagePreview().catch(() => {});
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [clipboardImage]);
   const breadcrumb = item.breadcrumb || (Array.isArray(item.path) ? item.path.map((entry: {title: string}) => entry.title).join(' / ') : item.type !== 'app' && typeof item.path === 'string' ? item.path : '');
   const content = String(item.content || ''), text = content.slice(0, 20000);
   const readonly = document.documentElement.dataset.weborgReadonly === 'true';
@@ -87,7 +95,10 @@ export function Preview({item, clipboardUrl, splitLayout, index, snapshot, onBac
       {!clipboardImage ? <span className="preview-type">{typeNames[item.type]}</span> : null}
     </div>
     <div ref={body} className="search-preview-body" tabIndex={0} aria-label="预览内容">
-      {clipboardImage ? <div className="preview-image">{imageUrl ? <img src={imageUrl} alt="剪贴板图片预览" decoding="async"/> : <><Image aria-hidden="true"/><p>图片预览暂未载入，仍可粘贴原图。</p></>}</div>
+      {clipboardImage ? <div className="preview-image">{imageUrl ? <>
+        <img src={imageUrl} alt="剪贴板图片预览" decoding="async" className={onOpenImagePreview ? 'preview-image-zoomable' : undefined} title={onOpenImagePreview ? '点击打开大屏预览（⌘Y）' : undefined} onMouseDown={onOpenImagePreview ? event => event.stopPropagation() : undefined} onClick={onOpenImagePreview ? event => { event.stopPropagation(); onOpenImagePreview(); } : undefined}/>
+        {onOpenImagePreview ? <Button type="button" variant="outline" size="sm" className="preview-image-expand" aria-label="大屏预览图片" title="大屏预览（⌘Y）" onMouseDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onOpenImagePreview(); }}><Maximize2 data-icon="inline-start"/>大图</Button> : null}
+      </> : <><Image aria-hidden="true"/><p>图片预览暂未载入，仍可粘贴原图。</p></>}</div>
         : <div className="preview-identity"><ResultIcon item={item} snapshot={snapshot}/><div>{clipboard && parsedUrl?.mode !== 'url' ? <p className="preview-eyebrow">{ ({text:`${content.length.toLocaleString()} 字符`, file:'文件记录'}[item.kind as string] || '剪贴板记录')}</p> : null}<h2>{parsedUrl?.mode === 'url' ? '网址解析' : itemTitle(item)}</h2></div></div>}
       {parsedUrl?.mode === 'url' ? <UrlProperties rows={parsedUrl.rows}/> : null}
       {(clipboard && item.kind === 'text') || item.type === 'memo' ? <pre aria-label={parsedUrl?.mode === 'url' ? '原始网址' : undefined} className={`preview-content ${item.type === 'memo' ? 'preview-code' : ''}`}>{text || '空文本'}</pre> : null}
@@ -108,6 +119,7 @@ export function Preview({item, clipboardUrl, splitLayout, index, snapshot, onBac
       {clipboard ? <dl className="preview-properties">{item.sourceName ? <><dt>来源</dt><dd>{item.sourceName}</dd></> : null}{date && Number.isFinite(date.getTime()) ? <><dt>复制时间</dt><dd>{formatTimestamp(date)}</dd></> : null}<dt>使用次数</dt><dd>{item.copyCount || 1} 次</dd>{item.pinnedAt ? <><dt>状态</dt><dd>已置顶</dd></> : null}{item.kind === 'file' ? <><dt>文件</dt><dd>{(item.fileNames || []).join('\n') || `${item.fileCount || 0} 个文件`}</dd></> : null}</dl> : null}
     </div>
     <div className="search-preview-actions">
+      {clipboardImage && onOpenImagePreview ? <Button className="tool-action" variant="outline" size="sm" onClick={event => { event.stopPropagation(); onOpenImagePreview(); }}><Maximize2 data-icon="inline-start"/>大图预览</Button> : null}
       {clipboardUrl && !splitLayout ? <Button className="tool-action" variant="outline" size="sm" disabled={readonly || Boolean(snapshot.state.editingClipboard || snapshot.state.deletingClipboard)} data-result-action="open-link" data-result-key={actionIdentity(item)}><ArrowUpRight data-icon="inline-start"/>打开链接</Button> : null}
       {copyable ? <Button className="tool-action" variant="outline" size="sm" disabled={readonly} data-result-action="copy" data-result-index={index}><Clipboard data-icon="inline-start"/>{copyLabel}</Button> : null}
       {clipboard ? <><Button className="tool-action" variant="ghost" size="sm" disabled={readonly} data-clipboard-action="pin" data-clipboard-id={item.id}><Pin data-icon="inline-start"/>{item.pinnedAt ? '取消置顶' : '置顶'}</Button><Button className="tool-action" variant="ghost" size="sm" disabled={readonly} data-clipboard-action="note" data-clipboard-id={item.id}>{item.note?'编辑备注':'添加备注'}</Button>{item.kind === 'text' ? <Button className="tool-action" variant="ghost" size="sm" disabled={readonly} data-clipboard-action="edit" data-clipboard-id={item.id}><FileText data-icon="inline-start"/>编辑副本</Button> : null}</> : null}
