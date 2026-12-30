@@ -1185,6 +1185,33 @@ test('interactiveRegions reports toolbar and card rects and blocks pass-through 
   cardEl.dispatchEvent(new s.w.PointerEvent('pointerup',{bubbles:true,button:0,pointerId:1,clientX:40,clientY:100}));
   await wait(()=>last()?.blocked===false&&last()?.rects?.length===2);
 });
+test('glass panel switches between regular and clear style via setGlassStyle',async t=>{
+  const saved=layout();saved.glass=true;saved.glassStyle='regular';
+  const s=setup(t,{
+    layout:saved,
+    installClock(w){
+      const media=Object.assign(new w.EventTarget(),{matches:false});
+      w.matchMedia=()=>media;
+      w.ResizeObserver=class{observe(){}unobserve(){}disconnect(){}};
+    },
+    invoke:(_,args)=>{
+      if(args.action==='glassRegions')return true;
+      if(args.action==='setGlassStyle')return args.payload.value;
+    },
+  });
+  await ready(s);
+  await more(s);
+  const glassBtn=[...s.w.document.querySelectorAll('#canvasMenu button')].find(el=>el.textContent.includes('玻璃质感'));
+  glassBtn.click();
+  await wait(()=>s.w.document.querySelector('.canvas-glass-panel'));
+  const radios=[...s.w.document.querySelectorAll('.canvas-glass-panel .fh-glass-style [role="radio"]')];
+  assert.equal(radios.length,2);
+  assert.equal(radios[0].getAttribute('aria-checked'),'true');
+  assert.equal(radios[1].getAttribute('aria-checked'),'false');
+  radios[1].click();
+  await wait(()=>s.calls.some(c=>c.action==='setGlassStyle'&&c.payload?.value==='clear'));
+  await wait(()=>radios[1].getAttribute('aria-checked')==='true');
+});
 }
 module.exports = { setup, ready, wait };
 if (require.main === module) require('./canvas-settings.test.cjs');

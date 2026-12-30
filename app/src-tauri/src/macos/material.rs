@@ -30,6 +30,10 @@ pub(crate) fn set_widget_appearance(mode: &str) -> &'static str {
     resolved
 }
 
+pub(crate) fn set_widget_style(mode: &str) {
+    backdrop::set_style(mode);
+}
+
 pub(crate) fn set_transparency(value: u8) {
     backdrop::set_transparency(value);
     super::item_submenu::refresh_material();
@@ -209,6 +213,7 @@ pub(crate) fn apply_native_theme(app: &tauri::AppHandle, theme: Option<&str>) {
         }
         if !mismatch { return; }
         backdrop::refresh_window_backdrops(named.as_deref());
+        backdrop::refresh_tiles();
         if glass_cannot_refresh_in_place() {
             for (label, window) in handle.webview_windows() {
                 if shared_radius(&label).is_none() && !label.starts_with("widget-detail-") { continue; }

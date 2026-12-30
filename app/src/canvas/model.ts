@@ -1,7 +1,7 @@
 export type Config = Record<string, unknown>;
 export type Card = { id: string; plugin: string; title?: string; config?: Config; view?: string; row?: unknown; metrics?: unknown; size?: 'small' | 'medium' | 'large'; width?: number; height?: number; x?: number; y?: number; break_before?: boolean };
 export type Board = { id: string; title: string; cards: Card[] };
-export type Layout = { boards: Board[]; active: string; pinned: boolean; viewOnly?: boolean; layoutLocked?: boolean; glass?: boolean; glassTransparency?: number; glassAppearance?: import('./glass').WidgetGlassAppearance };
+export type Layout = { boards: Board[]; active: string; pinned: boolean; viewOnly?: boolean; layoutLocked?: boolean; glass?: boolean; glassTransparency?: number; glassAppearance?: import('./glass').WidgetGlassAppearance; glassStyle?: import('./glass').WidgetGlassStyle };
 export type WidgetPresentation = {
   preview: 'host' | 'embedded';
   standardSize?: [number, number];

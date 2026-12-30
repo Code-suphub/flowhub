@@ -3,12 +3,13 @@ import { Button } from '../shared/ui';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { nativeHost } from '../shared/native';
 import { Row, Toggle } from './fields';
-import { defaultGlassAppearance, defaultTransparency, validGlassAppearance, validTransparency, type WidgetGlassAppearance } from '../canvas/glass';
+import { defaultGlassAppearance, defaultGlassStyle, defaultTransparency, validGlassAppearance, validGlassStyle, validTransparency, type WidgetGlassAppearance, type WidgetGlassStyle } from '../canvas/glass';
 import { GlassTransparency } from '../canvas/GlassTransparency';
 import { GlassAppearance } from '../canvas/GlassAppearance';
+import { GlassStyle } from '../canvas/GlassStyle';
 import { readonly } from './api';
 
-type CanvasLayoutState = { layout: { viewOnly?: boolean; layoutLocked?: boolean; glass?: boolean; glassTransparency?: number; glassAppearance?: WidgetGlassAppearance }; visible?: boolean };
+type CanvasLayoutState = { layout: { viewOnly?: boolean; layoutLocked?: boolean; glass?: boolean; glassTransparency?: number; glassAppearance?: WidgetGlassAppearance; glassStyle?: WidgetGlassStyle }; visible?: boolean };
 const canvasEvents = {
   setVisible: 'flowhub:canvas-visibility',
   setViewOnly: 'flowhub:canvas-view-only',
@@ -25,8 +26,10 @@ export function CanvasSettings() {
   const [glass, setGlass] = useState(false);
   const [transparency, setTransparency] = useState(defaultTransparency);
   const [glassAppearance, setGlassAppearance] = useState<WidgetGlassAppearance>(defaultGlassAppearance);
+  const [glassStyle, setGlassStyle] = useState<WidgetGlassStyle>(defaultGlassStyle);
   const transparencyRevision = useRef(0);
   const appearanceRevision = useRef(0);
+  const styleRevision = useRef(0);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading,setLoading]=useState(!readonly() && Boolean(invoke));
@@ -50,6 +53,8 @@ export function CanvasSettings() {
       if (levelRevision === transparencyRevision.current) setTransparency(level);
       const appearance = result.layout.glassAppearance ?? defaultGlassAppearance;
       if (validGlassAppearance(appearance) && appearanceRevision.current === 0) setGlassAppearance(appearance);
+      const style = result.layout.glassStyle ?? defaultGlassStyle;
+      if (validGlassStyle(style) && styleRevision.current === 0) setGlassStyle(style);
       setLoaded(true);
     } catch(reason) {if(alive.current && version===lifetime.current)setReadError(reason instanceof Error?reason.message:String(reason));}
     finally {if(alive.current && version===lifetime.current){reading.current=false;setLoading(false);}}
@@ -83,13 +88,21 @@ export function CanvasSettings() {
       appearanceRevision.current++;
       setGlassAppearance(detail.mode);
     };
+    const syncStyle = (event: Event) => {
+      const mode = (event as CustomEvent<unknown>).detail;
+      if (!validGlassStyle(mode)) return;
+      styleRevision.current++;
+      setGlassStyle(mode);
+    };
     window.addEventListener('flowhub:canvas-transparency', syncLevel);
     window.addEventListener('flowhub:canvas-appearance', syncAppearance);
+    window.addEventListener('flowhub:canvas-style', syncStyle);
     void read();
     return () => {
       alive.current = false; lifetime.current++; reading.current=false; pending.current=false;
       window.removeEventListener('flowhub:canvas-transparency', syncLevel);
       window.removeEventListener('flowhub:canvas-appearance', syncAppearance);
+      window.removeEventListener('flowhub:canvas-style', syncStyle);
       unsubscribe.forEach(remove => remove());
     };
   }, [invoke,read]);
@@ -132,6 +145,9 @@ export function CanvasSettings() {
           disabled={controlsDisabled}
           onChange={value => void operate('setGlass', value)}
         />
+        {glass && <Row label="玻璃风格" note="标准（Regular）带稳定模糊、不透出后方文字；通透（Clear）更接近桌面壁纸上的原生液态玻璃。">
+          <GlassStyle value={glassStyle} invoke={invoke} disabled={controlsDisabled} onError={setError} />
+        </Row>}
         {glass && <Row label="背景透明度" note="数值越高，背景越透明。仅调整原生材质，文字和图标保持不透明。">
           <GlassTransparency value={transparency} invoke={invoke} disabled={controlsDisabled} onError={setError} />
         </Row>}

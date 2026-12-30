@@ -8,19 +8,23 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSAppKitVersionNumber, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
-    NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSGlassEffectView, NSGlassEffectViewStyle, NSView,
-    NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
-    NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification, NSWindowOrderingMode,
+    NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSGlassEffectView, NSGlassEffectViewStyle,
+    NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+    NSVisualEffectView, NSWindowOrderingMode,
 };
-use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 use std::cell::RefCell;
-use std::ptr::NonNull;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+/// 记录桌面组件当前透明度设置（0=最实，90=最通透），供 `NSGlassEffectView.tintColor` 使用。
+static GLASS_TRANSPARENCY: AtomicU8 = AtomicU8::new(30);
+/// 记录桌面组件当前玻璃风格（0 = Regular 标准，1 = Clear 通透）。
+static GLASS_STYLE: AtomicU8 = AtomicU8::new(0);
 
 // AppKit owns these views. Weak references do not keep a closed canvas alive.
 thread_local! {
     static PANES: RefCell<Vec<Tile>> = const { RefCell::new(Vec::new()) };
     static WINDOW_BACKDROPS: RefCell<Vec<(String, Weak<NSVisualEffectView>)>> = const { RefCell::new(Vec::new()) };
-    static OBSERVERS: RefCell<Option<[Retained<objc2::runtime::ProtocolObject<dyn NSObjectProtocol>>; 2]>> = const { RefCell::new(None) };
     static WIDGET_APPEARANCE: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
@@ -44,22 +48,6 @@ fn supports_liquid_glass() -> bool {
 }
 
 fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
-    fn call_void(view: &NSGlassEffectView, name: &'static str) -> bool {
-        let name = std::ffi::CString::new(name).unwrap();
-        let selector = Sel::register(name.as_c_str());
-        if !view.respondsToSelector(selector) {
-            return false;
-        }
-        let method = match view.class().instance_method(selector) {
-            Some(method) => method,
-            None => return false,
-        };
-        type Call = unsafe extern "C-unwind" fn(&AnyObject, Sel);
-        let implementation: Call = unsafe { std::mem::transmute(method.implementation()) };
-        unsafe { implementation(view as &AnyObject, selector) };
-        true
-    }
-
     fn call_bool(view: &NSGlassEffectView, name: &'static str, value: bool) -> bool {
         let name = std::ffi::CString::new(name).unwrap();
         let selector = Sel::register(name.as_c_str());
@@ -76,30 +64,107 @@ fn apply_clear_variant(glass: &NSGlassEffectView) -> bool {
         true
     }
 
-    // 使用 Apple 官方 Regular 液态玻璃风格，不再强制私有 variant 3（高透无保护模式）。
+    // 保留交互式玻璃反馈，但不再强制触发 _windowChangedKeyState，避免干扰桌面组件原生高光态。
     let _ = call_bool(glass, "setEffectIsInteractive:", true);
-    let _ = call_void(glass, "_windowChangedKeyState");
     true
 }
 
+/// 将 UI 透明度滑块（0..=90，越大越通透）映射为 `NSGlassEffectView.tintColor` 的纯中性透明度。
+/// Regular（标准）自带完整模糊保护，保持 `0.0` 不叠额外底色；
+/// Clear（通透）保留保底中性托底（深色 0.36~0.58，浅色 0.42~0.64），避免白字压白文档或黑字压黑窗口隐身。
+pub(super) fn glass_tint_alpha(transparency: u8, clear: bool) -> f64 {
+    if !clear {
+        return 0.0;
+    }
+    let level = f64::from(transparency.min(90));
+    0.36 + ((90.0 - level) / 90.0) * 0.22
+}
+
+fn is_dark_theme(glass: &NSGlassEffectView, resolved: &str) -> bool {
+    match resolved {
+        "dark" => true,
+        "light-silver" => false,
+        _ => super::theme_appearance()
+            .map(|appearance| appearance.name().to_string().contains("Dark"))
+            .unwrap_or_else(|| {
+                glass
+                    .effectiveAppearance()
+                    .name()
+                    .to_string()
+                    .contains("Dark")
+            }),
+    }
+}
+
+fn is_clear_style() -> bool {
+    GLASS_STYLE.load(Ordering::Acquire) == 1
+}
+
+/// 计算原生玻璃层与旧版 `NSVisualEffectView` 的内缩量。
+/// `NSGlassEffectView` 自带方向性高光与边缘折射，不能缩进或强裁，否则会切掉原生玻璃边缘。
+pub(super) fn pane_inset(use_liquid_glass: bool, width: f64, height: f64) -> f64 {
+    if use_liquid_glass {
+        0.0
+    } else {
+        1_f64.min((width.min(height) - 1.) / 2.)
+    }
+}
+
+fn tint_color_for(
+    glass: &NSGlassEffectView,
+    resolved: &str,
+    transparency: u8,
+    clear: bool,
+) -> Option<Retained<objc2_app_kit::NSColor>> {
+    let alpha = glass_tint_alpha(transparency, clear);
+    if alpha <= 0.005 {
+        return None;
+    }
+    // 严禁传入带色相偏差的 RGB（如 0.95/0.97/0.99），macOS 26 Liquid Glass 会显著放大色偏。
+    if is_dark_theme(glass, resolved) {
+        Some(objc2_app_kit::NSColor::colorWithWhite_alpha(0.0, alpha))
+    } else {
+        Some(objc2_app_kit::NSColor::colorWithWhite_alpha(
+            1.0,
+            (alpha + 0.06).min(0.64),
+        ))
+    }
+}
+
 fn apply_tile_appearance(glass: &NSGlassEffectView, resolved: &str) {
+    let clear = is_clear_style();
+    glass.setStyle(if clear {
+        NSGlassEffectViewStyle::Clear
+    } else {
+        NSGlassEffectViewStyle::Regular
+    });
     match resolved {
         "dark" => {
-            glass.setStyle(NSGlassEffectViewStyle::Regular);
             let appearance = unsafe { NSAppearance::appearanceNamed(NSAppearanceNameDarkAqua) };
             glass.setAppearance(appearance.as_deref());
         }
         "light-silver" => {
-            // 浅色微透模式避免 Regular 的厚重乳白底，叠加 Web 层冷银磨砂。
-            glass.setStyle(NSGlassEffectViewStyle::Clear);
             let appearance = unsafe { NSAppearance::appearanceNamed(NSAppearanceNameAqua) };
             glass.setAppearance(appearance.as_deref());
         }
         _ => {
-            glass.setStyle(NSGlassEffectViewStyle::Regular);
-            glass.setAppearance(None);
+            // 跟随 FlowHub 当前真实主题（theme_appearance），避免 Web 切到深色白字而玻璃仍停留在浅色。
+            let appearance = super::theme_appearance();
+            glass.setAppearance(appearance.as_deref());
         }
     }
+    let transparency = GLASS_TRANSPARENCY.load(Ordering::Acquire);
+    let tint = tint_color_for(glass, resolved, transparency, clear);
+    glass.setTintColor(tint.as_deref());
+}
+
+pub(super) fn refresh_tiles() {
+    reapply_clear_variant();
+}
+
+pub(super) fn set_style(mode: &str) {
+    GLASS_STYLE.store(if mode == "clear" { 1 } else { 0 }, Ordering::Release);
+    reapply_clear_variant();
 }
 
 pub(super) fn set_appearance(resolved: &str) {
@@ -147,33 +212,6 @@ fn reapply_clear_variant() {
             }
         }
     });
-}
-
-fn install_window_key_observer() {
-    if OBSERVERS.with_borrow(|observers| observers.is_some()) {
-        return;
-    }
-    let center = NSNotificationCenter::defaultCenter();
-    let callback = block2::RcBlock::new(move |_: NonNull<objc2_foundation::NSNotification>| {
-        reapply_clear_variant();
-    });
-    let tokens = unsafe {
-        [
-            center.addObserverForName_object_queue_usingBlock(
-                Some(NSWindowDidBecomeKeyNotification),
-                None,
-                Some(&NSOperationQueue::mainQueue()),
-                &callback,
-            ),
-            center.addObserverForName_object_queue_usingBlock(
-                Some(NSWindowDidResignKeyNotification),
-                None,
-                Some(&NSOperationQueue::mainQueue()),
-                &callback,
-            ),
-        ]
-    };
-    OBSERVERS.set(Some(tokens));
 }
 
 #[derive(serde::Deserialize)]
@@ -280,6 +318,7 @@ pub(crate) fn attach_window(window: &tauri::WebviewWindow, transparency: u8) -> 
 }
 
 pub(crate) fn set_transparency(transparency: u8) {
+    GLASS_TRANSPARENCY.store(transparency.min(90), Ordering::Release);
     WINDOW_BACKDROPS.with_borrow_mut(|views| {
         views.retain(|(_, weak)| {
             let Some(view) = weak.load() else {
@@ -310,12 +349,13 @@ pub(crate) fn sync(
     if panes.len() > 33 || !panes.iter().all(Pane::valid) {
         return Err("桌面组件材质区域无效".into());
     }
+    GLASS_TRANSPARENCY.store(transparency.min(90), Ordering::Release);
+    let liquid = supports_liquid_glass();
     // The caller owns the live canvas window for this entire main-thread call.
     let raw = window.ns_view().map_err(|e| e.to_string())?;
     let parent = unsafe { &*raw.cast::<NSView>() };
     let flipped = parent.isFlipped();
     let height = parent.bounds().size.height;
-    install_window_key_observer();
     PANES.with_borrow_mut(|views| {
         for old in views.drain(panes.len().min(views.len())..) {
             if let Some(view) = old.view.load() {
@@ -328,9 +368,9 @@ pub(crate) fn sync(
             } else {
                 height - pane.y - pane.height
             };
-            // The web surface draws its own one-point rim. Keep AppKit's
-            // antialiased mask inside that rim, including on a 1x display.
-            let inset = 1_f64.min((pane.width.min(pane.height) - 1.) / 2.);
+            // 旧版 NSVisualEffectView 仍内缩 1px 配合 Web 边框抗锯齿；
+            // macOS 26 NSGlassEffectView 需保留完整边界以呈现原生折射与方向性高光边。
+            let inset = pane_inset(liquid, pane.width, pane.height);
             let rect = NSRect::new(
                 NSPoint::new(pane.x + inset, y + inset),
                 NSSize::new(pane.width - 2. * inset, pane.height - 2. * inset),
@@ -344,7 +384,7 @@ pub(crate) fn sync(
                 .load()
                 .filter(|_| tile.parent.load().as_deref() == Some(parent))
                 .unwrap_or_else(|| {
-                    let view: Retained<NSView> = if supports_liquid_glass() {
+                    let view: Retained<NSView> = if liquid {
                         let glass = NSGlassEffectView::initWithFrame(mtm.alloc(), rect);
                         let resolved = current_appearance();
                         apply_tile_appearance(&glass, &resolved);
@@ -373,22 +413,25 @@ pub(crate) fn sync(
                     );
                     tile.parent = Weak::new(parent);
                     tile.view = Weak::from_retained(&view);
-                    tile.glass = supports_liquid_glass();
+                    tile.glass = liquid;
                     tile.mask = None;
                     view
                 });
+            let r = (pane.radius.min(pane.height / 2.).min(pane.width / 2.) - inset).max(0.);
             if tile.glass {
                 if let Some(glass) = view.downcast_ref::<NSGlassEffectView>() {
                     let resolved = current_appearance();
                     apply_tile_appearance(glass, &resolved);
                     apply_clear_variant(glass);
+                    if (glass.cornerRadius() - r).abs() > 0.01 {
+                        glass.setCornerRadius(r);
+                    }
                 }
             }
-            let r = (pane.radius.min(pane.height / 2.).min(pane.width / 2.) - inset).max(0.);
             if view.frame() != rect {
                 view.setFrame(rect);
             }
-            if tile.mask != Some((rect.size, r)) {
+            if !tile.glass && tile.mask != Some((rect.size, r)) {
                 let (size, scale) = bitmap_size(rect.size);
                 let mask = super::rounded_mask(size, r * scale);
                 if scale < 1. {
@@ -421,6 +464,17 @@ mod tests {
         for (level, alpha) in [(0, 1.), (15, 0.9625), (40, 0.9), (50, 0.8), (90, 0.4)] {
             assert_eq!(material_alpha(level), alpha);
         }
+    }
+
+    #[test]
+    fn liquid_glass_tint_and_inset_follow_transparency_without_clipping_rim() {
+        assert!((glass_tint_alpha(0, true) - 0.58).abs() < 1e-6);
+        assert!((glass_tint_alpha(90, true) - 0.36).abs() < 1e-6);
+        assert!((glass_tint_alpha(120, true) - 0.36).abs() < 1e-6);
+        assert_eq!(glass_tint_alpha(0, false), 0.0);
+        assert_eq!(glass_tint_alpha(30, false), 0.0);
+        assert_eq!(pane_inset(true, 320.0, 200.0), 0.0);
+        assert_eq!(pane_inset(false, 320.0, 200.0), 1.0);
     }
 
     #[test]

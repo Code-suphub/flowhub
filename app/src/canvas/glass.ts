@@ -26,3 +26,15 @@ export function resolveWidgetAppearanceFallback(mode: WidgetGlassAppearance): Re
   if (mode === 'dark' || mode === 'light-silver') return mode;
   return 'follow';
 }
+
+/** 桌面小组件原生玻璃风格：标准（Regular，稳定模糊易读）/ 通透（Clear，高透折射）。 */
+export type WidgetGlassStyle = 'regular' | 'clear';
+export const defaultGlassStyle: WidgetGlassStyle = 'regular';
+export const glassStyleOptions: { value: WidgetGlassStyle; label: string }[] = [
+  { value: 'regular', label: '标准' },
+  { value: 'clear', label: '通透' },
+];
+
+export function validGlassStyle(value: unknown): value is WidgetGlassStyle {
+  return value === 'regular' || value === 'clear';
+}

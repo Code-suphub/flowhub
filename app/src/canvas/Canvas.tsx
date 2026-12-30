@@ -14,9 +14,10 @@ import { overviewOptions } from '../surfaces/overview-options';
 import { WidgetSurface } from './WidgetSurface';
 import { useCanvasGlass } from './useCanvasGlass';
 import { useCanvasPassThrough } from './useCanvasPassThrough';
-import { defaultGlassAppearance, defaultTransparency, resolveWidgetAppearanceFallback, validGlassAppearance, validTransparency, type ResolvedWidgetAppearance, type WidgetGlassAppearance } from './glass';
+import { defaultGlassAppearance, defaultGlassStyle, defaultTransparency, resolveWidgetAppearanceFallback, validGlassAppearance, validGlassStyle, validTransparency, type ResolvedWidgetAppearance, type WidgetGlassAppearance, type WidgetGlassStyle } from './glass';
 import { GlassTransparency } from './GlassTransparency';
 import { GlassAppearance } from './GlassAppearance';
+import { GlassStyle } from './GlassStyle';
 import { AppearancePicker } from '../shared/Appearance';
 import { LocalOverview } from '../surfaces/LocalOverview';
 import { useCanvasActivity, type CanvasLifecycle } from './useCanvasActivity';
@@ -186,7 +187,7 @@ export function Canvas() {
   const refreshCanvas = useRef<() => void>(() => {});
   const [previewFailure, setPreviewFailure] = useState(false);
   const [viewOnlyBusy, setViewOnlyBusy] = useState(false), [layoutLockBusy, setLayoutLockBusy] = useState(false);
-  const modeRevision = useRef({ viewOnly: 0, layoutLocked: 0, glass: 0, glassTransparency: 0, glassAppearance: 0 }), modePending = useRef(false);
+  const modeRevision = useRef({ viewOnly: 0, layoutLocked: 0, glass: 0, glassTransparency: 0, glassAppearance: 0, glassStyle: 0 }), modePending = useRef(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [boardAction, setBoardAction] = useState<BoardAction | null>(null);
   const [folded, setFolded] = useState<Record<string, boolean>>({});
@@ -209,6 +210,7 @@ export function Canvas() {
   const { setGestureActive } = useCanvasPassThrough(invoke, passThroughBlocked, presentation.collapsed);
   const transparency = validTransparency(layout.glassTransparency) ? layout.glassTransparency : defaultTransparency;
   const glassAppearance: WidgetGlassAppearance = validGlassAppearance(layout.glassAppearance) ? layout.glassAppearance : defaultGlassAppearance;
+  const glassStyle: WidgetGlassStyle = validGlassStyle(layout.glassStyle) ? layout.glassStyle : defaultGlassStyle;
   const effectiveAppearance: ResolvedWidgetAppearance = glass
     ? (resolvedAppearance !== 'follow' ? resolvedAppearance : resolveWidgetAppearanceFallback(glassAppearance))
     : 'follow';
@@ -517,6 +519,7 @@ export function Canvas() {
           glass: revision.glass === modeRevision.current.glass ? nextLayout.glass : layoutRef.current.glass,
           glassTransparency: revision.glassTransparency === modeRevision.current.glassTransparency ? nextLayout.glassTransparency : layoutRef.current.glassTransparency,
           glassAppearance: revision.glassAppearance === modeRevision.current.glassAppearance ? nextLayout.glassAppearance : layoutRef.current.glassAppearance,
+          glassStyle: revision.glassStyle === modeRevision.current.glassStyle ? nextLayout.glassStyle : layoutRef.current.glassStyle,
         };
         if (!isLayout(nextLayout)) throw Error('组件布局无效');
         sourcesRef.current = nextSources; setSources(nextSources);
@@ -610,14 +613,23 @@ export function Canvas() {
         setResolvedAppearance(resolveWidgetAppearanceFallback(detail.mode));
       }
     };
+    const changeStyle = (event: Event) => {
+      const glassStyle = (event as CustomEvent<unknown>).detail;
+      if (!validGlassStyle(glassStyle)) return;
+      modeRevision.current.glassStyle++;
+      layoutRef.current = { ...layoutRef.current, glassStyle };
+      setLayout(layoutRef.current);
+    };
     window.addEventListener('flowhub:canvas-transparency', changeTransparency);
     window.addEventListener('flowhub:canvas-appearance', changeAppearance);
+    window.addEventListener('flowhub:canvas-style', changeStyle);
     window.addEventListener('flowhub:canvas-glass', changeGlass);
     window.addEventListener('flowhub:canvas-view-only', change);
     window.addEventListener('flowhub:canvas-layout-locked', change);
     return () => {
       window.removeEventListener('flowhub:canvas-transparency', changeTransparency);
       window.removeEventListener('flowhub:canvas-appearance', changeAppearance);
+      window.removeEventListener('flowhub:canvas-style', changeStyle);
       window.removeEventListener('flowhub:canvas-glass', changeGlass);
       window.removeEventListener('flowhub:canvas-view-only', change);
       window.removeEventListener('flowhub:canvas-layout-locked', change);
@@ -851,6 +863,7 @@ export function Canvas() {
       </div>
       <span className="canvas-appearance-label">全局外观</span>
       <AppearancePicker />
+      {layout.glass && <GlassStyle showLabel value={glassStyle} invoke={invoke} disabled={glassBusy || !invoke || demo} onError={setNotice} />}
       {layout.glass && <GlassTransparency showLabel value={transparency} invoke={invoke} disabled={glassBusy || !invoke || demo} onError={setNotice} />}
       {layout.glass && <GlassAppearance showLabel value={glassAppearance} invoke={invoke} disabled={glassBusy || !invoke || demo} onError={setNotice} />}
     </div> : menu ? <div id="canvasMenu" ref={menuNode} className={`canvas-menu fixed grid ${menu.kind === 'toolbar' ? 'canvas-toolbar-menu' : ''}`} role="menu" aria-label={menu.kind === 'toolbar' ? '布局与桌面组件操作' : '组件操作'} style={{ left: menu.x, top: menu.y }} onKeyDown={event => {

@@ -216,27 +216,28 @@ body:has(.fh-canvas-app) .fh-widget-studio #widgetForm {
 .canvas-card[data-folded] { --fold-height: 46px; --fold-radius: 19px; clip-path: inset(0 0 calc(100% - var(--fold-height)) round var(--fold-radius)); }
 .canvas-card[data-folded="small"] { --fold-height: 26px; --fold-radius: 13px; }
 .canvas-card[data-folded] .resize-handle { display: none; }
-/* Only the AppKit pane paints the background. Keep the rim and hit targets. */
+/* Only the AppKit pane paints the background. Let NSGlassEffectView draw its native specular rim. */
 .fh-canvas-app[data-glass="true"] :is(.canvas-card, .canvas-toolbar) {
   background: transparent;
-  border-color: var(--fh-glass-edge);
-  box-shadow: inset 0 1px 0 var(--fh-glass-highlight), var(--fh-glass-shadow);
+  border-color: transparent;
+  box-shadow: none;
 }
 :root[data-widget-studio] .fh-canvas-app[data-glass="true"] :is(.canvas-card, .canvas-toolbar) {
   background: var(--fh-preview-material);
+  border-color: var(--fh-glass-edge);
+  box-shadow: inset 0 1px 0 var(--fh-glass-highlight), var(--fh-glass-shadow);
 }
-.fh-canvas-app[data-glass="true"] .canvas-toolbar { outline: 1px solid var(--fh-glass-edge); outline-offset: -1px; }
+.fh-canvas-app[data-glass="true"] .canvas-toolbar { outline: none; }
 .fh-canvas-app[data-glass="true"] .canvas-card {
-  /* A single rim. Avoid a second halo outside the mask on dark wallpapers. */
   background-clip: padding-box;
   box-shadow: none;
   isolation: isolate;
 }
-/* 冷银微透（B）：在 Clear 玻璃上方垫一层克制的冷银磨砂与高光白边。 */
+/* 冷银微透（B）：透明度与冷银底色统一由原生 NSGlassEffectView.tintColor 控制，避免 Web 层再叠雾面。 */
 .fh-canvas-app[data-glass="true"][data-fh-widget-appearance="light-silver"] .canvas-card,
 .fh-canvas-app[data-glass="true"][data-fh-widget-appearance="light-silver"] .canvas-toolbar {
-  background: rgb(244 247 250 / .58);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .68), inset 0 0 0 1px rgb(255 255 255 / .42);
+  background: transparent;
+  box-shadow: none;
 }
 .canvas-card[data-foldable] .widget-content { border-radius: 18px; }
 .canvas-card[data-foldable] .resize-handle { border-radius: 0 0 18px; }

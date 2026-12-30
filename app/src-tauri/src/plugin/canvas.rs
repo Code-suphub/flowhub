@@ -112,13 +112,17 @@ pub struct Card { id:String, plugin:String, title:String, view:String, size:Stri
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub struct Board { id:String, title:String, cards:Vec<Card> }
 #[derive(Clone, Serialize, Deserialize)]
-pub struct Layout { boards:Vec<Board>, active:String, pinned:bool, #[serde(default)] glass:bool, #[serde(default="default_glass_transparency",rename="glassTransparency")] glass_transparency:u8, #[serde(default="default_glass_appearance",rename="glassAppearance")] glass_appearance:String, #[serde(default,rename="viewOnly")] view_only:bool, #[serde(default,rename="layoutLocked")] layout_locked:bool, #[serde(default)] desktop:bool, #[serde(default,rename="windowPosition",skip_serializing_if="Option::is_none")] window_position:Option<(i32,i32)>, #[serde(default,rename="windowPositionAppKit",skip_serializing_if="Option::is_none")] window_position_appkit:Option<(f64,f64)>, #[serde(default)] version:u32 }
+pub struct Layout { boards:Vec<Board>, active:String, pinned:bool, #[serde(default)] glass:bool, #[serde(default="default_glass_transparency",rename="glassTransparency")] glass_transparency:u8, #[serde(default="default_glass_appearance",rename="glassAppearance")] glass_appearance:String, #[serde(default="default_glass_style",rename="glassStyle")] glass_style:String, #[serde(default,rename="viewOnly")] view_only:bool, #[serde(default,rename="layoutLocked")] layout_locked:bool, #[serde(default)] desktop:bool, #[serde(default,rename="windowPosition",skip_serializing_if="Option::is_none")] window_position:Option<(i32,i32)>, #[serde(default,rename="windowPositionAppKit",skip_serializing_if="Option::is_none")] window_position_appkit:Option<(f64,f64)>, #[serde(default)] version:u32 }
 fn default_glass_transparency()->u8 {30}
 fn default_glass_appearance()->String {"follow".into()}
+fn default_glass_style()->String {"regular".into()}
 pub(crate) fn valid_glass_appearance(mode:&str)->bool {
     matches!(mode,"follow"|"dark"|"light-silver"|"auto-wallpaper")
 }
-impl Default for Layout {fn default()->Self{Self{boards:vec![Board{id:"default".into(),title:"我的工作台".into(),cards:vec![]}],active:"default".into(),pinned:false,glass:false,glass_transparency:default_glass_transparency(),glass_appearance:default_glass_appearance(),view_only:false,layout_locked:false,desktop:false,window_position:None,window_position_appkit:None,version:2}}}
+pub(crate) fn valid_glass_style(mode:&str)->bool {
+    matches!(mode,"regular"|"clear")
+}
+impl Default for Layout {fn default()->Self{Self{boards:vec![Board{id:"default".into(),title:"我的工作台".into(),cards:vec![]}],active:"default".into(),pinned:false,glass:false,glass_transparency:default_glass_transparency(),glass_appearance:default_glass_appearance(),glass_style:default_glass_style(),view_only:false,layout_locked:false,desktop:false,window_position:None,window_position_appkit:None,version:2}}}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Presentation { active:String, pinned:bool }
@@ -126,6 +130,7 @@ impl Layout {
     fn validate(&self)->Result<(),String>{
         if self.glass_transparency>90 {return Err("背景透明度应在 0% 到 90% 之间".into());}
         if !valid_glass_appearance(&self.glass_appearance) {return Err("小组件玻璃外观模式无效".into());}
+        if !valid_glass_style(&self.glass_style) {return Err("小组件玻璃风格无效".into());}
         if self.window_position_appkit.is_some_and(|(x,y)|!x.is_finite()||!y.is_finite()){return Err("窗口位置无效".into());}
         if self.boards.is_empty() || self.boards.len()>12 || !self.boards.iter().any(|b|b.id==self.active){return Err("画布数量或当前画布无效".into());}
         let mut ids=std::collections::HashSet::new();
@@ -151,6 +156,7 @@ impl State {
             next.glass=layout.glass;
             next.glass_transparency=layout.glass_transparency;
             next.glass_appearance=layout.glass_appearance.clone();
+            next.glass_style=layout.glass_style.clone();
             let owned=(layout.view_only,layout.layout_locked,layout.desktop,layout.window_position,layout.window_position_appkit);
             *layout=next;
             layout.view_only=owned.0;layout.layout_locked=owned.1;layout.desktop=owned.2;layout.window_position=owned.3;layout.window_position_appkit=owned.4;
@@ -457,7 +463,12 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
         let panes:Vec<crate::macos::material::Pane>=serde_json::from_value(payload).map_err(|e|e.to_string())?;
         return compact::on_main(&app,move|app|{
             let (glass,transparency)=glass_preference(app);
-            let appearance=app.state::<State>().layout.lock().unwrap().glass_appearance.clone();
+            let (appearance,style)={
+                let state=app.state::<State>();
+                let layout=state.layout.lock().unwrap();
+                (layout.glass_appearance.clone(),layout.glass_style.clone())
+            };
+            crate::macos::material::set_widget_style(&style);
             crate::macos::material::set_widget_appearance(&appearance);
             let enabled=glass && !crate::macos::material::needs_solid_background();
             crate::macos::material::sync_regions(&window,if enabled {&panes} else {&[]},transparency)?;
@@ -519,6 +530,21 @@ pub async fn plugin_canvas_api(window:tauri::WebviewWindow,app:tauri::AppHandle,
                 }
             }
             Ok(json!({"mode":mode,"resolved":resolved}))
+        });
+    }
+    else if action=="setGlassStyle" {
+        let mode=payload["value"].as_str().filter(|v|valid_glass_style(v)).ok_or("小组件玻璃风格无效")?.to_string();
+        return compact::on_main(&app, move |app| {
+            app.state::<State>().update(|layout|layout.glass_style=mode.clone())?;
+            #[cfg(target_os="macos")]
+            crate::macos::material::set_widget_style(&mode);
+            let detail=json!(mode).to_string();
+            for label in ["plugin-canvas","settings"] {
+                if let Some(target)=app.get_webview_window(label) {
+                    let _=target.eval(&format!("window.dispatchEvent(new CustomEvent('flowhub:canvas-style',{{detail:{detail}}}))"));
+                }
+            }
+            Ok(json!(mode))
         });
     }
     else if action=="setGlass" {
