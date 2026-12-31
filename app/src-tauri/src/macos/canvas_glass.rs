@@ -155,14 +155,21 @@ fn keep_active_glass_appearance(window: &tauri::WebviewWindow) -> bool {
 }
 
 /// 将 UI 透明度滑块（0..=90，越大越通透）映射为 `NSGlassEffectView.tintColor` 的纯中性透明度。
-/// Regular（标准）自带完整模糊保护，保持 `0.0` 不叠额外底色；
-/// Clear（通透）保留保底中性托底（深色 0.36~0.58，浅色 0.42~0.64），避免白字压白文档或黑字压黑窗口隐身。
-pub(super) fn glass_tint_alpha(transparency: u8, clear: bool) -> f64 {
-    if !clear {
-        return 0.0;
-    }
+/// - Clear（通透）：保留保底中性托底（深色 0.36~0.58，浅色 0.42~0.64）。
+/// - Regular（标准）：浅色保持 `0.0`（原生乳白磨砂足够清晰）；深色增加纯中性暗色托底（0.28~0.50），
+///   防止压在白色网页等高亮度窗口上时被采样成亮白玻璃导致白字隐身。
+pub(super) fn glass_tint_alpha(transparency: u8, clear: bool, dark: bool) -> f64 {
     let level = f64::from(transparency.min(90));
-    0.36 + ((90.0 - level) / 90.0) * 0.22
+    let factor = (90.0 - level) / 90.0;
+    if clear {
+        let base = if dark { 0.36 } else { 0.42 };
+        return base + factor * 0.22;
+    }
+    if dark {
+        0.28 + factor * 0.22
+    } else {
+        0.0
+    }
 }
 
 fn is_dark_theme(glass: &NSGlassEffectView, resolved: &str) -> bool {
@@ -201,19 +208,14 @@ fn tint_color_for(
     transparency: u8,
     clear: bool,
 ) -> Option<Retained<objc2_app_kit::NSColor>> {
-    let alpha = glass_tint_alpha(transparency, clear);
+    let dark = is_dark_theme(glass, resolved);
+    let alpha = glass_tint_alpha(transparency, clear, dark);
     if alpha <= 0.005 {
         return None;
     }
     // 严禁传入带色相偏差的 RGB（如 0.95/0.97/0.99），macOS 26 Liquid Glass 会显著放大色偏。
-    if is_dark_theme(glass, resolved) {
-        Some(objc2_app_kit::NSColor::colorWithWhite_alpha(0.0, alpha))
-    } else {
-        Some(objc2_app_kit::NSColor::colorWithWhite_alpha(
-            1.0,
-            (alpha + 0.06).min(0.64),
-        ))
-    }
+    let white = if dark { 0.0 } else { 1.0 };
+    Some(objc2_app_kit::NSColor::colorWithWhite_alpha(white, alpha))
 }
 
 fn apply_tile_appearance(glass: &NSGlassEffectView, resolved: &str) {
@@ -557,11 +559,17 @@ mod tests {
 
     #[test]
     fn liquid_glass_tint_and_inset_follow_transparency_without_clipping_rim() {
-        assert!((glass_tint_alpha(0, true) - 0.58).abs() < 1e-6);
-        assert!((glass_tint_alpha(90, true) - 0.36).abs() < 1e-6);
-        assert!((glass_tint_alpha(120, true) - 0.36).abs() < 1e-6);
-        assert_eq!(glass_tint_alpha(0, false), 0.0);
-        assert_eq!(glass_tint_alpha(30, false), 0.0);
+        // Clear（通透）：深浅色均保留保底托底
+        assert!((glass_tint_alpha(0, true, true) - 0.58).abs() < 1e-6);
+        assert!((glass_tint_alpha(90, true, true) - 0.36).abs() < 1e-6);
+        assert!((glass_tint_alpha(120, true, true) - 0.36).abs() < 1e-6);
+        assert!((glass_tint_alpha(0, true, false) - 0.64).abs() < 1e-6);
+        assert!((glass_tint_alpha(90, true, false) - 0.42).abs() < 1e-6);
+        // Regular（标准）：深色保留暗色压底防白底白字，浅色保持 0.0
+        assert!((glass_tint_alpha(0, false, true) - 0.50).abs() < 1e-6);
+        assert!((glass_tint_alpha(90, false, true) - 0.28).abs() < 1e-6);
+        assert_eq!(glass_tint_alpha(0, false, false), 0.0);
+        assert_eq!(glass_tint_alpha(30, false, false), 0.0);
         assert_eq!(pane_inset(true, 320.0, 200.0), 0.0);
         assert_eq!(pane_inset(false, 320.0, 200.0), 1.0);
     }
